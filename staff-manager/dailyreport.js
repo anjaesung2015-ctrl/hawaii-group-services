@@ -15,7 +15,7 @@ function addDays(iso, n) {
   return t.toISOString().slice(0, 10);
 }
 
-module.exports = function mountDailyReport(router, db, { bizToday, notify, bossRowId, chk, photos, clock }) {
+module.exports = function mountDailyReport(router, db, { bizToday, notify, bossRowId, chk, photos, clock, photoAlert }) {
   db.exec(`CREATE TABLE IF NOT EXISTS report_daily (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     site TEXT NOT NULL,
@@ -210,6 +210,7 @@ module.exports = function mountDailyReport(router, db, { bizToday, notify, bossR
     fs.mkdirSync(path.join(photoDir, date), { recursive: true });
     fs.writeFileSync(path.join(photoDir, file), buf);
     db.prepare("UPDATE report_daily_photos SET file=? WHERE id=?").run(file, r.lastInsertRowid);
+    if (photoAlert) photoAlert(sid, `${site} 일일보고`);
     res.json({ ok: true, id: r.lastInsertRowid, at: hhmm });
   });
   // 보고 사진 보기 — 그 사업장 보고를 볼 수 있는 사람

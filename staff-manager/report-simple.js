@@ -45,6 +45,28 @@ module.exports = function createReportRoutes(db, opts = {}) {
   db.prepare("INSERT INTO report_users (name, pin_hash, is_active, role) VALUES ('사장님','!',1,'boss') ON CONFLICT(name) DO NOTHING").run();
   const bossRowId = () => db.prepare("SELECT id FROM report_users WHERE role='boss'").get()?.id || null;
 
+  // 사진 올라오면 대표에게 알림 — 같은 사람이 1분 안에 더 올리면 모아서 한 번만
+  const photoWait = opts.photoAlertMs ?? 60 * 1000;
+  const photoQueue = new Map();   // staff_id → { name, n, what:Set, timer }
+  function photoAlert(staffId, what) {
+    if (!opts.notify) return;
+    let q = photoQueue.get(staffId);
+    if (!q) {
+      const name = db.prepare("SELECT name FROM report_users WHERE id=?").get(staffId)?.name || '';
+      q = { name, n: 0, what: new Set() };
+      photoQueue.set(staffId, q);
+      q.timer = setTimeout(async () => {
+        photoQueue.delete(staffId);
+        const list = [...q.what].filter(Boolean);
+        const text = `📷 ${q.name} 사진 ${q.n}장` + (list.length ? `\n${list.slice(0, 5).join(', ')}${list.length > 5 ? ` 외 ${list.length - 5}` : ''}` : '');
+        try { await opts.notify(bossRowId(), text, '사진 보고'); } catch (e) { /* 알림 실패해도 사진은 저장됨 */ }
+      }, photoWait);
+      if (q.timer.unref) q.timer.unref();
+    }
+    q.n += 1;
+    q.what.add(String(what || '').slice(0, 40));
+  }
+
   // ---- 업무 내용 번역 (현황판 전용) — 결과는 DB에 캐시해 같은 문장을 다시 부르지 않는다 ----
   db.exec(`CREATE TABLE IF NOT EXISTS report_tr (
     src TEXT NOT NULL,
@@ -733,6 +755,7 @@ module.exports = function createReportRoutes(db, opts = {}) {
     const kind = d.tpl_photo || d.tpl_photo_opt || 'etc';
     const r = photos.save({ ...d, tpl_photo: kind }, req.body);
     if (!r.ok) return res.status(r.code).json({ error: r.error });
+    photoAlert(item.staff_id, item.title);
     res.json(r);
   });
   // 사진 보기 — 본인, 대표·사장님, 그 직원을 맡은 매니저
@@ -803,7 +826,7 @@ module.exports = function createReportRoutes(db, opts = {}) {
   });
 
   // 매니저 일일 보고 (/daily)
-  const daily = mountDailyReport(router, db, { bizToday, notify: opts.notify, bossRowId, chk, photos, clock: opts.clock });
+  const daily = mountDailyReport(router, db, { bizToday, notify: opts.notify, bossRowId, chk, photos, clock: opts.clock, photoAlert });
   // 주간 KPI (월요일 목표·과제 3개 → 대표 승인, 토요일 결산)
   mountHR(router, db, { bizToday, notify: opts.notify, bossRowId, staffScope, userAllowed, chk });
   mountWeekly(router, db, { bizToday, notify: opts.notify, bossRowId, chk, daily });
