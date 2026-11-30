@@ -42,13 +42,15 @@ module.exports = function createPhotos(db, opts = {}) {
     return { check_in: ci, minutes: m, ok: m <= OPEN_LIMIT_MIN };
   }
 
-  // 목록에 사진 붙이기 — photo 줄(tpl_photo)이 있는 항목만
+  // 목록에 사진 붙이기 — 모든 할 일 (일반 줄도 보고 사진을 붙일 수 있다)
   function attach(items) {
-    const want = (items || []).filter(i => i && (i.tpl_photo || i.tpl_photo_opt));
+    const want = (items || []).filter(i => i && i.id);
     if (!want.length) return items;
     const q = db.prepare("SELECT id, taken_at FROM report_photos WHERE item_id=? ORDER BY id");
     for (const it of want) {
-      it.photos = q.all(it.id).map(p => ({ id: p.id, at: p.taken_at.slice(11, 16) }));
+      const rows = q.all(it.id);
+      if (!rows.length && !(it.tpl_photo || it.tpl_photo_opt)) continue;
+      it.photos = rows.map(p => ({ id: p.id, at: p.taken_at.slice(11, 16) }));
       if (it.tpl_photo === 'open' && it.photos.length) Object.assign(it, { open: openTiming(it.staff_id, it.item_date, it.photos[0].at) });
     }
     return items;
@@ -71,8 +73,9 @@ module.exports = function createPhotos(db, opts = {}) {
     const buf = Buffer.from(m[1], 'base64');
     if (buf.length > MAX_BYTES) return { code: 413, error: 'too_big' };
     if (buf[0] !== 0xff || buf[1] !== 0xd8) return { code: 400, error: 'bad_image' };
+    const etc = item.tpl_photo === 'etc';   // 일반 보고 사진: 갤러리 사진도 받고, 올려도 완료 처리 안 함
     const shot = Number(body?.shot_at);
-    if (shot && now().getTime() - shot > STALE_MS) return { code: 400, error: 'old_photo' };
+    if (!etc && shot && now().getTime() - shot > STALE_MS) return { code: 400, error: 'old_photo' };
     const n = db.prepare("SELECT COUNT(*) n FROM report_photos WHERE item_id=?").get(item.id).n;
     if (n >= MAX_PER_ITEM) return { code: 400, error: 'too_many' };
 
@@ -85,7 +88,7 @@ module.exports = function createPhotos(db, opts = {}) {
     const file = path.join(item.item_date, `${r.lastInsertRowid}.jpg`);
     fs.writeFileSync(path.join(dir, file), buf);
     db.prepare("UPDATE report_photos SET file=? WHERE id=?").run(file, r.lastInsertRowid);
-    db.prepare("UPDATE report_items SET done=1, updated_at=datetime('now','localtime') WHERE id=?").run(item.id);
+    if (!etc) db.prepare("UPDATE report_items SET done=1, updated_at=datetime('now','localtime') WHERE id=?").run(item.id);
     return { ok: true, id: r.lastInsertRowid, at: hhmm,
       open: item.tpl_photo === 'open' ? openTiming(item.staff_id, item.item_date, hhmm) : undefined };
   }

@@ -722,15 +722,15 @@ module.exports = function createReportRoutes(db, opts = {}) {
     res.json({ ok: true });
   });
 
-  // 인증 사진 올리기 — 본인 것, 오늘 것만. 올리면 그 줄은 완료
+  // 사진 올리기 — 본인 것, 오늘 것만. 오픈·마감 인증 줄은 올리면 완료, 나머지 줄은 보고 사진만 붙는다
   router.post('/items/:id/photo', (req, res) => {
     const item = db.prepare("SELECT * FROM report_items WHERE id=?").get(req.params.id);
     if (!item) return res.status(404).json({ error: 'not_found' });
     if (item.staff_id !== Number(req.rsess.staff_id)) return res.status(403).json({ error: 'forbidden' });
     if (item.item_date !== bizToday()) return res.status(403).json({ error: 'past_locked' });
     const d = chk.decorate([{ ...item }])[0];
-    const kind = d.tpl_photo || d.tpl_photo_opt;
-    if (!kind) return res.status(400).json({ error: 'not_photo_item' });
+    if (!DAILY.includes(item.period)) return res.status(400).json({ error: 'not_photo_item' });
+    const kind = d.tpl_photo || d.tpl_photo_opt || 'etc';
     const r = photos.save({ ...d, tpl_photo: kind }, req.body);
     if (!r.ok) return res.status(r.code).json({ error: r.error });
     res.json(r);

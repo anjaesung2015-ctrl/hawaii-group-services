@@ -246,7 +246,7 @@ function overviewCards(rows, isCheck) {
             : `<span class="mk">${i.done ? '✓' : '○'}</span>`;
           return `<div class="ov ${i.done ? 'done' : 'undone'}${i.from_boss ? ' boss' : ''}">${mk}` +
                  `<span class="tx"${tplTapAttr(i)}>${tag}${title}${memo}${orig}` +
-                 (i.tpl_photo ? `<div class="pblock">${i.tpl_photo === 'open' ? openBadge(i.open) : ''}${(i.photos || []).length ? '' : `<span class="pbad warn">${t('repNoPhoto')}</span>`}<div class="thumbs">${photoThumbs(i.photos)}</div></div>` : '') +
+                 ((i.tpl_photo || (i.photos || []).length) ? `<div class="pblock">${i.tpl_photo === 'open' ? openBadge(i.open) : ''}${((i.photos || []).length || !i.tpl_photo) ? '' : `<span class="pbad warn">${t('repNoPhoto')}</span>`}<div class="thumbs">${photoThumbs(i.photos)}</div></div>` : '') +
                  `</span>${i.tpl_key ? tplEditBtn(i) : ''}${del}</div>`;
         }).join('');
       }
@@ -1404,10 +1404,12 @@ function openBadge(o) {
 }
 function photoBlock(it, past) {
   const n = (it.photos || []).length;
-  const opt = !it.tpl_photo;   // 출근·마감 줄 — 찍어도 되고 안 찍어도 된다
-  const cam = (!past && !state.isBoss && n < 4)
-    ? `<label class="cam${opt ? ' opt' : ''}">${n ? t('photoMore') : (opt ? t('photoAdd') : t('photoTake'))}<input class="camIn" type="file" accept="image/*" capture="environment" hidden></label>` : '';
+  const opt = !it.tpl_photo;   // 출근·마감 줄·일반 줄 — 찍어도 되고 안 찍어도 된다
+  const etc = !it.tpl_photo && !it.tpl_photo_opt;   // 일반 줄: 오늘 것만, 갤러리 사진도 된다
+  const cam = (!past && !state.isBoss && n < 4 && (!etc || (it.item_date === kst(0) && it.id)))
+    ? `<label class="cam${opt ? ' opt' : ''}">${n ? t('photoMore') : (opt ? t('photoAdd') : t('photoTake'))}<input class="camIn" type="file" accept="image/*"${etc ? ' data-gal="1"' : ' capture="environment"'} hidden></label>` : '';
   const need = (!n && !opt) ? `<span class="pbad warn">${t(it.tpl_photo === 'close' ? 'photoNeedClose' : 'photoNeedOpen')}</span>` : '';
+  if (etc && !cam && !n) return '';
   return `<div class="pblock">${cam}${need}${it.tpl_photo === 'open' ? openBadge(it.open) : ''}<span class="pmsg"></span><div class="thumbs">${photoThumbs(it.photos)}</div></div>`;
 }
 // 찍은 사진을 줄이고 아래에 이름·날짜·시각을 찍어 넣는다
@@ -1431,8 +1433,9 @@ async function stampPhoto(file, label) {
 async function uploadPhoto(node, id, file) {
   const msg = node.querySelector('.pmsg');
   const say = (k, bad) => { if (msg) { msg.textContent = t(k); msg.style.color = bad ? '#dc2626' : '#2563eb'; } };
-  // 갤러리의 옛 사진은 안 받는다
-  if (file.lastModified && Date.now() - file.lastModified > 10 * 60 * 1000) { say('photoOld', true); return; }
+  // 갤러리의 옛 사진은 안 받는다 (오픈·마감 인증만 — 일반 보고 사진은 갤러리 OK)
+  const gal = node.querySelector('.camIn')?.dataset.gal === '1';
+  if (!gal && file.lastModified && Date.now() - file.lastModified > 10 * 60 * 1000) { say('photoOld', true); return; }
   say('photoUp');
   try {
     const data = await stampPhoto(file, state.name || '');
@@ -1451,7 +1454,7 @@ function renderTplItem(it) {
     <span class="tx"${past ? '' : tplTapAttr(it)}><span class="tag tpl">${escapeHtml(tplWhen(it))}</span>${escapeHtml(tplText(it))}${exBtn(it.tpl_ex)}</span>
     ${past ? '' : tplEditBtn(it)}${(state.isBoss && !past) ? '<button class="del">×</button>' : ''}
     <input class="memo" value="${escapeHtml(it.memo || '')}" placeholder="${t('memo')}" ${past ? 'readonly' : ''}>
-    ${(pic || it.tpl_photo_opt) ? photoBlock(it, past) : ''}
+    ${photoBlock(it, past)}
   </div>`;
 }
 
@@ -1471,6 +1474,7 @@ function renderCheckItem(it) {
     <input class="ti" value="${escapeHtml(it.title || '')}" placeholder="${t('todo')}" ${locked ? 'readonly' : ''}>
     <input class="memo" value="${escapeHtml(it.memo || '')}" placeholder="${t('memo')}" ${frozen ? 'readonly' : ''}>
     ${locked ? '' : '<button class="del">×</button>'}
+    ${photoBlock(it, past)}
   </div>`;
 }
 function bindCheckItem(node) {

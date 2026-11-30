@@ -76,10 +76,13 @@ test('15분 넘으면 표시, 옛 사진·남의 줄·이상한 파일 거절', 
     st.clock = '09:25';
     const r = await (await req(base, 'POST', `/items/${open.id}/photo`, c, { data: JPEG })).json();
     assert.deepStrictEqual([r.open.minutes, r.open.ok], [25, false]);
-    // 사진 아닌 줄엔 못 올림
+    // 일반 줄도 보고 사진을 붙일 수 있다 — 갤러리 옛 사진도 되고, 완료 처리는 안 된다
     const list = (await (await req(base, 'GET', `/items?period=today&date=${TUE}`, c)).json());
     const plain = list.find(i => i.tpl_key && !i.tpl_photo && !i.tpl_photo_opt);
-    assert.strictEqual((await req(base, 'POST', `/items/${plain.id}/photo`, c, { data: JPEG })).status, 400);
+    assert.strictEqual((await req(base, 'POST', `/items/${plain.id}/photo`, c, { data: JPEG, shot_at: Date.now() - 3600e3 })).status, 200);
+    const after = (await (await req(base, 'GET', `/items?period=today&date=${TUE}`, c)).json()).find(i => i.id === plain.id);
+    assert.strictEqual(after.done, 0);
+    assert.strictEqual(after.photos.length, 1);
     // 출근·마감 줄은 사진 필수가 아니어도 올릴 수 있고, 사진 없이 체크도 된다
     const opt = list.find(i => i.tpl_key && !i.tpl_photo && i.tpl_photo_opt);
     assert.ok(opt, '선택 사진 줄');
