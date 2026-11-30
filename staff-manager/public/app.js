@@ -175,7 +175,7 @@ async function render() {
   if (state.period === 'hr' && typeof renderHR === 'function') return renderHR();
   if (period === 'month') return renderMonth();
   if (state.isBoss && state.targetStaff === ALL) return renderOverview();
-  const [r] = await Promise.all([api('/items' + qs(period)), loadGuide()]);
+  const [r] = await Promise.all([api('/items' + qs(period)), loadGuide(), ensureJobTable()]);
   if (r.status === 401) { location.reload(); return; }
   const items = await r.json();
   const el = $('#content');
@@ -188,6 +188,7 @@ async function render() {
     if (!locked) $('#addBtn').onclick = addCheckItem;
     el.querySelectorAll('.item').forEach(bindCheckItem);
     bindExBtns(el);
+    bindTplEdit(el);
   } else {
     const memo = items[0]?.memo || '';
     const id = items[0]?.id || '';
@@ -200,13 +201,14 @@ async function render() {
 // 직원 현황판 — 읽기 전용. 고치려면 드롭다운에서 그 직원을 선택한다.
 async function renderOverview() {
   const period = state.period;
-  const r = await api(`/overview?period=${period}&date=${itemDateFor(period)}&lang=${LANG}`);
+  const [r] = await Promise.all([api(`/overview?period=${period}&date=${itemDateFor(period)}&lang=${LANG}`), ensureJobTable()]);
   if (r.status === 401) { location.reload(); return; }
   const rows = await r.json();
   $('#content').innerHTML = dayBarHtml() +
     (overviewCards(rows, CHECK_PERIODS.includes(period)) || `<div class="empty">${t('noStaff')}</div>`);
   bindDayBar();
   bindAssign($('#content'));
+  bindTplEdit($('#content'));
 }
 
 function overviewCards(rows, isCheck) {
@@ -239,7 +241,7 @@ function overviewCards(rows, isCheck) {
           return `<div class="ov ${i.done ? 'done' : 'undone'}${i.from_boss ? ' boss' : ''}">${mk}` +
                  `<span class="tx">${tag}${title}${memo}${orig}` +
                  (i.tpl_photo ? `<div class="pblock">${i.tpl_photo === 'open' ? openBadge(i.open) : ''}${(i.photos || []).length ? '' : `<span class="pbad warn">${t('repNoPhoto')}</span>`}<div class="thumbs">${photoThumbs(i.photos)}</div></div>` : '') +
-                 `</span>${del}</div>`;
+                 `</span>${i.tpl_key ? tplEditBtn(i) : ''}${del}</div>`;
         }).join('');
       }
     } else {
@@ -956,6 +958,46 @@ function jobTableHtml(job) {
     sec(t('tableMonthly'), g.monthly) + (job.editable ? tableEditor(job) : '') + `</div>`;
 }
 let JOBTABLE = null;
+// 오늘·현황 화면의 체크리스트 줄을 바로 고치기 — 업무표를 고칠 수 있는 사람(대표·사장님·총매니저·매니저)만
+async function ensureJobTable() {
+  if (JOBTABLE || !(state.isBoss || state.managerSite)) return;
+  try {
+    const [r, w] = await Promise.all([api('/jobtable'), WHEN_OPTS ? null : api('/jobtable/when')]);
+    if (w && w.ok) WHEN_OPTS = await w.json();
+    if (r && r.ok) JOBTABLE = await r.json();
+  } catch (e) { /* 못 불러오면 ✎만 안 뜬다 */ }
+}
+function tplTask(it) {
+  if (!JOBTABLE || !it || !it.tpl_key) return null;
+  const at = it.tpl_key.indexOf('|');
+  const key = it.tpl_key.slice(0, at), ko = it.tpl_key.slice(at + 1);
+  const job = JOBTABLE.find(j => j.key === key);
+  const task = job && job.editable && job.tasks.find(x => x.ko === ko);
+  return task ? { key, task } : null;
+}
+function tplEditBtn(it) {
+  return tplTask(it) ? `<button class="tedt" data-tpledit="${escapeHtml(it.tpl_key)}" title="${t('tableEdit')}">✎</button>` : '';
+}
+function bindTplEdit(root) {
+  root.querySelectorAll('[data-tpledit]').forEach(b => b.onclick = () => {
+    const f = tplTask({ tpl_key: b.dataset.tpledit });
+    const row = b.closest('.item, .ov');
+    if (!f || !row) return;
+    if (row.nextElementSibling && row.nextElementSibling.classList.contains('tedrow')) { row.nextElementSibling.remove(); return; }
+    row.insertAdjacentHTML('afterend', tableEditRow(f.task));
+    const ed = row.nextElementSibling;
+    ed.insertAdjacentHTML('afterbegin', `<div class="hint">${t('tplEditHint')}</div>`);
+    ed.querySelector('.eCancel').onclick = () => ed.remove();
+    ed.querySelector('.eSave').onclick = async () => {
+      const body = { old_ko: f.task.ko, when: ed.querySelector('.eWhen').value, ko: ed.querySelector('.eKo').value,
+        mn: ed.querySelector('.eMn').value, photo: ed.querySelector('.ePhoto').value };
+      const r = await api(`/jobtable/${encodeURIComponent(f.key)}/tasks`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const m = ed.querySelector('.eMsg');
+      if (r.ok) { JOBTABLE = null; flashSaved(); render(); }
+      else if (m) { m.style.color = '#dc2626'; m.textContent = r.status === 409 ? t('tableDup') : t('tableNeedText'); }
+    };
+  });
+}
 async function renderJobTable() {
   const el = $('#content');
   if (!JOBTABLE) {
@@ -1109,7 +1151,7 @@ function renderTplItem(it) {
   return `<div class="item tpl ${it.done ? 'done' : ''}${pic ? ' pic' : ''}" data-id="${it.id}">
     <input type="checkbox" ${it.done ? 'checked' : ''} ${(past || (pic && !state.isBoss)) ? 'disabled' : ''}>
     <span class="tx"><span class="tag tpl">${escapeHtml(tplWhen(it))}</span>${escapeHtml(tplText(it))}${exBtn(it.tpl_ex)}</span>
-    ${(state.isBoss && !past) ? '<button class="del">×</button>' : ''}
+    ${past ? '' : tplEditBtn(it)}${(state.isBoss && !past) ? '<button class="del">×</button>' : ''}
     <input class="memo" value="${escapeHtml(it.memo || '')}" placeholder="${t('memo')}" ${past ? 'readonly' : ''}>
     ${(pic || it.tpl_photo_opt) ? photoBlock(it, past) : ''}
   </div>`;

@@ -313,7 +313,7 @@ module.exports = function createReportRoutes(db, opts = {}) {
     const u = db.prepare("SELECT job FROM report_users WHERE id=? AND is_active=1 AND role='staff'").get(Number(req.rsess.staff_id));
     const j = chk.job(u?.job);
     if (!j) return null;
-    if (j.role === '총매니저') return { all: false, sites: chk.sites() };
+    if (j.role === '총매니저') return { all: false, sites: chk.sites(), gm: true };
     if (j.role === '매니저') return { all: false, sites: [j.site] };
     return null;
   }
@@ -351,10 +351,13 @@ module.exports = function createReportRoutes(db, opts = {}) {
   // 직무별 일주일 업무표 (모든 파트 — 누구나 볼 수 있는 참고표)
   router.get('/jobtable', (req, res) => {
     const scope = staffScope(req);
-    res.json(chk.table().map(j => ({ ...j, editable: !!scope && (scope.all || jobAllowed(scope, j.key)) })));
+    res.json(chk.table().map(j => ({ ...j, editable: tableEditable(scope, j.key) })));
   });
   router.get('/jobtable/when', (req, res) => res.json(chk.whenOptions()));
-  const canEditJob = (req, key) => { const s = staffScope(req); return !!s && (s.all || jobAllowed(s, key)) && chk.isJob(key); };
+  // 업무표 고치기: 대표·사장님·총매니저는 모든 직무(매니저·총매니저 포함), 매니저는 자기 사업장 일반 직무
+  // (직원에게 직무를 지정하는 권한은 jobAllowed 그대로 — 총매니저도 매니저 직무는 못 준다)
+  const tableEditable = (s, key) => !!s && (s.all || !!s.gm || jobAllowed(s, key)) && chk.isJob(key);
+  const canEditJob = (req, key) => tableEditable(staffScope(req), key);
   const editorName = (req) => req.rsess.isBoss ? (req.rsess.admin ? (req.rsess.name || '사장님') : '대표') : (req.rsess.name || '');
   router.post('/jobtable/:key/tasks', (req, res) => {
     if (!canEditJob(req, req.params.key)) return res.status(403).json({ error: 'forbidden' });

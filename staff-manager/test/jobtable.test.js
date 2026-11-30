@@ -137,3 +137,52 @@ test('출근·마감 줄: 사진 필수 아니어도 📷 사진 올리기 버�
   assert.ok(!html.includes('마감 사진 필요'));
   assert.ok(!/type="checkbox"[^>]*disabled/.test(html));
 });
+
+test('업무표 고치기: 총매니저는 매니저·총매니저 직무도 고친다, 직무 지정은 여전히 못 한다', async () => {
+  const express = require('express');
+  const cookieParser = require('cookie-parser');
+  const jwt = require('jsonwebtoken');
+  const createReportRoutes = require('../report-simple');
+  const db2 = new Database(':memory:');
+  db2.exec(`CREATE TABLE report_users (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE NOT NULL, pin_hash TEXT NOT NULL, is_active INTEGER DEFAULT 1)`);
+  const app = express(); app.use(express.json()); app.use(cookieParser());
+  app.use('/api/report', createReportRoutes(db2, { secret: 's', bossPw: 'b', today: () => '2026-12-02' }));
+  const add = (n, job) => db2.prepare("INSERT INTO report_users (name, pin_hash, role, job) VALUES (?,?,'staff',?)").run(n, 'x', job).lastInsertRowid;
+  const miga = add('미가', '총매니저'), tol = add('톨가', '센터-매니저'), ing = add('잉해', '센터-청소');
+  const server = app.listen(0);
+  const base = `http://127.0.0.1:${server.address().port}/api/report`;
+  const ck = (id, n) => 'report_sess=' + jwt.sign({ staff_id: id, name: n, isBoss: false }, 's');
+  const call = (m, q, c, b) => fetch(base + q, { method: m, headers: { 'Content-Type': 'application/json', cookie: c }, body: b ? JSON.stringify(b) : undefined });
+  try {
+    const M = ck(miga, '미가'), T = ck(tol, '톨가');
+    const tb = await (await call('GET', '/jobtable', M)).json();
+    assert.ok(tb.every(j => j.editable), '총매니저는 전부 고칠 수 있다');
+    for (const key of ['총매니저', '센터-매니저', '피트-매니저']) {
+      const ko = tb.find(j => j.key === key).tasks[0].ko;
+      const K = encodeURIComponent(key);
+      assert.strictEqual((await call('PATCH', `/jobtable/${K}/tasks`, M, { old_ko: ko, ko: ko + ' *' })).status, 200, key);
+      assert.strictEqual((await call('POST', `/jobtable/${K}/tasks`, M, { when: '매일', ko: key + ' 새 줄' })).status, 200, key);
+      assert.strictEqual((await call('DELETE', `/jobtable/${K}/tasks`, M, { ko: key + ' 새 줄' })).status, 200, key);
+    }
+    // 매니저는 여전히 매니저 직무 못 고친다
+    assert.strictEqual((await call('POST', `/jobtable/${encodeURIComponent('센터-매니저')}/tasks`, T, { when: '매일', ko: 'x' })).status, 403);
+    assert.ok(!(await (await call('GET', '/jobtable', T)).json()).find(j => j.key === '총매니저').editable);
+    // 총매니저도 직원에게 매니저 직무는 못 준다
+    assert.strictEqual((await call('PATCH', `/staff/${ing}`, M, { job: '센터-매니저' })).status, 403);
+  } finally { server.close(); }
+});
+
+test('오늘·현황 화면: 고칠 수 있는 체크리스트 줄에 ✎, 못 고치면 없음', () => {
+  const ctx = loadApp();
+  ctx.state.period = 'today';
+  ctx.state.isBoss = true;
+  vm.runInContext(`JOBTABLE = [{ key: '센터-청소', editable: true, tasks: [{ when: '마감', ko: '사우나 끄기', mn: 'Саун' }] },
+    { key: '피트-청소', editable: false, tasks: [{ when: '마감', ko: '샤워실 끄기' }] }]`, ctx);
+  const it = { id: 1, title: '사우나 끄기', tpl_key: '센터-청소|사우나 끄기', tpl_when: '마감', item_date: ctx.itemDateFor('today') };
+  assert.ok(ctx.renderCheckItem(it).includes('data-tpledit="센터-청소|사우나 끄기"'));
+  assert.ok(!ctx.renderCheckItem({ ...it, tpl_key: '피트-청소|샤워실 끄기' }).includes('data-tpledit'));
+  const ov = vm.runInContext('overviewCards', ctx)([{ staff_id: 2, name: '잉해', items: [it] }], true);
+  assert.ok(ov.includes('data-tpledit'));
+  vm.runInContext('JOBTABLE = null', ctx);
+  assert.ok(!ctx.renderCheckItem(it).includes('data-tpledit'));
+});
