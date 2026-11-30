@@ -10,6 +10,7 @@ const createChecklist = require('./checklist');
 const mountDailyReport = require('./dailyreport');
 const mountWeekly = require('./weekly');
 const mountMonthKpi = require('./monthkpi');
+const mountKpiInput = require('./kpiinput');
 const createReminders = require('./reminders');
 const createPhotos = require('./photos');
 const mountHR = require('./hr');
@@ -806,7 +807,9 @@ module.exports = function createReportRoutes(db, opts = {}) {
   mountHR(router, db, { bizToday, notify: opts.notify, bossRowId, staffScope, userAllowed, chk });
   mountWeekly(router, db, { bizToday, notify: opts.notify, bossRowId, chk, daily });
   // 월간 KPI (사업장별 KPI 8개 — 목표·실적 → 달성률·상태)
-  mountMonthKpi(router, db, { bizToday, daily, chk });
+  // 직원 '오늘 숫자' → 월간 KPI 자동 계산
+  const kpiIn = mountKpiInput(router, db, { bizToday, chk });
+  mountMonthKpi(router, db, { bizToday, daily, chk, kpiIn });
   // 대표 리마인드 09:40 / 21:30 (server.js 가 cron 으로 부른다)
   // 직무가 있는 직원 전원의 오늘 체크리스트를 미리 만든다 (앱을 안 열어도 대표 화면에 보이게)
   router.ensureAll = (date) => {

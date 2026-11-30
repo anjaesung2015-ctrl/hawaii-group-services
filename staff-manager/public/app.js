@@ -176,13 +176,15 @@ async function render() {
   if (state.period === 'hr' && typeof renderHR === 'function') return renderHR();
   if (period === 'month') return renderMonth();
   if (state.isBoss && state.targetStaff === ALL) return renderOverview();
-  const [r] = await Promise.all([api('/items' + qs(period)), loadGuide(), ensureJobTable()]);
+  const kinOn = period === 'today' && !state.isBoss;
+  const [r, kr] = await Promise.all([api('/items' + qs(period)), kinOn ? api('/kpi-input?date=' + itemDateFor('today')) : null, loadGuide(), ensureJobTable()]);
   if (r.status === 401) { location.reload(); return; }
   const items = await r.json();
+  const kin = (kr && kr.ok) ? await kr.json().catch(() => null) : null;
   const el = $('#content');
   if (CHECK_PERIODS.includes(period)) {
     const locked = viewLocked();
-    el.innerHTML = dayBarHtml() + chkHead(items) + items.map(renderCheckItem).join('') +
+    el.innerHTML = dayBarHtml() + kinCardHtml(kin) + chkHead(items) + items.map(renderCheckItem).join('') +
       (locked ? `<div class="hint">🔒 ${t('pastLocked')}</div>`
               : `<button class="add" id="addBtn">${t('addItem')}</button>`);
     bindDayBar();
@@ -190,6 +192,7 @@ async function render() {
     el.querySelectorAll('.item').forEach(bindCheckItem);
     bindExBtns(el);
     bindTplEdit(el);
+    bindKin(el, kin);
   } else {
     const memo = items[0]?.memo || '';
     const id = items[0]?.id || '';
@@ -931,6 +934,32 @@ function mkFmt(v, unit) {
   if (v == null || v === '') return '';
   return unit === '₮' ? Number(v).toLocaleString('ko-KR') : String(v);
 }
+// ---- 직원 '오늘 숫자' — 넣으면 월간 KPI가 자동으로 계산된다 ----
+function kinFmt(v, unit) { return v == null ? '' : (unit === '₮' ? Number(v).toLocaleString('ko-KR') : String(v)); }
+function kinCardHtml(d) {
+  if (!d || !d.fields || !d.fields.length) return '';
+  const L = LANG === 'mn';
+  const rows = d.fields.map(f => `<label>${escapeHtml(L ? f.name_mn : f.name)} <span class="m">(${escapeHtml(f.unit)})</span>` +
+    `<input inputmode="decimal" data-kin="${escapeHtml(f.key)}" value="${escapeHtml(kinFmt(f.mine, f.unit))}" ${d.editable ? '' : 'readonly'}>` +
+    `<span class="kh">${escapeHtml(L ? f.hint_mn : f.hint)}${f.others ? ` · ${t('kinTotal', { v: kinFmt(f.total, f.unit) })}` : ''}</span></label>`).join('');
+  return `<details class="card rep kin" open><summary><b>📊 ${t('kinTitle')}</b></summary><div class="hint">${t('kinHint')}</div>` +
+    `<div class="grid">${rows}</div>` + (d.editable ? `<button class="save" data-kinsave>${t('kinSave')}</button><span class="m" id="kinMsg"></span>` : '') + `</details>`;
+}
+function bindKin(el, d) {
+  const b = el.querySelector('[data-kinsave]');
+  if (!b || !d) return;
+  b.onclick = async () => {
+    const values = {};
+    el.querySelectorAll('[data-kin]').forEach(i => { values[i.dataset.kin] = i.value; });
+    b.disabled = true;
+    const r = await api('/kpi-input', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ date: d.date, values }) });
+    b.disabled = false;
+    const m = $('#kinMsg');
+    if (r.ok) { flashSaved(); render(); }
+    else if (m) { m.style.color = '#dc2626'; m.textContent = r.status === 400 ? t('repBadNum') : t('pastLocked'); }
+  };
+}
+
 // KPI 뜻과 계산 예시 — 탭 맨 위 (접을 수 있다)
 function mkGuideHtml() {
   return `<details class="mkguide" open><summary>📘 ${t('mkWhatTitle')}</summary>` +
@@ -953,8 +982,8 @@ function mkRowHtml(it, edit) {
   const actual = it.auto ? `<span class="mkv auto">${escapeHtml(mkFmt(it.actual, it.unit) || '-')}</span><span class="m">${t('mkAuto')}</span>`
     : (edit ? inp('actual', manual, it.src ? it.auto_val : null) : inp('actual', it.actual));
   const srcLine = it.src ? `<div class="mkauto${it.actual_src === 'manual' ? ' off' : ''}">🔄 ${it.auto_val != null
-      ? t('mkAutoFrom', { v: mkFmt(it.auto_val, it.unit) + (it.unit === '₮' ? '₮' : it.unit === '%' ? '%' : ''), src: t(it.auto_from === 'att' ? 'mkSrcAtt' : 'mkSrcDaily', { n: it.auto_days }) })
-      : t(it.src === 'att_late' ? 'mkAutoNoneAtt' : 'mkAutoNone')}${it.actual_src === 'manual' ? ` · ${t('mkManualWins')}` : ''}</div>` : '';
+      ? t('mkAutoFrom', { v: mkFmt(it.auto_val, it.unit) + (it.unit === '₮' ? '₮' : it.unit === '%' ? '%' : ''), src: t(it.auto_from === 'att' ? 'mkSrcAtt' : it.auto_from === 'staff' ? 'mkSrcStaff' : 'mkSrcDaily', { n: it.auto_days }) })
+      : t([].concat(it.src).every(x => x === 'att_late') ? 'mkAutoNoneAtt' : 'mkAutoNone')}${it.actual_src === 'manual' ? ` · ${t('mkManualWins')}` : ''}</div>` : '';
   return `<div class="mkrow ${it.status || ''}" data-key="${escapeHtml(it.key)}" data-dir="${it.dir}" data-unit="${escapeHtml(it.unit)}"${it.auto ? ` data-auto="${escapeHtml(it.auto.join(','))}"` : ''}${it.auto_val != null ? ` data-autoval="${it.auto_val}"` : ''}>
     <div class="mkhead"><b>${escapeHtml(name)}</b> <span class="m">(${escapeHtml(it.unit)})</span>
       <span class="tag">${t('area_' + it.area)}</span><span class="tag ${it.dir === 'down' ? 'dn' : ''}">${t(it.dir === 'down' ? 'mkDown' : 'mkUp')}</span></div>

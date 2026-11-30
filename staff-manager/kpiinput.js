@@ -1,0 +1,119 @@
+'use strict';
+// 직원 '오늘 숫자' — 직원이 매일 숫자 몇 개를 넣으면 월간 KPI 실적이 자동으로 계산된다.
+// 사업장(직무의 site)마다 칸이 정해져 있고, 같은 날 여러 직원이 넣으면 합친다(활성 회원 수만 마지막 값).
+// 직원은 오늘·어제(자정 넘겨 쓰는 경우)만 쓸 수 있다. 숫자는 사람마다 따로 저장돼서 서로 덮어쓰지 않는다.
+
+// snap: 합치지 않고 그 달 마지막으로 적은 값을 쓴다
+const FIELDS = {
+  '센터': [
+    { key: 'court_booked', name: '코트 예약된 시간', name_mn: 'Талбай захиалсан цаг', unit: '시간', hint: '오늘 예약으로 찬 코트 시간 합계 (코트 2면 × 3시간 = 6)', hint_mn: 'Өнөөдөр захиалгатай байсан нийт цаг (2 талбай × 3 цаг = 6)' },
+    { key: 'court_open', name: '코트 운영 가능 시간', name_mn: 'Талбай ажиллах боломжтой цаг', unit: '시간', hint: '오늘 열려 있던 코트 시간 합계 (코트 4면 × 14시간 = 56)', hint_mn: 'Өнөөдөр нээлттэй байсан нийт цаг (4 талбай × 14 цаг = 56)' },
+    { key: 'lesson_paid', name: '레슨비 낸 사람', name_mn: 'Хичээлийн төлбөр төлсөн хүн', unit: '명', hint: '오늘 레슨비를 받은 인원', hint_mn: 'Өнөөдөр хичээлийн төлбөр авсан хүн' },
+    { key: 'lesson_new', name: '신규 레슨생', name_mn: 'Шинэ суралцагч', unit: '명', hint: '오늘 처음 등록한 레슨생', hint_mn: 'Өнөөдөр анх бүртгүүлсэн суралцагч' },
+    { key: 'lesson_renew', name: '레슨 재등록', name_mn: 'Хичээл сунгасан', unit: '명', hint: '지난달 레슨생 중 오늘 다시 등록한 인원', hint_mn: 'Өнгөрсөн сарын суралцагчдаас өнөөдөр дахин бүртгүүлсэн' },
+    { key: 'shop_sales', name: '테니스샵 매출', name_mn: 'Теннисний дэлгүүрийн орлого', unit: '₮', hint: '옷·라켓·스트링·스트링 작업·용품', hint_mn: 'Хувцас, ракет, утас, утас солих, хэрэгсэл' },
+    { key: 'events', name: '대회·이벤트 개최', name_mn: 'Тэмцээн, арга хэмжээ', unit: '회', hint: '오늘 연 대회·이벤트·단체 대관 행사', hint_mn: 'Өнөөдөр болсон тэмцээн, арга хэмжээ, бүлгийн түрээс' },
+    { key: 'complaints', name: '고객 불만', name_mn: 'Үйлчлүүлэгчийн гомдол', unit: '건', hint: '전화·카톡·현장', hint_mn: 'Утас, чат, газар дээр' },
+  ],
+  '피트니스': [
+    { key: 'visitors', name: '방문자 수', name_mn: 'Зочдын тоо', unit: '명', hint: '오늘 출입한 인원', hint_mn: 'Өнөөдөр орсон хүн' },
+    { key: 'new_members', name: '신규 가입', name_mn: 'Шинэ гишүүн', unit: '명', hint: '오늘 처음 회원권을 산 사람', hint_mn: 'Өнөөдөр анх гишүүнчлэл авсан хүн' },
+    { key: 'expiring', name: '오늘 만료 회원', name_mn: 'Өнөөдөр дуусах гишүүн', unit: '명', hint: '오늘 회원권이 끝나는 사람', hint_mn: 'Өнөөдөр гишүүнчлэл нь дуусах хүн' },
+    { key: 'renewed', name: '재결제', name_mn: 'Дахин төлсөн', unit: '명', hint: '만료(예정) 회원 중 오늘 다시 결제한 사람', hint_mn: 'Дуусах гишүүдээс өнөөдөр дахин төлсөн хүн' },
+    { key: 'active', name: '활성 회원 수', name_mn: 'Идэвхтэй гишүүн', unit: '명', snap: true, hint: '지금 회원권이 유효한 전체 인원 (마지막 값 사용)', hint_mn: 'Одоо хүчинтэй гишүүнчлэлтэй нийт хүн (сүүлийн утга)' },
+    { key: 'complaints', name: '고객 불만', name_mn: 'Үйлчлүүлэгчийн гомдол', unit: '건', hint: '전화·SNS·현장', hint_mn: 'Утас, SNS, газар дээр' },
+  ],
+};
+
+function addDays(iso, n) {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+}
+function toNum(v) {
+  if (v === '' || v == null) return null;
+  const n = Number(String(v).replace(/[,\s₮%]/g, ''));
+  return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : undefined;
+}
+
+module.exports = function mountKpiInput(router, db, { bizToday, chk }) {
+  db.exec(`CREATE TABLE IF NOT EXISTS report_kpi_input (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    site TEXT NOT NULL,
+    rdate TEXT NOT NULL,
+    staff_id INTEGER NOT NULL,
+    field TEXT NOT NULL,
+    value REAL,
+    updated_at TEXT DEFAULT (datetime('now','localtime')),
+    UNIQUE (site, rdate, staff_id, field)
+  )`);
+
+  // 이 사람이 숫자를 넣는 사업장 (직무의 사업장. 총매니저·대표는 없음)
+  function siteOf(req) {
+    if (req.rsess.isBoss) return null;
+    const u = db.prepare("SELECT job FROM report_users WHERE id=? AND is_active=1 AND role='staff'").get(Number(req.rsess.staff_id));
+    const j = u && chk.job(u.job);
+    return (j && FIELDS[j.site]) ? j.site : null;
+  }
+  const isDate = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
+  const canWrite = (date) => { const t = bizToday(); return date === t || date === addDays(t, -1); };
+
+  function dayView(site, date, sid) {
+    const rows = db.prepare("SELECT staff_id, field, value FROM report_kpi_input WHERE site=? AND rdate=?").all(site, date);
+    return FIELDS[site].map(f => {
+      const mine = rows.find(r => r.staff_id === sid && r.field === f.key);
+      const all = rows.filter(r => r.field === f.key && r.value != null);
+      const total = all.length ? (f.snap ? all[all.length - 1].value : all.reduce((a, r) => a + r.value, 0)) : null;
+      return { ...f, mine: mine ? mine.value : null, total, others: all.filter(r => r.staff_id !== sid).length };
+    });
+  }
+
+  router.get('/kpi-input', (req, res) => {
+    const site = siteOf(req);
+    if (!site) return res.json({ site: null, fields: [] });
+    const date = String(req.query.date || bizToday());
+    if (!isDate(date)) return res.status(400).json({ error: 'bad_date' });
+    res.json({ site, date, editable: canWrite(date), fields: dayView(site, date, Number(req.rsess.staff_id)) });
+  });
+
+  router.put('/kpi-input', (req, res) => {
+    const site = siteOf(req);
+    if (!site) return res.status(403).json({ error: 'no_site' });
+    const b = req.body || {};
+    const date = String(b.date || bizToday());
+    if (!isDate(date)) return res.status(400).json({ error: 'bad_date' });
+    if (!canWrite(date)) return res.status(403).json({ error: 'past_locked' });
+    const sid = Number(req.rsess.staff_id);
+    const vals = [];
+    for (const [k, v] of Object.entries(b.values || {})) {
+      if (!FIELDS[site].some(f => f.key === k)) return res.status(400).json({ error: 'bad_field', field: k });
+      const n = toNum(v);
+      if (n === undefined) return res.status(400).json({ error: 'bad_number', field: k });
+      vals.push([k, n]);
+    }
+    const up = db.prepare(`INSERT INTO report_kpi_input (site, rdate, staff_id, field, value) VALUES (?,?,?,?,?)
+      ON CONFLICT(site, rdate, staff_id, field) DO UPDATE SET value=excluded.value, updated_at=datetime('now','localtime')`);
+    const del = db.prepare("DELETE FROM report_kpi_input WHERE site=? AND rdate=? AND staff_id=? AND field=?");
+    db.transaction(() => { for (const [k, n] of vals) n == null ? del.run(site, date, sid, k) : up.run(site, date, sid, k, n); })();
+    res.json({ ok: true, site, date, fields: dayView(site, date, sid) });
+  });
+
+  // 월간 KPI 용 — 그 달 합계(snap 은 마지막 값)와 적은 날 수
+  function monthTotals(site, month) {
+    const out = {};
+    if (!FIELDS[site]) return out;
+    const rows = db.prepare("SELECT rdate, field, value FROM report_kpi_input WHERE site=? AND rdate LIKE ? AND value IS NOT NULL ORDER BY rdate, updated_at, id").all(site, month + '-%');
+    for (const f of FIELDS[site]) {
+      const rs = rows.filter(r => r.field === f.key);
+      if (!rs.length) { out[f.key] = null; continue; }
+      const days = new Set(rs.map(r => r.rdate)).size;
+      if (f.snap) {
+        const last = rs[rs.length - 1].rdate;
+        out[f.key] = { value: rs.filter(r => r.rdate === last).at(-1).value, days };
+      } else out[f.key] = { value: Math.round(rs.reduce((a, r) => a + r.value, 0) * 100) / 100, days };
+    }
+    return out;
+  }
+
+  return { monthTotals, FIELDS };
+};
+module.exports.FIELDS = FIELDS;

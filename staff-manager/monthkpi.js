@@ -9,24 +9,24 @@ const UP = 'up', DOWN = 'down';
 // target: 기본 목표(없으면 직접 입력). auto: 실적을 계산으로 채우는 항목
 const CATALOG = {
   '센터': { label: '하와이클럽', label_mn: 'Хавай клуб', kpis: [
-    { key: 'sales', src: 'daily_sales', name: '월 총매출', name_mn: 'Сарын нийт орлого', unit: '₮', dir: UP, area: 'sales', method: '코트 대관+레슨+테니스샵+카페 합계', method_mn: 'Талбай түрээс + хичээл + теннисний дэлгүүр + кафе нийлбэр', owner: '대표', owner_mn: 'Захирал', ex: '코트 2,000만 + 레슨 1,800만 + 샵 700만 + 카페 500만 = 5,000만₮', ex_mn: 'талбай 20 сая + хичээл 18 сая + дэлгүүр 7 сая + кафе 5 сая = 50 сая₮' },
-    { key: 'court_util', src: 'daily_court', name: '코트 가동률', name_mn: 'Талбайн ашиглалт', unit: '%', dir: UP, area: 'ops', target: 60, method: '예약된 코트 시간 ÷ 운영 가능 시간 ×100', method_mn: 'Захиалсан цаг ÷ ажиллах боломжтой цаг ×100', owner: '프런트', owner_mn: 'Ресепшн', ex: '운영 가능 300시간 중 예약 186시간 → 62%', ex_mn: 'боломжит 300 цагаас 186 цаг захиалсан → 62%' },
-    { key: 'lesson_students', name: '레슨생 수', name_mn: 'Хичээлийн суралцагч', unit: '명', dir: UP, area: 'customer', method: '이번 달 레슨비 낸 인원', method_mn: 'Энэ сард хичээлийн төлбөр төлсөн хүн', owner: '코치', owner_mn: 'Дасгалжуулагч', ex: '이번 달 레슨비 낸 사람 42명 → 42', ex_mn: 'энэ сард хичээлийн төлбөр төлсөн 42 хүн → 42' },
-    { key: 'new_students', src: 'daily_new', name: '신규 레슨생', name_mn: 'Шинэ суралцагч', unit: '명', dir: UP, area: 'customer', method: '이번 달 처음 등록한 인원', method_mn: 'Энэ сард анх бүртгүүлсэн хүн', owner: '프런트', owner_mn: 'Ресепшн', ex: '이번 달 처음 등록한 사람 8명 → 8', ex_mn: 'энэ сард анх бүртгүүлсэн 8 хүн → 8' },
-    { key: 'lesson_renew', name: '레슨 재등록률', name_mn: 'Хичээлийн сунгалт', unit: '%', dir: UP, area: 'customer', target: 70, method: '지난달 레슨생 중 이번 달도 등록한 비율', method_mn: 'Өнгөрсөн сарын суралцагчдаас энэ сард дахин бүртгүүлсэн хувь', owner: '코치', owner_mn: 'Дасгалжуулагч', ex: '지난달 레슨생 40명 중 30명이 이번 달도 등록 → 75%', ex_mn: 'өнгөрсөн сарын 40 суралцагчаас 30 нь дахин бүртгүүлсэн → 75%' },
-    { key: 'shop_sales', name: '테니스샵 매출', name_mn: 'Теннисний дэлгүүрийн орлого', unit: '₮', dir: UP, area: 'sales', method: '옷·라켓·스트링·스트링 작업·용품 합계', method_mn: 'Хувцас, ракет, утас, утас солих, хэрэгслийн нийлбэр', owner: '샵 담당', owner_mn: 'Дэлгүүр хариуцагч', ex: '라켓 300만 + 스트링 작업 120만 + 옷·용품 180만 = 600만₮', ex_mn: 'ракет 3 сая + утас солих 1.2 сая + хувцас, хэрэгсэл 1.8 сая = 6 сая₮' },
-    { key: 'events', name: '대회·이벤트 개최', name_mn: 'Тэмцээн, арга хэмжээ', unit: '회', dir: UP, area: 'ops', target: 1, method: '클럽 대회·동호인 이벤트·단체 대관 행사', method_mn: 'Клубын тэмцээн, сонирхогчдын арга хэмжээ, бүлгийн түрээс', owner: '대표', owner_mn: 'Захирал', ex: '동호인 대회 1회 + 단체 대관 행사 1회 → 2', ex_mn: 'сонирхогчдын тэмцээн 1 + бүлгийн түрээс 1 → 2' },
-    { key: 'complaints', src: 'daily_complaints', name: '고객 불만 건수', name_mn: 'Үйлчлүүлэгчийн гомдол', unit: '건', dir: DOWN, area: 'customer', target: 3, method: '전화·카톡·현장 접수 불만', method_mn: 'Утас, чат, газар дээр ирсэн гомдол', owner: '매니저', owner_mn: 'Менежер', ex: '전화 1건 + 카톡 2건 → 3 (목표 3 이하면 달성)', ex_mn: 'утас 1 + чат 2 → 3 (зорилт 3-аас бага буюу тэнцүү бол хүрсэн)' },
+    { key: 'sales', src: ['daily_sales'], name: '월 총매출', name_mn: 'Сарын нийт орлого', unit: '₮', dir: UP, area: 'sales', method: '코트 대관+레슨+테니스샵+카페 합계', method_mn: 'Талбай түрээс + хичээл + теннисний дэлгүүр + кафе нийлбэр', owner: '대표', owner_mn: 'Захирал', ex: '코트 2,000만 + 레슨 1,800만 + 샵 700만 + 카페 500만 = 5,000만₮', ex_mn: 'талбай 20 сая + хичээл 18 сая + дэлгүүр 7 сая + кафе 5 сая = 50 сая₮' },
+    { key: 'court_util', src: ['staff_court', 'daily_court'], name: '코트 가동률', name_mn: 'Талбайн ашиглалт', unit: '%', dir: UP, area: 'ops', target: 60, method: '예약된 코트 시간 ÷ 운영 가능 시간 ×100', method_mn: 'Захиалсан цаг ÷ ажиллах боломжтой цаг ×100', owner: '프런트', owner_mn: 'Ресепшн', ex: '운영 가능 300시간 중 예약 186시간 → 62%', ex_mn: 'боломжит 300 цагаас 186 цаг захиалсан → 62%' },
+    { key: 'lesson_students', src: ['staff_lesson_paid'], name: '레슨생 수', name_mn: 'Хичээлийн суралцагч', unit: '명', dir: UP, area: 'customer', method: '이번 달 레슨비 낸 인원', method_mn: 'Энэ сард хичээлийн төлбөр төлсөн хүн', owner: '코치', owner_mn: 'Дасгалжуулагч', ex: '이번 달 레슨비 낸 사람 42명 → 42', ex_mn: 'энэ сард хичээлийн төлбөр төлсөн 42 хүн → 42' },
+    { key: 'new_students', src: ['staff_lesson_new', 'daily_new'], name: '신규 레슨생', name_mn: 'Шинэ суралцагч', unit: '명', dir: UP, area: 'customer', method: '이번 달 처음 등록한 인원', method_mn: 'Энэ сард анх бүртгүүлсэн хүн', owner: '프런트', owner_mn: 'Ресепшн', ex: '이번 달 처음 등록한 사람 8명 → 8', ex_mn: 'энэ сард анх бүртгүүлсэн 8 хүн → 8' },
+    { key: 'lesson_renew', src: ['staff_lesson_renew'], name: '레슨 재등록률', name_mn: 'Хичээлийн сунгалт', unit: '%', dir: UP, area: 'customer', target: 70, method: '지난달 레슨생 중 이번 달도 등록한 비율', method_mn: 'Өнгөрсөн сарын суралцагчдаас энэ сард дахин бүртгүүлсэн хувь', owner: '코치', owner_mn: 'Дасгалжуулагч', ex: '지난달 레슨생 40명 중 30명이 이번 달도 등록 → 75%', ex_mn: 'өнгөрсөн сарын 40 суралцагчаас 30 нь дахин бүртгүүлсэн → 75%' },
+    { key: 'shop_sales', src: ['staff_shop'], name: '테니스샵 매출', name_mn: 'Теннисний дэлгүүрийн орлого', unit: '₮', dir: UP, area: 'sales', method: '옷·라켓·스트링·스트링 작업·용품 합계', method_mn: 'Хувцас, ракет, утас, утас солих, хэрэгслийн нийлбэр', owner: '샵 담당', owner_mn: 'Дэлгүүр хариуцагч', ex: '라켓 300만 + 스트링 작업 120만 + 옷·용품 180만 = 600만₮', ex_mn: 'ракет 3 сая + утас солих 1.2 сая + хувцас, хэрэгсэл 1.8 сая = 6 сая₮' },
+    { key: 'events', src: ['staff_events'], name: '대회·이벤트 개최', name_mn: 'Тэмцээн, арга хэмжээ', unit: '회', dir: UP, area: 'ops', target: 1, method: '클럽 대회·동호인 이벤트·단체 대관 행사', method_mn: 'Клубын тэмцээн, сонирхогчдын арга хэмжээ, бүлгийн түрээс', owner: '대표', owner_mn: 'Захирал', ex: '동호인 대회 1회 + 단체 대관 행사 1회 → 2', ex_mn: 'сонирхогчдын тэмцээн 1 + бүлгийн түрээс 1 → 2' },
+    { key: 'complaints', src: ['staff_complaints', 'daily_complaints'], name: '고객 불만 건수', name_mn: 'Үйлчлүүлэгчийн гомдол', unit: '건', dir: DOWN, area: 'customer', target: 3, method: '전화·카톡·현장 접수 불만', method_mn: 'Утас, чат, газар дээр ирсэн гомдол', owner: '매니저', owner_mn: 'Менежер', ex: '전화 1건 + 카톡 2건 → 3 (목표 3 이하면 달성)', ex_mn: 'утас 1 + чат 2 → 3 (зорилт 3-аас бага буюу тэнцүү бол хүрсэн)' },
   ] },
   '피트니스': { label: '하와이피트니스', label_mn: 'Хавай фитнес', kpis: [
-    { key: 'sales', src: 'daily_sales', name: '월 총매출', name_mn: 'Сарын нийт орлого', unit: '₮', dir: UP, area: 'sales', method: '회원권+일일권+음료·용품 합계', method_mn: 'Гишүүнчлэл + өдрийн эрх + ундаа, хэрэгслийн нийлбэр', owner: '매니저', owner_mn: 'Менежер', ex: '회원권 2,500만 + 일일권 300만 + 음료·용품 200만 = 3,000만₮', ex_mn: 'гишүүнчлэл 25 сая + өдрийн эрх 3 сая + ундаа, хэрэгсэл 2 сая = 30 сая₮' },
-    { key: 'new_members', src: 'daily_new', name: '신규 가입자', name_mn: 'Шинэ гишүүн', unit: '명', dir: UP, area: 'customer', method: '이번 달 처음 회원권 산 인원', method_mn: 'Энэ сард анх гишүүнчлэл авсан хүн', owner: '프런트', owner_mn: 'Ресепшн', ex: '이번 달 처음 회원권 산 사람 35명 → 35', ex_mn: 'энэ сард анх гишүүнчлэл авсан 35 хүн → 35' },
-    { key: 'renew', name: '회원 재등록률', name_mn: 'Гишүүнчлэлийн сунгалт', unit: '%', dir: UP, area: 'customer', target: 60, method: '이번 달 만료 회원 중 재결제 비율', method_mn: 'Энэ сард дуусах гишүүдээс дахин төлсөн хувь', owner: '매니저', owner_mn: 'Менежер', ex: '이번 달 만료 50명 중 33명 재결제 → 66%', ex_mn: 'энэ сард дуусах 50 гишүүнээс 33 нь дахин төлсөн → 66%' },
-    { key: 'active', name: '활성 회원 수', name_mn: 'Идэвхтэй гишүүн', unit: '명', dir: UP, area: 'customer', method: '월말 기준 회원권 유효 인원', method_mn: 'Сарын эцэст хүчинтэй гишүүнчлэлтэй хүн', owner: '프런트', owner_mn: 'Ресепшн', ex: '12월 31일 기준 회원권 유효 260명 → 260', ex_mn: '12 сарын 31-ний байдлаар хүчинтэй 260 гишүүн → 260' },
+    { key: 'sales', src: ['daily_sales'], name: '월 총매출', name_mn: 'Сарын нийт орлого', unit: '₮', dir: UP, area: 'sales', method: '회원권+일일권+음료·용품 합계', method_mn: 'Гишүүнчлэл + өдрийн эрх + ундаа, хэрэгслийн нийлбэр', owner: '매니저', owner_mn: 'Менежер', ex: '회원권 2,500만 + 일일권 300만 + 음료·용품 200만 = 3,000만₮', ex_mn: 'гишүүнчлэл 25 сая + өдрийн эрх 3 сая + ундаа, хэрэгсэл 2 сая = 30 сая₮' },
+    { key: 'new_members', src: ['staff_new', 'daily_new'], name: '신규 가입자', name_mn: 'Шинэ гишүүн', unit: '명', dir: UP, area: 'customer', method: '이번 달 처음 회원권 산 인원', method_mn: 'Энэ сард анх гишүүнчлэл авсан хүн', owner: '프런트', owner_mn: 'Ресепшн', ex: '이번 달 처음 회원권 산 사람 35명 → 35', ex_mn: 'энэ сард анх гишүүнчлэл авсан 35 хүн → 35' },
+    { key: 'renew', src: ['staff_renew'], name: '회원 재등록률', name_mn: 'Гишүүнчлэлийн сунгалт', unit: '%', dir: UP, area: 'customer', target: 60, method: '이번 달 만료 회원 중 재결제 비율', method_mn: 'Энэ сард дуусах гишүүдээс дахин төлсөн хувь', owner: '매니저', owner_mn: 'Менежер', ex: '이번 달 만료 50명 중 33명 재결제 → 66%', ex_mn: 'энэ сард дуусах 50 гишүүнээс 33 нь дахин төлсөн → 66%' },
+    { key: 'active', src: ['staff_active'], name: '활성 회원 수', name_mn: 'Идэвхтэй гишүүн', unit: '명', dir: UP, area: 'customer', method: '월말 기준 회원권 유효 인원', method_mn: 'Сарын эцэст хүчинтэй гишүүнчлэлтэй хүн', owner: '프런트', owner_mn: 'Ресепшн', ex: '12월 31일 기준 회원권 유효 260명 → 260', ex_mn: '12 сарын 31-ний байдлаар хүчинтэй 260 гишүүн → 260' },
     { key: 'per_member', name: '회원 1인당 매출', name_mn: 'Нэг гишүүнд ногдох орлого', unit: '₮', dir: UP, area: 'sales', auto: ['sales', 'active'], method: '자동 계산: 월 총매출 ÷ 활성 회원 수', method_mn: 'Автомат: сарын нийт орлого ÷ идэвхтэй гишүүн', owner: '자동', owner_mn: 'Автомат', ex: '3,000만₮ ÷ 260명 = 115,385₮ (자동)', ex_mn: '30 сая₮ ÷ 260 гишүүн = 115,385₮ (автомат)' },
-    { key: 'daily_visits', name: '하루 평균 방문자', name_mn: 'Өдрийн дундаж зочин', unit: '명', dir: UP, area: 'ops', method: '한 달 출입 합계 ÷ 영업일 수', method_mn: 'Сарын нийт орсон ÷ ажилласан өдөр', owner: '프런트', owner_mn: 'Ресепшн', ex: '한 달 출입 3,250회 ÷ 영업일 26일 = 125명', ex_mn: 'сарын нийт 3,250 орсон ÷ 26 ажлын өдөр = 125' },
-    { key: 'late', src: 'att_late', name: '직원 지각 횟수', name_mn: 'Ажилтны хоцролт', unit: '회', dir: DOWN, area: 'staff', target: 2, method: '출퇴근 기록 기준 지각 합계', method_mn: 'Ирц бүртгэлээр хоцорсон нийт тоо', owner: '매니저', owner_mn: 'Менежер', ex: '이번 달 지각 합계 3회 → 3 (목표 2 이하면 달성)', ex_mn: 'энэ сарын нийт хоцролт 3 → 3 (зорилт 2-оос бага буюу тэнцүү бол хүрсэн)' },
-    { key: 'complaints', src: 'daily_complaints', name: '고객 불만 건수', name_mn: 'Үйлчлүүлэгчийн гомдол', unit: '건', dir: DOWN, area: 'customer', target: 3, method: '전화·SNS·현장 접수 불만', method_mn: 'Утас, SNS, газар дээр ирсэн гомдол', owner: '매니저', owner_mn: 'Менежер', ex: 'SNS 1건 + 현장 1건 → 2', ex_mn: 'SNS 1 + газар дээр 1 → 2' },
+    { key: 'daily_visits', src: ['staff_visits'], name: '하루 평균 방문자', name_mn: 'Өдрийн дундаж зочин', unit: '명', dir: UP, area: 'ops', method: '한 달 출입 합계 ÷ 영업일 수', method_mn: 'Сарын нийт орсон ÷ ажилласан өдөр', owner: '프런트', owner_mn: 'Ресепшн', ex: '한 달 출입 3,250회 ÷ 영업일 26일 = 125명', ex_mn: 'сарын нийт 3,250 орсон ÷ 26 ажлын өдөр = 125' },
+    { key: 'late', src: ['att_late'], name: '직원 지각 횟수', name_mn: 'Ажилтны хоцролт', unit: '회', dir: DOWN, area: 'staff', target: 2, method: '출퇴근 기록 기준 지각 합계', method_mn: 'Ирц бүртгэлээр хоцорсон нийт тоо', owner: '매니저', owner_mn: 'Менежер', ex: '이번 달 지각 합계 3회 → 3 (목표 2 이하면 달성)', ex_mn: 'энэ сарын нийт хоцролт 3 → 3 (зорилт 2-оос бага буюу тэнцүү бол хүрсэн)' },
+    { key: 'complaints', src: ['staff_complaints', 'daily_complaints'], name: '고객 불만 건수', name_mn: 'Үйлчлүүлэгчийн гомдол', unit: '건', dir: DOWN, area: 'customer', target: 3, method: '전화·SNS·현장 접수 불만', method_mn: 'Утас, SNS, газар дээр ирсэн гомдол', owner: '매니저', owner_mn: 'Менежер', ex: 'SNS 1건 + 현장 1건 → 2', ex_mn: 'SNS 1 + газар дээр 1 → 2' },
   ] },
 };
 
@@ -57,7 +57,7 @@ function toNum(v) {
   return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : undefined;
 }
 
-module.exports = function mountMonthKpi(router, db, { bizToday, daily, chk }) {
+module.exports = function mountMonthKpi(router, db, { bizToday, daily, chk, kpiIn }) {
   db.exec(`CREATE TABLE IF NOT EXISTS report_kpi_month (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     site TEXT NOT NULL,
@@ -88,7 +88,7 @@ module.exports = function mountMonthKpi(router, db, { bizToday, daily, chk }) {
       const r = saved.get(k.key);
       const target = r ? r.target : (started ? null : (k.target ?? null));
       const manual = r ? r.actual : null;
-      const a = k.src ? autos[k.src] : null;
+      const a = [].concat(k.src || []).map(x => autos[x]).find(x => x) || null;   // 앞의 출처가 우선 (직원 입력 → 일일보고)
       const actual = manual != null ? manual : (a ? a.value : null);
       val[k.key] = actual;
       return { ...k, target, actual, manual, auto_val: a ? a.value : null, auto_days: a ? a.days : 0, auto_from: a ? a.from : null,
@@ -137,6 +137,31 @@ module.exports = function mountMonthKpi(router, db, { bizToday, daily, chk }) {
       for (const id of ids) for (const a of q.all(id, month + '-%')) { n++; if (a.check_in && toMin(a.check_in) > toMin(ws)) late++; }
       out.att_late = n ? { value: late, days: n, from: 'att' } : null;
     } catch (e) { out.att_late = null; }   // 근태 표가 없는 환경
+
+    // 직원 '오늘 숫자' (kpiinput.js) — 그 달 합계로 계산
+    const k = kpiIn ? kpiIn.monthTotals(site, month) : {};
+    const st = (x, days) => x == null ? null : { value: x, days, from: 'staff' };
+    const sumOf2 = (f) => k[f] ? st(k[f].value, k[f].days) : null;
+    if (k.court_open && k.court_open.value > 0) {
+      const booked = k.court_booked ? k.court_booked.value : 0;
+      out.staff_court = st(Math.round(booked / k.court_open.value * 1000) / 10, k.court_open.days);
+    }
+    out.staff_lesson_paid = sumOf2('lesson_paid');
+    out.staff_lesson_new = sumOf2('lesson_new');
+    out.staff_shop = sumOf2('shop_sales');
+    out.staff_events = sumOf2('events');
+    out.staff_complaints = sumOf2('complaints');
+    out.staff_new = sumOf2('new_members');
+    out.staff_active = sumOf2('active');
+    if (k.visitors && k.visitors.days) out.staff_visits = st(Math.round(k.visitors.value / k.visitors.days * 10) / 10, k.visitors.days);
+    if (k.expiring && k.expiring.value > 0) out.staff_renew = st(Math.round((k.renewed ? k.renewed.value : 0) / k.expiring.value * 1000) / 10, k.expiring.days);
+    // 레슨 재등록률 = 이번 달 재등록 ÷ 지난달 레슨생 수 (지난달 직접 넣은 값, 없으면 지난달 직원 입력 합)
+    if (k.lesson_renew && site === '센터') {
+      const pm = prevMonth(month);
+      const saved = db.prepare("SELECT actual FROM report_kpi_month WHERE site=? AND month=? AND kpi='lesson_students'").get(site, pm)?.actual;
+      const prevPaid = saved != null ? saved : (kpiIn ? kpiIn.monthTotals(site, pm).lesson_paid?.value : null);
+      if (prevPaid > 0) out.staff_lesson_renew = st(Math.round(k.lesson_renew.value / prevPaid * 1000) / 10, k.lesson_renew.days);
+    }
     return out;
   }
 
@@ -210,7 +235,7 @@ module.exports = function mountMonthKpi(router, db, { bizToday, daily, chk }) {
     if (!sites.length) return res.status(403).json({ error: 'manager_only' });
     if (req.query.site) sites = sites.filter(s => s === req.query.site);
     const esc = (x) => `"${String(x ?? '').replace(/"/g, '""')}"`;
-    const SRC_KO = { manual: '직접 입력', daily: '일일보고 자동', att: '근태 자동' };
+    const SRC_KO = { manual: '직접 입력', daily: '일일보고 자동', att: '근태 자동', staff: '직원 입력 자동' };
     const lines = ['사업장,월,분야,KPI,단위,방향,목표,실적,실적 출처,달성률(%),상태,측정 방법,예시,담당'];
     for (const s of sites) {
       const v = view(s, month);
