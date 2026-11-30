@@ -750,6 +750,37 @@ function repForm(site, r, date) {
     `<button class="save" data-save="${escapeHtml(site)}" data-date="${date}">${r ? t('repUpdate') : t('repSubmit')}</button>` +
     `<div class="hint" id="repMsg"></div>`;
 }
+// 보고 사진 — 매니저는 올리기·지우기, 나머지는 보기만 (없어도 제출된다)
+const REP_PHOTO_MAX = 5;
+function repPhotoBlock(site, list, edit) {
+  list = list || [];
+  if (!edit && !list.length) return '';
+  const thumbs = list.map(p => `<span style="position:relative;display:inline-block">` +
+    `<a class="thumb" href="${API}/daily/photo/${p.id}" target="_blank" rel="noopener"><img src="${API}/daily/photo/${p.id}" loading="lazy" alt=""><span>${escapeHtml(p.at)}</span></a>` +
+    (edit ? `<button data-dph="${p.id}" style="position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;border:0;background:#dc2626;color:#fff;font-size:13px;line-height:22px;padding:0">×</button>` : '') +
+    `</span>`).join('');
+  const add = (edit && list.length < REP_PHOTO_MAX)
+    ? `<label class="cam opt">${t('repPhotoAdd', { n: REP_PHOTO_MAX })}<input class="repCam" data-site="${escapeHtml(site)}" type="file" accept="image/*" multiple hidden></label>` : '';
+  return `<div class="pblock"><b>📷 ${t('repMgrPhotos')}</b> ${add}<span class="pmsg"></span><div class="thumbs">${thumbs}</div></div>`;
+}
+async function uploadRepPhotos(node, date, files, have) {
+  const msg = node.querySelector('.pmsg');
+  const say = (k, bad) => { if (msg) { msg.textContent = t(k, { n: REP_PHOTO_MAX }); msg.style.color = bad ? '#dc2626' : '#2563eb'; } };
+  const list = Array.from(files || []);
+  const room = REP_PHOTO_MAX - have;
+  if (list.length > room) say('repPhotoMax', true);
+  let fail = false;
+  for (const f of list.slice(0, room)) {
+    say('photoUp');
+    try {
+      const data = await stampPhoto(f, state.name || '');
+      const r = await api('/daily/photo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ date, data }) });
+      if (!r.ok) fail = true;
+    } catch (e) { fail = true; }
+  }
+  if (fail) { say('photoFail', true); setTimeout(render, 1500); return; }
+  flashSaved(); render();
+}
 function bossBox(kind, site, r) {
   return `<label class="ok"><input type="checkbox" data-bok="${escapeHtml(site)}" ${r.boss_ok ? 'checked' : ''}>${t(kind === 'w' ? 'kpiApprove' : 'repBossOk')}</label>` +
     `<label style="display:block;font-size:12px;color:#6b7280">${t('repBossComment')}<textarea data-bcm="${escapeHtml(site)}" style="width:100%;min-height:50px;padding:8px;border:1px solid #d1d5db;border-radius:8px;font-family:inherit;box-sizing:border-box">${escapeHtml(r.boss_comment || '')}</textarea></label>`;
@@ -786,7 +817,7 @@ async function renderDaily() {
     const badge = rep ? `<span class="badge ${rep.boss_ok ? 'on' : ''}">${rep.boss_ok ? t('repChecked') : t('repSubmitted')}</span>`
                       : `<span class="badge">${t('repMissing')}</span>`;
     return `<div class="card rep"><h3>📊 ${t(SITE_KEY[s.site] || 'siteFit')}${badge}</h3>` +
-      repTasks(s.tasks) + repSummary(rep) + repChecklist(s.checklist) +
+      repTasks(s.tasks) + repSummary(rep) + repChecklist(s.checklist) + repPhotoBlock(s.site, s.photos, edit) +
       (edit ? repForm(s.site, rep, date) : repView(s.site, rep, date)) + `</div>`;
   }).join('') + (!(d.editable || []).length && !state.isBoss ? `<div class="hint">🔒 ${t('pastLocked')}</div>` : '');
 
@@ -806,6 +837,17 @@ async function renderDaily() {
     if (res.ok) { render(); flashSaved(); }
     else if (msg) { msg.style.color = '#dc2626'; msg.textContent = res.status === 400 ? t('repBadNum') : t('loginFail'); }
   };
+  el.querySelectorAll('.repCam').forEach(inp => inp.onchange = (e) => {
+    const s = d.sites.find(x => x.site === inp.dataset.site);
+    uploadRepPhotos(inp.closest('.pblock'), date, e.target.files, (s && s.photos || []).length);
+  });
+  el.querySelectorAll('[data-dph]').forEach(b => b.onclick = async (e) => {
+    e.preventDefault();
+    if (!window.confirm || window.confirm(t('repPhotoDel'))) {
+      const r = await api(`/daily/photo/${b.dataset.dph}`, { method: 'DELETE' });
+      if (r.ok) render();
+    }
+  });
   bindBoss(el, '/daily/boss', { date });
   el.querySelectorAll('[data-gcm]').forEach(c => c.onblur = () =>
     api('/daily/gm', { method: 'PATCH', headers: { 'Content-Type': 'application/json' },

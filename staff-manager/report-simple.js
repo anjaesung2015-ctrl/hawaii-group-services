@@ -803,7 +803,7 @@ module.exports = function createReportRoutes(db, opts = {}) {
   });
 
   // 매니저 일일 보고 (/daily)
-  const daily = mountDailyReport(router, db, { bizToday, notify: opts.notify, bossRowId, chk, photos });
+  const daily = mountDailyReport(router, db, { bizToday, notify: opts.notify, bossRowId, chk, photos, clock: opts.clock });
   // 주간 KPI (월요일 목표·과제 3개 → 대표 승인, 토요일 결산)
   mountHR(router, db, { bizToday, notify: opts.notify, bossRowId, staffScope, userAllowed, chk });
   mountWeekly(router, db, { bizToday, notify: opts.notify, bossRowId, chk, daily });

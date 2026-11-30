@@ -1,6 +1,10 @@
 // 매니저 일일 보고 — 사업장(피트니스/센터)마다 하루 한 장.
 // 매니저(직무가 'xx-매니저')가 매출·인원·과제·결정 필요 사항을 적고, 사장님이 확인·코멘트한다.
 // 총매출·달성률·직원 체크리스트 완료율은 저장하지 않고 그때그때 계산한다.
+const fs = require('fs');
+const path = require('path');
+const PHOTO_MAX = 5;                    // 한 사업장·하루 보고 사진 최대 장수
+const PHOTO_BYTES = 5 * 1024 * 1024;
 const NUM = ['planned', 'headcount', 'cash', 'card', 'transfer', 'expense', 'balance', 'target', 'new_members', 'renewals', 'churn', 'pos_diff', 'court_util', 'complaints'];
 const TEXT = ['absent', 'main_work', 'task_result', 'missing', 'progress', 'issues', 'solved', 'repair', 'decision', 'tomorrow', 'purchase', 'note'];
 const SIGNED = ['pos_diff', 'balance'];   // POS 차이는 음수도 된다
@@ -11,7 +15,7 @@ function addDays(iso, n) {
   return t.toISOString().slice(0, 10);
 }
 
-module.exports = function mountDailyReport(router, db, { bizToday, notify, bossRowId, chk, photos }) {
+module.exports = function mountDailyReport(router, db, { bizToday, notify, bossRowId, chk, photos, clock }) {
   db.exec(`CREATE TABLE IF NOT EXISTS report_daily (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     site TEXT NOT NULL,
@@ -36,6 +40,20 @@ module.exports = function mountDailyReport(router, db, { bizToday, notify, bossR
     ['complaints', 'INTEGER']]) {   // 월간 KPI '고객 불만 건수' 자동 합계용
     if (!dcols.includes(c)) db.exec(`ALTER TABLE report_daily ADD COLUMN ${c} ${type}`);
   }
+
+  // 보고 사진 — 매니저가 보고에 붙이는 사진 (없어도 제출된다)
+  db.exec(`CREATE TABLE IF NOT EXISTS report_daily_photos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    site TEXT NOT NULL,
+    rdate TEXT NOT NULL,
+    staff_id INTEGER NOT NULL,
+    taken_at TEXT NOT NULL,
+    file TEXT NOT NULL DEFAULT ''
+  )`);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_daily_photos ON report_daily_photos(site, rdate)`);
+  const photoDir = path.join((photos && photos.dir) || path.join(__dirname, 'photos'), 'daily');
+  const photoList = (site, date) => db.prepare("SELECT id, taken_at FROM report_daily_photos WHERE site=? AND rdate=? ORDER BY id")
+    .all(site, date).map(p => ({ id: p.id, at: p.taken_at.slice(11, 16) }));
 
   const SITES = chk.sites();
   const isDate = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
@@ -94,7 +112,7 @@ module.exports = function mountDailyReport(router, db, { bizToday, notify, bossR
       date,
       today: bizToday(),
       editable: canWrite(date) ? writable(req) : [],
-      sites: sites.map(site => ({ site, report: withCalc(get.get(site, date)), checklist: checklistOf(site, date),
+      sites: sites.map(site => ({ site, report: withCalc(get.get(site, date)), checklist: checklistOf(site, date), photos: photoList(site, date),
         tasks: chk.managerDayTasks(site, date).map(t => ({ ko: t.ko, mn: t.mn, out: t.out || '', ex: t.ex || null })) })),
     });
   });
@@ -151,10 +169,56 @@ module.exports = function mountDailyReport(router, db, { bizToday, notify, bossR
         `총매출 ${fmt(r.sales)}` + (r.rate != null ? ` · 목표 대비 ${r.rate}%` : '') + (r.pos_diff != null ? ` · POS 차이 ${r.pos_diff}` : ''),
         `직원 체크 ${c.done}/${c.total}`];
       if (r.decision) lines.push(`대표 결정 필요: ${r.decision}`);
+      const np = photoList(site, date).length;
+      if (np) lines.push(`📷 사진 ${np}장`);
       try { await notify(bossRowId(), lines.join('\n'), '일일 보고'); notified = true; }
       catch (e) { /* 알림 받을 곳이 없거나 실패 */ }
     }
     res.json({ ok: true, created: !prev, notified });
+  });
+
+  // 보고 사진 올리기 — 그 사업장 매니저, 오늘·어제 보고만. 갤러리 사진도 받는다 (영수증·현장 사진)
+  router.post('/daily/photo', (req, res) => {
+    if (req.rsess.isBoss) return res.status(403).json({ error: 'manager_only' });
+    const sid = Number(req.rsess.staff_id);
+    const site = managerSite(sid);
+    if (!site || site === '전체') return res.status(403).json({ error: 'manager_only' });
+    const b = req.body || {};
+    const date = String(b.date || bizToday());
+    if (!isDate(date)) return res.status(400).json({ error: 'bad_date' });
+    if (!canWrite(date)) return res.status(403).json({ error: 'past_locked' });
+    const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(String(b.data || ''));
+    if (!m) return res.status(400).json({ error: 'bad_image' });
+    const buf = Buffer.from(m[1], 'base64');
+    if (buf.length > PHOTO_BYTES) return res.status(413).json({ error: 'too_big' });
+    if (buf[0] !== 0xff || buf[1] !== 0xd8) return res.status(400).json({ error: 'bad_image' });
+    if (photoList(site, date).length >= PHOTO_MAX) return res.status(400).json({ error: 'too_many' });
+
+    const hhmm = clock ? clock() : new Date().toTimeString().slice(0, 5);
+    const r = db.prepare("INSERT INTO report_daily_photos (site, rdate, staff_id, taken_at) VALUES (?,?,?,?)").run(site, date, sid, `${date} ${hhmm}`);
+    const file = path.join(date, `${r.lastInsertRowid}.jpg`);
+    fs.mkdirSync(path.join(photoDir, date), { recursive: true });
+    fs.writeFileSync(path.join(photoDir, file), buf);
+    db.prepare("UPDATE report_daily_photos SET file=? WHERE id=?").run(file, r.lastInsertRowid);
+    res.json({ ok: true, id: r.lastInsertRowid, at: hhmm });
+  });
+  // 보고 사진 보기 — 그 사업장 보고를 볼 수 있는 사람
+  router.get('/daily/photo/:id', (req, res) => {
+    const p = db.prepare("SELECT * FROM report_daily_photos WHERE id=?").get(Number(req.params.id));
+    if (!p || !p.file) return res.status(404).end();
+    if (!whoSees(req).includes(p.site)) return res.status(403).end();
+    res.set('Cache-Control', 'private, max-age=86400');
+    res.sendFile(path.join(photoDir, p.file), (err) => { if (err && !res.headersSent) res.status(404).end(); });
+  });
+  // 보고 사진 지우기 — 그 사업장 매니저, 오늘·어제 것만
+  router.delete('/daily/photo/:id', (req, res) => {
+    const p = db.prepare("SELECT * FROM report_daily_photos WHERE id=?").get(Number(req.params.id));
+    if (!p) return res.status(404).json({ error: 'not_found' });
+    if (req.rsess.isBoss || !writable(req).includes(p.site)) return res.status(403).json({ error: 'manager_only' });
+    if (!canWrite(p.rdate)) return res.status(403).json({ error: 'past_locked' });
+    db.prepare("DELETE FROM report_daily_photos WHERE id=?").run(p.id);
+    if (p.file) fs.rmSync(path.join(photoDir, p.file), { force: true });
+    res.json({ ok: true });
   });
 
   // 사장님 확인·코멘트

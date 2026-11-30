@@ -94,5 +94,5 @@ module.exports = function createPhotos(db, opts = {}) {
   const fileOf = (p) => path.join(dir, p.file);
   const count = (itemId) => db.prepare("SELECT COUNT(*) n FROM report_photos WHERE item_id=?").get(itemId).n;
 
-  return { attach, summary, save, get, fileOf, count, OPEN_LIMIT_MIN };
+  return { attach, summary, save, get, fileOf, count, OPEN_LIMIT_MIN, dir };
 };
