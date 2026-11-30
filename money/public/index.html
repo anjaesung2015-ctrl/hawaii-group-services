@@ -39,7 +39,7 @@ header .d { font-size: 13px; color: var(--muted) }
 .menu-btn { background: none; border: 0; width: 38px; height: 38px; border-radius: 50%; font-size: 20px; color: var(--muted) }
 .menu-btn:hover { background: var(--soft) }
 
-.tabs { display: grid; grid-template-columns: repeat(4, 1fr); background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 4px; gap: 4px; position: sticky; top: 6px; z-index: 5 }
+.tabs { display: grid; grid-template-columns: repeat(5, 1fr); background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 4px; gap: 4px; position: sticky; top: 6px; z-index: 5 }
 .tabs button { border: 0; background: none; border-radius: 9px; padding: 8px 4px; font-weight: 600; color: var(--muted); font-size: 14px }
 .tabs button[aria-selected="true"] { background: var(--accent); color: var(--accent-ink) }
 
@@ -99,6 +99,25 @@ textarea { width: 100%; min-height: 84px; resize: vertical }
 .note-it .b { grid-column: 1; white-space: pre-wrap; overflow-wrap: anywhere }
 .note-it .x { grid-row: 1 / span 2; grid-column: 2 }
 
+.mc { padding: 12px 14px; border-top: 1px solid var(--line) }
+.card > .mc:first-child { border-top: 0 }
+.mc .hd { display: flex; justify-content: space-between; align-items: baseline; gap: 8px }
+.mc .hd b { font-size: 16px }
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 10px 0 6px }
+.stat { background: var(--bg); border-radius: 10px; padding: 7px 6px; text-align: center; font-size: 11px; color: var(--muted); line-height: 1.3 }
+.stat b { display: block; font-size: 16px; color: var(--ink); font-family: var(--mono) }
+.stat.ok b { color: var(--accent) } .stat.warn b { color: var(--warn) } .stat.bad b { color: var(--bad) }
+.flags { display: flex; flex-wrap: wrap; gap: 5px; margin: 4px 0 }
+.flag { font-size: 12px; background: var(--warn-bg); color: var(--warn); border-radius: 99px; padding: 1px 9px }
+.flag.good { background: var(--soft); color: var(--accent) }
+.tm { font-size: 13px; display: grid; grid-template-columns: 1fr auto; gap: 0 8px; padding: 5px 0; border-top: 1px dashed var(--line) }
+.tm .g { grid-column: 1 / -1; color: var(--muted); font-size: 12px }
+.tm .w { color: var(--warn) }
+.mc .acts { display: flex; gap: 6px; margin-top: 8px }
+.co { display: grid; grid-template-columns: 1fr auto auto; gap: 4px 10px; font-size: 14px; padding: 9px 14px; border-top: 1px solid var(--line); align-items: baseline }
+.co:first-child { border-top: 0 }
+.co .ch.up { color: var(--accent) } .co .ch.down { color: var(--bad) }
+.rf label.f textarea { min-height: 56px }
 .seg { display: flex; flex-wrap: wrap; gap: 6px }
 .chip { border: 1px solid var(--line); background: var(--bg); border-radius: 99px; padding: 6px 12px; font-size: 13px }
 .chip[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent) }
@@ -160,8 +179,9 @@ label.f { display: flex; flex-direction: column; gap: 5px; font-size: 13px; colo
   </header>
   <nav class="tabs" role="tablist">
     <button role="tab" data-tab="today" aria-selected="true">오늘</button>
-    <button role="tab" data-tab="people" aria-selected="false">직원</button>
+    <button role="tab" data-tab="mgr" aria-selected="false">매니저</button>
     <button role="tab" data-tab="learn" aria-selected="false">배움</button>
+    <button role="tab" data-tab="me" aria-selected="false">나·회사</button>
     <button role="tab" data-tab="plan" aria-selected="false">계획</button>
   </nav>
   <div class="status" id="status" hidden></div>
@@ -197,6 +217,7 @@ const QUOTES = [
   "작은 약속을 지키는 것이 큰 신뢰가 된다.",
 ];
 let tab = store.get("tab") || "today", T = null, learnMonth = null, openWhy = new Set();
+if (!["today", "mgr", "learn", "me", "plan"].includes(tab)) tab = tab === "people" ? "mgr" : "today";
 
 class AuthError extends Error {}
 async function api(path, opts = {}) {
@@ -224,8 +245,9 @@ async function render() {
   status("");
   try {
     if (tab === "today") await renderToday();
-    else if (tab === "people") await renderPeople();
+    else if (tab === "mgr") await renderManagers();
     else if (tab === "learn") await renderLearn();
+    else if (tab === "me") await renderMe();
     else await renderPlan();
   } catch (e) { fail(e); }
 }
@@ -256,8 +278,16 @@ async function renderToday() {
     `<div>밀린 내 할 일<b class="num">${T.tasks.filter(t => t.overdue).length}개</b></div></div>` +
     `<div class="quote">“${esc(q)}”</div></div>`;
   if (T.no1on1.length) {
-    h += `<div class="alert">👂 <b>1:1 면담한 지 30일이 넘은 직원</b> — 눌러서 기록<div class="chips">` +
+    h += `<div class="alert">👂 <b>매니저 1:1 면담이 2주 넘음</b> — 눌러서 기록<div class="chips">` +
       T.no1on1.map(p => `<button data-person="${esc(p.name)}">${esc(p.name)} · ${p.days == null ? "기록 없음" : p.days + "일"}</button>`).join("") + `</div></div>`;
+  }
+  if ((T.managers || []).length) {
+    h += `<div class="alert">🔎 <b>매니저 점검 — 이야기해 볼 것</b> <span style="font-size:12px">(지난 7일)</span>` +
+      T.managers.map(m => `<div style="margin-top:4px"><b>${esc(m.name)}</b>: ${m.alerts.map(esc).join(" · ")}</div>`).join("") +
+      `<div class="chips"><button data-goto="mgr">매니저 탭에서 자세히</button></div></div>`;
+  }
+  if (T.me && !T.me.reflected && (T.wday === 6 || T.wday === 0)) {
+    h += `<div class="alert">📝 <b>이번 주 회고를 아직 안 썼어요</b><div class="chips"><button data-goto="me">나·회사 탭에서 쓰기</button></div></div>`;
   }
   for (const f of ["daily", "weekly", "monthly", "quarterly", "once"]) {
     const list = now.filter(p => p.freq === f);
@@ -288,6 +318,7 @@ async function renderToday() {
   });
   m.querySelectorAll("[data-tdel]").forEach(b => b.onclick = async () => { try { await api("tasks/" + b.dataset.tdel, { method: "DELETE" }); await renderToday(); } catch (e) { fail(e); } });
   m.querySelectorAll("[data-person]").forEach(b => b.onclick = () => openPerson(b.dataset.person, "1on1"));
+  m.querySelectorAll("[data-goto]").forEach(b => b.onclick = () => { tab = b.dataset.goto; store.set("tab", tab); render(); scrollTo(0, 0); });
   $("#taskForm").onsubmit = async e => {
     e.preventDefault();
     const title = $("#taskTitle").value.trim();
@@ -296,21 +327,84 @@ async function renderToday() {
   };
 }
 
-// ---- 직원 ----
-async function renderPeople() {
-  const ppl = await api("people");
-  const act = ppl.filter(p => !p.gone), gone = ppl.filter(p => p.gone);
-  const row = p => `<button class="person" data-open="${esc(p.name)}"><span class="nm">${esc(p.name)}${p.job ? `<span class="tag">${esc(p.job)}</span>` : ""}</span>` +
-    `<span class="r">1:1 ${p.days1on1 == null ? `<span class="bad">기록 없음</span>` : p.days1on1 >= 30 ? `<span class="bad">${p.days1on1}일 전</span>` : p.days1on1 + "일 전"}` +
-    `<br>칭찬 ${p.daysPraise == null ? "없음" : p.daysPraise + "일 전"}</span>` +
-    (p.goal ? `<span class="goal">🎯 ${esc(p.goal.text)}</span>` : `<span class="goal">🎯 성장 목표 아직 없음</span>`) + `</button>`;
-  let h = `<div class="sub" style="padding:0 2px">직원 명단은 업무보고 앱에서 가져옵니다. 이름을 누르면 면담·칭찬·성장 목표를 기록해요.</div>`;
-  h += act.length ? `<div class="card">${act.map(row).join("")}</div>` : `<div class="empty"><b>직원 명단을 불러오지 못했어요</b>업무보고 앱에 직원이 등록돼 있는지 확인해 주세요.</div>`;
-  if (gone.length) h += `<section><h2><span>예전 직원 (기록만 남음)</span></h2><div class="card">${gone.map(row).join("")}</div></section>`;
-  h += `<form class="addrow card" id="otherForm" style="border-top:1px solid var(--line)"><input id="otherName" placeholder="명단에 없는 사람 (예: 새 코치)" maxlength="40"><button class="btn ghost">기록하기</button></form>`;
+// ---- 매니저 점검표 ----
+const lvl = (v, ok, warn) => v == null ? "" : v >= ok ? "ok" : v >= warn ? "warn" : "bad";
+const dago = (n, warnAt) => n == null ? `<span class="w">없음</span>` : n >= warnAt ? `<span class="w">${n}일 전</span>` : `${n}일 전`;
+function statHtml(label, val, cls) { return `<div class="stat ${cls}"><b>${val}</b>${label}</div>`; }
+function managerCardHtml(c) {
+  const r = c.report;
+  const rep = !r ? statHtml("일일보고", "–", "") : r.kind === "gm"
+    ? statHtml("보고 코멘트", r.total ? `${r.done}/${r.total}` : "–", r.total ? lvl(r.done / r.total * 100, 100, 60) : "")
+    : statHtml("일일보고", `${r.done}/7`, lvl(r.done, 7, 5));
+  const co = c.coaching;
+  const stats = rep + statHtml("본인 체크", c.own == null ? "–" : c.own + "%", lvl(c.own, 90, 80)) +
+    statHtml("팀 체크", c.teamCheck == null ? "–" : c.teamCheck + "%", lvl(c.teamCheck, 90, 80)) +
+    statHtml("팀원 면담", co.size ? `${co.met30}/${co.size}` : "–", co.size ? lvl(co.met30 / co.size * 100, 100, 50) : "");
+  const flags = c.alerts.length ? c.alerts.map(a => `<span class="flag">${esc(a)}</span>`).join("") : `<span class="flag good">이번 주 문제 없음 👍</span>`;
+  const team = c.team.map(m => `<div class="tm"><span>${esc(m.name)} <span class="sub">${esc(m.job)}</span></span>` +
+    `<span class="sub">체크 ${m.check == null ? "–" : m.check + "%"} · 1:1 ${dago(m.days1on1, 30)} · 칭찬 ${dago(m.daysPraise, 14)}</span>` +
+    `<span class="g">🎯 ${m.goal ? esc(m.goal) : "성장 목표 아직 없음"}</span></div>`).join("");
+  return `<div class="mc"><div class="hd"><b>${esc(c.name)}</b><span class="sub">${esc(c.siteLabel)} ${c.gm ? "총매니저" : "매니저"}</span></div>` +
+    `<div class="stats">${stats}</div><div class="flags">${flags}</div>` +
+    `<div class="sub" style="margin:6px 0 2px">나와 1:1 ${dago(c.mine.days1on1, 14)} · 내가 칭찬 ${dago(c.mine.daysPraise, 14)} · 30일간 팀 칭찬 ${co.praise30}건 · 피드백 ${co.feedback30}건</div>` +
+    (c.mine.goal ? `<div class="sub">🎯 ${esc(c.mine.goal)}</div>` : "") +
+    (team ? `<details style="margin-top:6px"><summary class="sub" style="cursor:pointer">팀원 ${c.team.length}명 보기 (${c.gm ? "총매니저 → 매니저" : "매니저 → 팀원"})</summary>${team}</details>` : "") +
+    `<div class="acts"><button class="btn" data-open="${esc(c.name)}" data-k="1on1">1:1 기록</button><button class="btn ghost" data-open="${esc(c.name)}" data-k="praise">칭찬</button><button class="btn ghost" data-open="${esc(c.name)}" data-k="goal">성장 목표</button></div></div>`;
+}
+async function renderManagers() {
+  const [cards, ppl] = await Promise.all([api("managers"), api("people")]);
+  let h = `<div class="sub" style="padding:0 2px">대표님은 매니저를, 매니저는 팀원을 챙깁니다. 숫자는 업무보고 앱 지난 7일 기록이에요. 매니저는 업무보고 앱 「팀」 탭에서 팀원 면담·칭찬을 기록합니다.</div>`;
+  h += cards.length ? `<div class="card">${cards.map(managerCardHtml).join("")}</div>` : `<div class="empty"><b>매니저를 불러오지 못했어요</b>업무보고 앱에 매니저 직무가 있는지 확인해 주세요.</div>`;
+  const others = ppl.filter(p => p.gone);
+  if (others.length) h += `<section><h2><span>그 밖의 기록</span></h2><div class="card">${others.map(p => `<button class="person" data-open="${esc(p.name)}"><span class="nm">${esc(p.name)}</span><span class="r">기록 ${p.notes}개</span></button>`).join("")}</div></section>`;
+  h += `<form class="addrow card" id="otherForm"><input id="otherName" placeholder="다른 사람 기록 (예: 새 코치)" maxlength="40"><button class="btn ghost">기록하기</button></form>`;
+  h += `<p class="sub" style="text-align:center">🟢 좋음 · 🟡 주의 · 🔴 이야기 필요 — 빨간 것 하나만 골라 1:1에서 같이 보세요</p>`;
   const m = $("#main"); m.innerHTML = h;
-  m.querySelectorAll("[data-open]").forEach(b => b.onclick = () => openPerson(b.dataset.open));
+  m.querySelectorAll("[data-open]").forEach(b => b.onclick = () => openPerson(b.dataset.open, b.dataset.k || "praise"));
   $("#otherForm").onsubmit = e => { e.preventDefault(); const n = $("#otherName").value.trim(); if (n) openPerson(n); };
+}
+
+// ---- 나·회사 ----
+const money = n => Math.round(n).toLocaleString("ko-KR") + "₮";
+async function renderMe() {
+  const [C, goals, R] = await Promise.all([api("company"), api("mygoals"), api("reflect")]);
+  let h = "";
+  if (C) {
+    h += `<section><h2><span>🏢 회사 — ${Number(C.month.slice(5))}월 (오늘까지)</span><span>지난달 같은 기간 대비</span></h2><div class="card">` +
+      C.sites.map(s => `<div class="co"><span><b>${esc(s.label)}</b><br><span class="sub">일일보고 ${s.days}일 · 신규 ${s.newMembers} · 불만 ${s.complaints}</span></span>` +
+        `<span class="num">${money(s.sales)}</span><span class="ch num ${s.change == null ? "" : s.change >= 0 ? "up" : "down"}">${s.change == null ? "–" : (s.change >= 0 ? "▲" : "▼") + Math.abs(s.change) + "%"}</span></div>`).join("") +
+      `<div class="co"><span>체크리스트 완료율 (지난 7일, 전 직원 ${C.staff}명)</span><span class="num">${C.checklist7 == null ? "–" : C.checklist7 + "%"}</span><span></span></div>` +
+      `<div class="co"><span>매니저 팀 코칭 (이번 달)</span><span class="sub">면담 ${C.coaching["1on1"]} · 칭찬 ${C.coaching.praise} · 피드백 ${C.coaching.feedback} · 목표 ${C.coaching.goal}</span><span></span></div>` +
+      `<div class="co"><span>배움 시간 (이번 달)</span><span class="sub">${C.learn.n}회 · 연인원 ${C.learn.p}명</span><span></span></div>` +
+      `</div><p class="sub" style="margin:6px 2px">매출은 매니저 일일보고(현금·카드·계좌) 합계입니다. 자세한 KPI는 업무보고 → 월간KPI.</p></section>`;
+  }
+  h += `<section><h2><span>🌱 나의 성장 목표</span><span>${goals.filter(g => !g.done).length}개 진행 중</span></h2><div class="card">` +
+    goals.map(g => `<div class="it${g.done ? " done" : ""}"><button class="ck" data-gk="${g.id}" data-done="${g.done}" aria-label="완료">${g.done ? "✓" : ""}</button>` +
+      `<div class="t" style="display:flex;justify-content:space-between;gap:6px"><span>${esc(g.text)}${g.due ? `<span class="sub"> · ${md(g.due)}까지</span>` : ""}</span><button class="x" data-gdel="${g.id}" aria-label="지우기">✕</button></div></div>`).join("") +
+    `<form class="addrow" id="goalForm"><input id="goalText" placeholder="예: 이번 달 리더십 책 1권 읽기" maxlength="200"><input id="goalDue" type="date" style="flex:0 0 132px"><button class="btn">추가</button></form></div></section>`;
+  const c = R.cur || {};
+  h += `<section><h2><span>📝 이번 주 회고</span><span>${R.cur ? "저장됨" : "아직 안 씀"}</span></h2><form class="card rf" id="rfForm" style="padding:12px;display:flex;flex-direction:column;gap:10px">` +
+    `<label class="f">이번 주 잘한 것<textarea id="rfGood" maxlength="1000">${esc(c.good)}</textarea></label>` +
+    `<label class="f">이번 주 배운 것 (사람·일·나에 대해)<textarea id="rfLearned" maxlength="1000">${esc(c.learned)}</textarea></label>` +
+    `<label class="f">다음 주 바꿀 것 한 가지<textarea id="rfNext" maxlength="1000">${esc(c.next)}</textarea></label>` +
+    `<div class="err" id="rfErr"></div><button class="save">회고 저장</button></form></section>`;
+  if (R.past.length) h += `<section><h2><span>지난 회고</span></h2><div class="card">${R.past.map(p => `<details class="note-it" style="display:block"><summary class="h" style="cursor:pointer">${md(p.week.slice(1))} 주</summary>` +
+    (p.good ? `<p><b>잘한 것</b> ${esc(p.good)}</p>` : "") + (p.learned ? `<p><b>배운 것</b> ${esc(p.learned)}</p>` : "") + (p.next ? `<p><b>바꿀 것</b> ${esc(p.next)}</p>` : "") + `</details>`).join("")}</div></section>`;
+  const m = $("#main"); m.innerHTML = h;
+  m.querySelectorAll("[data-gk]").forEach(b => b.onclick = async () => { try { await api("mygoals/" + b.dataset.gk, { method: "PATCH", body: { done: b.dataset.done !== "1" } }); render(); } catch (e) { fail(e); } });
+  m.querySelectorAll("[data-gdel]").forEach(b => b.onclick = async () => {
+    if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "지울까요?"; return; }
+    try { await api("mygoals/" + b.dataset.gdel, { method: "DELETE" }); render(); } catch (e) { fail(e); }
+  });
+  $("#goalForm").onsubmit = async e => {
+    e.preventDefault(); const text = $("#goalText").value.trim(); if (!text) return;
+    try { await api("mygoals", { method: "POST", body: { text, due: $("#goalDue").value || null } }); render(); } catch (er) { fail(er); }
+  };
+  $("#rfForm").onsubmit = async e => {
+    e.preventDefault();
+    try { await api("reflect", { method: "PUT", body: { good: $("#rfGood").value, learned: $("#rfLearned").value, next: $("#rfNext").value } }); render(); }
+    catch (er) { $("#rfErr").textContent = er.message; }
+  };
 }
 async function openPerson(name, kind = "praise") {
   let notes = [];

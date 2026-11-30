@@ -75,6 +75,21 @@ CREATE TABLE IF NOT EXISTS learn (
   memo TEXT NOT NULL DEFAULT '',
   ts INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS mygoal (           -- 나의 성장 목표
+  id INTEGER PRIMARY KEY,
+  text TEXT NOT NULL,
+  due TEXT,
+  done INTEGER NOT NULL DEFAULT 0,
+  done_at TEXT,
+  ts INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS reflect (          -- 주간 회고 (W + 그 주 월요일)
+  week TEXT PRIMARY KEY,
+  good TEXT NOT NULL DEFAULT '',
+  learned TEXT NOT NULL DEFAULT '',
+  next TEXT NOT NULL DEFAULT '',
+  ts INTEGER NOT NULL
+);
 `);
 
 const getSetting = k => { const r = db.prepare('SELECT value FROM setting WHERE key = ?').get(k); return r ? r.value : null; };
@@ -88,6 +103,18 @@ if (!getSetting('seeded')) {
   setSetting('seeded', '1');
 }
 if (!getSetting('learn_target')) setSetting('learn_target', '4');
+// 2026-11-30 (2판): 대표는 매니저를 챙기고, 매니저가 팀원을 챙기는 구조로. 이미 들어간 목록을 한 번만 고친다.
+if (getSetting('seed_v') !== '2') {
+  const upd = db.prepare('UPDATE plan SET title=?, why=?, how=? WHERE title=?');
+  const has = db.prepare('SELECT 1 FROM plan WHERE title=?');
+  const ins = db.prepare('INSERT INTO plan (freq, wday, title, why, how, sort, ts) VALUES (?,?,?,?,?,?,?)');
+  db.transaction(() => {
+    for (const p of SEED.filter(p => p.was)) upd.run(p.title, p.why, p.how, p.was);
+    let sort = (db.prepare('SELECT MAX(sort) m FROM plan').get().m || 0) + 1;
+    for (const p of SEED.filter(p => p.v2 && !p.was)) if (!has.get(p.title)) ins.run(p.freq, p.wday || null, p.title, p.why, p.how, sort++, Date.now());
+  })();
+  setSetting('seed_v', '2');
+}
 
 // ---- 로그인 (가계부 때와 같다) ----
 function hashPin(pin) {
@@ -156,17 +183,117 @@ function periodOf(freq, d) {
   return 'once';
 }
 
-// ---- 직원 명단 (업무보고 앱에서 읽기만) ----
-function staffList() {
+// ---- 업무보고 앱 데이터 (읽기만) ----
+// 대표는 매니저만 직접 챙기고, 매니저는 업무보고 앱 「팀」 탭에서 팀원을 챙긴다.
+const STAFF_DIR = path.dirname(STAFF_DB);
+let JOBS = null;
+function jobOf(k) {
+  if (!JOBS) { try { JOBS = new Map(JSON.parse(fs.readFileSync(path.join(STAFF_DIR, 'jobs.json'), 'utf8')).jobs.map(j => [j.key, j])); } catch (e) { JOBS = new Map(); } }
+  return JOBS.get(k) || null;
+}
+function teamOf(coach, users) {   // staff-manager/coach.js 와 같은 규칙
+  const cj = jobOf(coach.job);
+  if (!cj) return [];
+  const others = users.filter(u => u.id !== coach.id);
+  if (cj.role === '매니저') return others.filter(u => { const j = jobOf(u.job); return j && j.site === cj.site && j.role !== '매니저' && j.role !== '총매니저'; });
+  if (cj.role === '총매니저') {
+    const mgrSites = new Set(users.map(u => jobOf(u.job)).filter(j => j && j.role === '매니저').map(j => j.site));
+    return others.filter(u => { const j = jobOf(u.job); return j && j.role !== '총매니저' && (j.role === '매니저' || !mgrSites.has(j.site)); });
+  }
+  return [];
+}
+function withStaff(fn, fallback) {
   try {
     const s = new Database(STAFF_DB, { readonly: true, fileMustExist: true });
-    try {
-      return s.prepare("SELECT name, job FROM report_users WHERE is_active=1 AND role='staff' ORDER BY id").all()
-        .map(r => ({ name: r.name, job: r.job || '' }));
-    } finally { s.close(); }
-  } catch (e) { return []; }
+    try { return fn(s); } finally { s.close(); }
+  } catch (e) { return fallback; }
 }
-// 명단 + 노트에만 있는 사람(퇴사 등)
+const hasTable = (s, n) => !!s.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(n);
+const pct = (d, t) => t ? Math.round(d / t * 100) : null;
+const SITE_LABEL = { '센터': '하와이클럽', '피트니스': '하와이피트니스', '전체': '전체' };
+
+// 매니저 점검표 — 지난 7일(오늘 제외) 기준
+function managerCards(t = todayStr()) {
+  return withStaff(s => {
+    const users = s.prepare("SELECT id, name, job FROM report_users WHERE is_active=1 AND role='staff' AND job IS NOT NULL ORDER BY id").all();
+    const from = addDays(t, -7), to = addDays(t, -1), m30 = addDays(t, -30);
+    const ck = s.prepare('SELECT COUNT(*) total, COALESCE(SUM(done),0) done FROM report_items WHERE staff_id=? AND tpl_key IS NOT NULL AND item_date BETWEEN ? AND ?');
+    const coach = hasTable(s, 'report_coach');
+    const lastC = coach ? s.prepare('SELECT MAX(cdate) d FROM report_coach WHERE coach_id=? AND staff_id=? AND kind=?') : null;
+    const goalC = coach ? s.prepare("SELECT text FROM report_coach WHERE coach_id=? AND staff_id=? AND kind='goal' ORDER BY cdate DESC, id DESC LIMIT 1") : null;
+    const cntC = coach ? s.prepare('SELECT kind, COUNT(*) n FROM report_coach WHERE coach_id=? AND cdate>=? GROUP BY kind') : null;
+    const daily = hasTable(s, 'report_daily');
+    const myLast = db.prepare("SELECT MAX(date) d FROM note WHERE person=? AND kind=?");
+    const myGoal = db.prepare("SELECT text FROM note WHERE person=? AND kind='goal' ORDER BY date DESC, id DESC LIMIT 1");
+    return users.filter(u => { const j = jobOf(u.job); return j && (j.role === '매니저' || j.role === '총매니저'); }).map(u => {
+      const j = jobOf(u.job), gm = j.role === '총매니저';
+      const own = ck.get(u.id, from, to);
+      let tT = 0, tD = 0;
+      const team = teamOf(u, users).map(m => {
+        const c = ck.get(m.id, from, to); tT += c.total; tD += c.done;
+        const o = coach ? lastC.get(u.id, m.id, '1on1').d : null, p = coach ? lastC.get(u.id, m.id, 'praise').d : null;
+        return { name: m.name, job: m.job, check: pct(c.done, c.total), days1on1: o ? daysBetween(o, t) : null, daysPraise: p ? daysBetween(p, t) : null, goal: coach ? (goalC.get(u.id, m.id) || {}).text || null : null };
+      });
+      // 일일보고: 사업장 매니저 = 7일 중 쓴 날, 총매니저 = 올라온 보고 중 코멘트 단 것
+      let report = null;
+      if (daily) {
+        if (gm) { const r = s.prepare("SELECT COUNT(*) n, SUM(CASE WHEN TRIM(COALESCE(gm_comment,''))<>'' THEN 1 ELSE 0 END) c FROM report_daily WHERE rdate BETWEEN ? AND ?").get(from, to); report = { kind: 'gm', done: r.c || 0, total: r.n }; }
+        else report = { kind: 'site', done: s.prepare('SELECT COUNT(*) n FROM report_daily WHERE site=? AND rdate BETWEEN ? AND ?').get(j.site, from, to).n, total: 7 };
+      }
+      const cc = {}; if (coach) for (const r of cntC.all(u.id, m30)) cc[r.kind] = r.n;
+      const o = myLast.get(u.name, '1on1').d, p = myLast.get(u.name, 'praise').d;
+      const card = { name: u.name, job: u.job, site: j.site, siteLabel: SITE_LABEL[j.site] || j.site, gm,
+        report, own: pct(own.done, own.total), teamCheck: pct(tD, tT), team,
+        coaching: { size: team.length, met30: team.filter(m => m.days1on1 != null && m.days1on1 < 30).length, praise30: cc.praise || 0, feedback30: cc.feedback || 0, goals: team.filter(m => m.goal).length },
+        mine: { days1on1: o ? daysBetween(o, t) : null, daysPraise: p ? daysBetween(p, t) : null, goal: (myGoal.get(u.name) || {}).text || null } };
+      card.alerts = cardAlerts(card);
+      return card;
+    });
+  }, []);
+}
+function cardAlerts(c) {
+  const a = [];
+  if (c.mine.days1on1 == null || c.mine.days1on1 >= 14) a.push(c.mine.days1on1 == null ? '나와 1:1 기록 없음' : `나와 1:1 ${c.mine.days1on1}일 전`);
+  if (c.report && c.report.kind === 'site' && c.report.done < 5) a.push(`일일보고 ${c.report.done}/7일`);
+  if (c.report && c.report.kind === 'gm' && c.report.total && c.report.done < c.report.total) a.push(`일일보고 코멘트 ${c.report.done}/${c.report.total}`);
+  if (c.own != null && c.own < 80) a.push(`본인 체크리스트 ${c.own}%`);
+  if (c.teamCheck != null && c.teamCheck < 80) a.push(`팀 체크리스트 ${c.teamCheck}%`);
+  const miss = c.team.filter(m => m.days1on1 == null || m.days1on1 >= 30).map(m => m.name);
+  if (miss.length) a.push(`팀원 면담 안 함: ${miss.join(', ')}`);
+  if (c.coaching.size && !c.coaching.praise30) a.push('30일간 팀원 칭찬 기록 없음');
+  return a;
+}
+
+// 회사 숫자 — 이번 달(오늘까지) vs 지난달 같은 기간
+function company(t = todayStr()) {
+  return withStaff(s => {
+    if (!hasTable(s, 'report_daily')) return null;
+    const m = t.slice(0, 7), day = t.slice(8, 10);
+    const [y, mo] = m.split('-').map(Number);
+    const pm = new Date(Date.UTC(y, mo - 2, 1)).toISOString().slice(0, 7);
+    const q = s.prepare("SELECT COUNT(*) days, COALESCE(SUM(COALESCE(cash,0)+COALESCE(card,0)+COALESCE(transfer,0)),0) sales, COALESCE(SUM(new_members),0) nw, COALESCE(SUM(complaints),0) cp FROM report_daily WHERE site=? AND rdate BETWEEN ? AND ?");
+    const sites = ['센터', '피트니스'].map(site => {
+      const now = q.get(site, m + '-01', t), prev = q.get(site, pm + '-01', pm + '-' + day);
+      return { site, label: SITE_LABEL[site], sales: now.sales, prevSales: prev.sales, change: prev.sales ? Math.round((now.sales - prev.sales) / prev.sales * 1000) / 10 : null,
+        days: now.days, newMembers: now.nw, complaints: now.cp };
+    });
+    const from = addDays(t, -7), to = addDays(t, -1);
+    const all = s.prepare("SELECT COUNT(*) total, COALESCE(SUM(i.done),0) done FROM report_items i JOIN report_users u ON u.id=i.staff_id WHERE u.is_active=1 AND u.role='staff' AND i.tpl_key IS NOT NULL AND i.item_date BETWEEN ? AND ?").get(from, to);
+    const coach = hasTable(s, 'report_coach') ? s.prepare("SELECT kind, COUNT(*) n FROM report_coach WHERE cdate BETWEEN ? AND ? GROUP BY kind").all(m + '-01', t) : [];
+    const cc = Object.fromEntries(coach.map(r => [r.kind, r.n]));
+    const staffN = s.prepare("SELECT COUNT(*) n FROM report_users WHERE is_active=1 AND role='staff'").get().n;
+    return { month: m, prevMonth: pm, sites, checklist7: pct(all.done, all.total), staff: staffN,
+      coaching: { '1on1': cc['1on1'] || 0, praise: cc.praise || 0, feedback: cc.feedback || 0, goal: cc.goal || 0 },
+      learn: db.prepare('SELECT COUNT(*) n, COALESCE(SUM(people),0) p FROM learn WHERE date LIKE ?').get(m + '-%') };
+  }, null);
+}
+
+function staffList() {
+  return withStaff(s => s.prepare("SELECT name, job FROM report_users WHERE is_active=1 AND role='staff' ORDER BY id").all()
+    .filter(r => { const j = jobOf(r.job); return j && (j.role === '매니저' || j.role === '총매니저'); })
+    .map(r => ({ name: r.name, job: r.job || '' })), []);
+}
+// 매니저 + 노트에만 있는 사람(그 밖의 기록)
 function people() {
   const list = staffList();
   const names = new Set(list.map(p => p.name));
@@ -224,11 +351,16 @@ app.get('/api/today', (req, res) => {
   });
   const tasks = db.prepare("SELECT * FROM task WHERE done=0 OR done_at=? ORDER BY done, (due IS NULL), due, id").all(d)
     .map(t => ({ ...t, overdue: !t.done && t.due && t.due < d }));
+  // 대표가 직접 챙기는 건 매니저 — 2주 넘게 1:1 안 했으면 알림
   const ppl = people().filter(p => !p.gone);
-  const no1on1 = ppl.filter(p => p.days1on1 == null || p.days1on1 >= 30).map(p => ({ name: p.name, job: p.job, days: p.days1on1 }));
+  const no1on1 = ppl.filter(p => p.days1on1 == null || p.days1on1 >= 14).map(p => ({ name: p.name, job: p.job, days: p.days1on1 }));
+  const mgr = managerCards(d).map(c => ({ name: c.name, alerts: c.alerts.filter(a => !a.startsWith('나와 1:1')) })).filter(c => c.alerts.length);
   const month = d.slice(0, 7);
   const learnMonth = db.prepare('SELECT COUNT(*) n FROM learn WHERE date LIKE ?').get(month + '-%').n;
-  res.json({ date: d, wday: wd, plans: out, tasks, no1on1, learn: { month, count: learnMonth, target: Number(getSetting('learn_target')) || 4 } });
+  const goals = db.prepare('SELECT COUNT(*) n FROM mygoal WHERE done=0').get().n;
+  const reflected = !!db.prepare('SELECT 1 FROM reflect WHERE week=?').get('W' + mondayOf(d));
+  res.json({ date: d, wday: wd, plans: out, tasks, no1on1, managers: mgr, me: { goals, reflected },
+    learn: { month, count: learnMonth, target: Number(getSetting('learn_target')) || 4 } });
 });
 
 // 계획 완료 체크 (그 기간에 한 번)
@@ -333,6 +465,40 @@ app.post('/api/notes', (req, res) => {
 });
 app.delete('/api/notes/:id', (req, res) => { db.prepare('DELETE FROM note WHERE id=?').run(Number(req.params.id)); res.json({ ok: true }); });
 
+// ---- 매니저 점검표 · 회사 숫자 ----
+app.get('/api/managers', (req, res) => res.json(managerCards()));
+app.get('/api/company', (req, res) => res.json(company()));
+
+// ---- 나의 성장 ----
+app.get('/api/mygoals', (req, res) => res.json(db.prepare('SELECT * FROM mygoal ORDER BY done, (due IS NULL), due, id').all()));
+app.post('/api/mygoals', (req, res) => {
+  const b = req.body || {}, text = txt(b.text, 200);
+  if (!text) return bad(res, '목표를 적어 주세요.');
+  if (b.due && !isDate(b.due)) return bad(res, '날짜를 확인해 주세요.');
+  const r = db.prepare('INSERT INTO mygoal (text, due, ts) VALUES (?,?,?)').run(text, b.due || null, Date.now());
+  res.json({ ok: true, id: r.lastInsertRowid });
+});
+app.patch('/api/mygoals/:id', (req, res) => {
+  const on = !!(req.body && req.body.done);
+  db.prepare('UPDATE mygoal SET done=?, done_at=? WHERE id=?').run(on ? 1 : 0, on ? todayStr() : null, Number(req.params.id));
+  res.json({ ok: true });
+});
+app.delete('/api/mygoals/:id', (req, res) => { db.prepare('DELETE FROM mygoal WHERE id=?').run(Number(req.params.id)); res.json({ ok: true }); });
+app.get('/api/reflect', (req, res) => {
+  const week = 'W' + mondayOf(isDate(req.query.date) ? req.query.date : todayStr());
+  res.json({ week, cur: db.prepare('SELECT * FROM reflect WHERE week=?').get(week) || null,
+    past: db.prepare('SELECT * FROM reflect WHERE week<>? ORDER BY week DESC LIMIT 12').all(week) });
+});
+app.put('/api/reflect', (req, res) => {
+  const b = req.body || {};
+  const week = 'W' + mondayOf(isDate(b.date) ? b.date : todayStr());
+  const v = [txt(b.good, 1000), txt(b.learned, 1000), txt(b.next, 1000)];
+  if (!v.some(Boolean)) return bad(res, '한 칸이라도 적어 주세요.');
+  db.prepare('INSERT INTO reflect (week, good, learned, next, ts) VALUES (?,?,?,?,?) ON CONFLICT(week) DO UPDATE SET good=excluded.good, learned=excluded.learned, next=excluded.next, ts=excluded.ts')
+    .run(week, ...v, Date.now());
+  res.json({ ok: true, week });
+});
+
 // ---- 배움 기록 ----
 app.get('/api/learn', (req, res) => {
   const month = /^\d{4}-\d{2}$/.test(String(req.query.month || '')) ? req.query.month : todayStr().slice(0, 7);
@@ -374,4 +540,4 @@ app.use(express.static(path.join(__dirname, 'public'), {
 app.use((err, req, res, _next) => { console.error(err); res.status(500).json({ error: '서버 오류가 났어요. 잠시 후 다시 해 주세요.' }); });
 
 if (require.main === module) app.listen(PORT, '127.0.0.1', () => console.log(`나의 비서 running on ${PORT}`));
-module.exports = { app, db, periodOf, mondayOf };
+module.exports = { app, db, periodOf, mondayOf, managerCards, company, teamOf };

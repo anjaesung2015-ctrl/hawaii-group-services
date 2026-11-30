@@ -88,8 +88,8 @@ const BOSS_OPT = '__boss__';
 
 // 일일보고 탭은 사장님과 매니저만
 function tabHidden(p) {
-  if (state.isBoss) return false;
-  if (p === 'rep' || p === 'kpi' || p === 'mkpi') return !state.managerSite;
+  if (state.isBoss) return p === 'coach';   // 대표는 '나의 비서' 앱에서 본다
+  if (p === 'rep' || p === 'kpi' || p === 'mkpi' || p === 'coach') return !state.managerSite;
   return BOSS_TABS.includes(p);
 }
 function applyTabVisibility() {
@@ -172,19 +172,21 @@ async function render() {
   if (state.period === 'rep') return renderDaily();
   if (state.period === 'kpi') return renderWeekly();
   if (state.period === 'mkpi') return renderMonthKpi();
+  if (state.period === 'coach') return renderCoach();
   if (state.period === 'table') return renderJobTable();
   if (state.period === 'hr' && typeof renderHR === 'function') return renderHR();
   if (period === 'month') return renderMonth();
   if (state.isBoss && state.targetStaff === ALL) return renderOverview();
   const kinOn = period === 'today' && !state.isBoss;
-  const [r, kr] = await Promise.all([api('/items' + qs(period)), kinOn ? api('/kpi-input?date=' + itemDateFor('today')) : null, loadGuide(), ensureJobTable()]);
+  const [r, kr, gr] = await Promise.all([api('/items' + qs(period)), kinOn ? api('/kpi-input?date=' + itemDateFor('today')) : null, kinOn ? api('/coach/mine') : null, loadGuide(), ensureJobTable()]);
   if (r.status === 401) { location.reload(); return; }
   const items = await r.json();
   const kin = (kr && kr.ok) ? await kr.json().catch(() => null) : null;
+  const grow = (gr && gr.ok) ? await gr.json().catch(() => null) : null;
   const el = $('#content');
   if (CHECK_PERIODS.includes(period)) {
     const locked = viewLocked();
-    el.innerHTML = dayBarHtml() + kinCardHtml(kin) + chkHead(items) + items.map(renderCheckItem).join('') +
+    el.innerHTML = dayBarHtml() + growCardHtml(grow) + kinCardHtml(kin) + chkHead(items) + items.map(renderCheckItem).join('') +
       (locked ? `<div class="hint">🔒 ${t('pastLocked')}</div>`
               : `<button class="add" id="addBtn">${t('addItem')}</button>`);
     bindDayBar();
@@ -945,6 +947,64 @@ function kinCardHtml(d) {
   return `<details class="card rep kin" open><summary><b>📊 ${t('kinTitle')}</b></summary><div class="hint">${t('kinHint')}</div>` + kinGuideHtml(d) +
     `<div class="grid">${rows}</div>` + (d.editable ? `<button class="save" data-kinsave>${t('kinSave')}</button><span class="m" id="kinMsg"></span>` : '') + `</details>`;
 }
+// ---- 나의 성장: 매니저가 남긴 칭찬과 성장 목표 (직원 본인 화면) ----
+function growCardHtml(g) {
+  if (!g || (!g.goal && !(g.praise || []).length)) return '';
+  return `<div class="card grow"><b>🌱 ${t('growTitle')}</b>` +
+    (g.goal ? `<div class="gp">🎯 ${escapeHtml(g.goal.text)} <span class="m">— ${escapeHtml(g.goal.coach)}</span></div>` : '') +
+    (g.praise || []).slice(0, 3).map(p => `<div class="gp">👏 ${escapeHtml(p.text)} <span class="m">— ${escapeHtml(p.coach)} ${p.cdate.slice(5).replace('-', '/')}</span></div>`).join('') + `</div>`;
+}
+
+// ---- 팀 코칭 (매니저) ----
+const COACH_KINDS = ['1on1', 'praise', 'feedback', 'goal'];
+function coachJobLabel(k) { const j = (JOBTABLE || []).find(x => x.key === k); return j ? (LANG === "mn" ? j.label_mn : j.label_ko) : (k || ""); }
+function coachDays(n, warnAt) {
+  if (n == null) return `<span class="warn">${t('coachNever')}</span>`;
+  const s = t('coachDaysAgo', { n });
+  return n >= warnAt ? `<span class="warn">${s}</span>` : s;
+}
+function coachRowHtml(u, open) {
+  return `<div class="card coach" data-cu="${u.id}"><div class="cm" data-copen="${u.id}"><div><b>${escapeHtml(u.name)}</b> <span class="m">${escapeHtml(coachJobLabel(u.job))}</span></div><span>${open ? '▲' : '▼'}</span></div>` +
+    `<div class="cs">${t('coach1on1')} ${coachDays(u.days1on1, 30)} · ${t('coachPraise')} ${coachDays(u.daysPraise, 14)}` +
+    (u.check != null ? ` · ${t('coachCheck', { n: u.check })}` : '') + `</div>` +
+    `<div class="goal">🎯 ${u.goal ? escapeHtml(u.goal) : `<span class="m">${t('coachNoGoal')}</span>`}</div>` +
+    (open ? `<div data-cform="${u.id}"></div>` : '') + `</div>`;
+}
+async function renderCoach() {
+  const el = $('#content');
+  const [r] = await Promise.all([api("/coach"), ensureJobTable()]);
+  if (r.status === 401) { location.reload(); return; }
+  if (!r.ok) { el.innerHTML = `<div class="empty">${t('coachNone')}</div>`; return; }
+  const d = await r.json();
+  const open = state.coachOpen || null;
+  el.innerHTML = `<div class="card"><b>👥 ${t('coachTitle')}</b><div class="m" style="margin-top:4px">${t('coachHint')}</div></div>` + d.team.map(u => coachRowHtml(u, u.id === open)).join('');
+  el.querySelectorAll('[data-copen]').forEach(b => b.onclick = () => { const id = Number(b.dataset.copen); state.coachOpen = state.coachOpen === id ? null : id; renderCoach(); });
+  if (open && d.team.some(u => u.id === open)) await renderCoachForm(el.querySelector(`[data-cform="${open}"]`), open);
+}
+async function renderCoachForm(box, sid) {
+  const r = await api('/coach/notes?staff_id=' + sid);
+  const notes = r.ok ? await r.json() : [];
+  let kind = state.coachKind || 'praise';
+  const draw = () => {
+    box.innerHTML = `<div class="kinds">` + COACH_KINDS.map(k => `<button data-ck="${k}" class="${k === kind ? 'on' : ''}">${t('ck_' + k)}</button>`).join('') + `</div>` +
+      `<div class="m" style="margin-bottom:4px">${t('ckh_' + kind)}</div><textarea data-ctext maxlength="1000"></textarea>` +
+      `<button class="save" data-csave style="width:100%;padding:10px;border:0;border-radius:8px;background:#2563eb;color:#fff;margin:6px 0">${t('coachSave')}</button>` +
+      notes.map(n => `<div class="nt"><span><span class="m">${n.cdate.slice(5).replace('-', '/')} · ${t('ck_' + n.kind)}</span><br>${escapeHtml(n.text)}</span><button class="x" data-cdel="${n.id}">✕</button></div>`).join('');
+    box.querySelectorAll('[data-ck]').forEach(b => b.onclick = (e) => { e.stopPropagation(); kind = state.coachKind = b.dataset.ck; const v = box.querySelector('[data-ctext]').value; draw(); box.querySelector('[data-ctext]').value = v; });
+    box.querySelector('[data-csave]').onclick = async () => {
+      const text = box.querySelector('[data-ctext]').value.trim();
+      if (!text) return;
+      const s = await api('/coach/notes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ staff_id: sid, kind, text }) });
+      if (s.ok) { flashSaved(); renderCoach(); }
+    };
+    box.querySelectorAll('[data-cdel]').forEach(b => b.onclick = async () => {
+      if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = t('coachDelSure'); return; }
+      await api('/coach/notes/' + b.dataset.cdel, { method: 'DELETE' }); renderCoach();
+    });
+  };
+  draw();
+}
+
 // 입력 방법 — 아직 한 번도 안 넣었으면 펼쳐 둔다
 function kinGuideHtml(d) {
   const L = LANG === 'mn';
