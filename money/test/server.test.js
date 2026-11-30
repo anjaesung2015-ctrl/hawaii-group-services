@@ -10,7 +10,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sec-'));
 // 가짜 업무보고 직원 명단
 const sdb = new Database(path.join(tmp, 'staff.db'));
 sdb.exec(`CREATE TABLE report_users (id INTEGER PRIMARY KEY, name TEXT, job TEXT, role TEXT, is_active INTEGER);
-INSERT INTO report_users VALUES (1,'사장님',NULL,'boss',1),(2,'미가','총매니저','staff',1),(3,'구엔','피트-매니저','staff',1),(4,'퇴사자','x','staff',0);`);
+INSERT INTO report_users VALUES (1,'사장님',NULL,'boss',1),(5,'관리자',NULL,'admin',1),(2,'미가','총매니저','staff',1),(3,'구엔','피트-매니저','staff',1),(4,'퇴사자','x','staff',0);`);
 sdb.close();
 Object.assign(process.env, { DATA_DIR: path.join(tmp, 'data'), STAFF_DB: path.join(tmp, 'staff.db'), INITIAL_PIN: '1234', TODAY: '2026-12-02' }); // 수요일
 
@@ -115,7 +115,7 @@ test('직원 노트: 1:1 기록하면 30일 알림에서 빠지고, 성장 목�
   const mi = ppl.find(p => p.name === '미가');
   assert.strictEqual(mi.days1on1, 12); assert.strictEqual(mi.goal.text, '3월까지 월간KPI 혼자 정리');
   assert.ok(ppl.find(p => p.name === '새 코치').gone);              // 명단에 없는 사람도 기록은 보임
-  assert.ok(!ppl.some(p => p.name === '사장님' || p.name === '퇴사자'));
+  assert.ok(!ppl.some(p => p.name === '사장님' || p.name === '퇴사자' || p.name === '관리자'));   // 관리자 계정은 직원 아님
   const notes = (await call('notes?person=' + encodeURIComponent('미가'))).body;
   assert.strictEqual(notes.length, 2);
   await call('notes/' + notes[0].id, 'DELETE');

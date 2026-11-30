@@ -161,7 +161,7 @@ function staffList() {
   try {
     const s = new Database(STAFF_DB, { readonly: true, fileMustExist: true });
     try {
-      return s.prepare("SELECT name, job FROM report_users WHERE is_active=1 AND role IN ('staff','admin') ORDER BY role='staff', id").all()
+      return s.prepare("SELECT name, job FROM report_users WHERE is_active=1 AND role='staff' ORDER BY id").all()
         .map(r => ({ name: r.name, job: r.job || '' }));
     } finally { s.close(); }
   } catch (e) { return []; }
