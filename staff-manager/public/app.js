@@ -689,8 +689,8 @@ async function renderDay(date) {
 
 // ---- 매니저 일일 보고 ----
 // 숫자 칸: 센터만 코트 가동률. POS 차이는 음수도 된다.
-const REP_NUM = ['headcount', 'cash', 'card', 'transfer', 'target', 'pos_diff', 'new_members', 'renewals', 'churn', 'court_util'];
-const REP_TEXT = ['task_result', 'missing', 'progress', 'solved', 'decision', 'tomorrow'];
+const REP_NUM = ['planned', 'headcount', 'cash', 'card', 'transfer', 'expense', 'balance', 'target', 'pos_diff', 'new_members', 'renewals', 'churn', 'court_util'];
+const REP_TEXT = ['absent', 'main_work', 'task_result', 'progress', 'issues', 'solved', 'repair', 'missing', 'tomorrow', 'purchase', 'decision', 'note'];
 const SITE_KEY = { '피트니스': 'siteFit', '센터': 'siteCen' };
 function repNums(site) { return REP_NUM.filter(k => k !== 'court_util' || site === '센터'); }
 function money(n) { return n == null ? '-' : Number(n).toLocaleString('ko-KR') + '₮'; }
@@ -733,10 +733,11 @@ function repSummary(r) {
 }
 function repForm(site, r, date) {
   const v = k => (r && r[k] != null) ? r[k] : '';
-  const num = k => `<label>${t('rep_' + k)}<input inputmode="${k === 'pos_diff' ? 'text' : 'numeric'}" data-k="${k}" value="${escapeHtml(fmtNum(v(k)))}"></label>`;
+  const num = k => `<label>${t('rep_' + k)}<input inputmode="${k === 'pos_diff' || k === 'balance' ? 'text' : 'numeric'}" data-k="${k}" value="${escapeHtml(fmtNum(v(k)))}"></label>`;
   const txt = k => `<label class="full">${t('rep_' + k)}<textarea data-k="${k}">${escapeHtml(String(v(k)))}</textarea></label>`;
   return `<div class="grid">${repNums(site).map(num).join('')}${REP_TEXT.map(txt).join('')}</div>` +
     `<label class="ok"><input type="checkbox" data-k="settle_ok" ${r && r.settle_ok ? 'checked' : ''}>${t('repSettleQ')}</label>` +
+    (r && r.gm_comment ? `<div class="kv"><span>${t('repGmComment')}</span>${escapeHtml(r.gm_comment)}</div>` : '') +
     (r && r.boss_comment ? `<div class="kv"><span>${t('repBossComment')}</span>${escapeHtml(r.boss_comment)}</div>` : '') +
     `<button class="save" data-save="${escapeHtml(site)}" data-date="${date}">${r ? t('repUpdate') : t('repSubmit')}</button>` +
     `<div class="hint" id="repMsg"></div>`;
@@ -748,11 +749,14 @@ function bossBox(kind, site, r) {
 function repView(site, r, date) {
   if (!r) return `<div class="empty">${t('repNone')}</div>`;
   const kv = k => r[k] ? `<div class="kv"><span>${t('rep_' + k)}</span>${escapeHtml(r[k])}</div>` : '';
-  const nums = ['headcount', 'new_members', 'renewals', 'churn'].concat(site === '센터' ? ['court_util'] : [])
+  const nums = ['planned', 'headcount', 'new_members', 'renewals', 'churn'].concat(site === '센터' ? ['court_util'] : [])
     .map(k => `<span>${t('rep_' + k)} <b>${r[k] ?? '-'}${k === 'court_util' && r[k] != null ? '%' : ''}</b></span>`).join('');
-  const pay = `<div class="hint">${t('rep_cash')} ${money(r.cash)} · ${t('rep_card')} ${money(r.card)} · ${t('rep_transfer')} ${money(r.transfer)} · ${t('rep_target')} ${money(r.target)}</div>`;
+  const pay = `<div class="hint">${t('rep_cash')} ${money(r.cash)} · ${t('rep_card')} ${money(r.card)} · ${t('rep_transfer')} ${money(r.transfer)} · ${t('rep_expense')} ${money(r.expense)} · ${t('rep_balance')} ${money(r.balance)} · ${t('rep_target')} ${money(r.target)}</div>`;
   return pay + `<div class="sum">${nums}</div>` + REP_TEXT.map(kv).join('') +
     (r.by ? `<div class="hint">✍ ${escapeHtml(r.by)} · ${escapeHtml((r.updated_at || r.submitted_at || '').slice(11, 16))}</div>` : '') +
+    (state.managerSite === '전체'
+      ? `<label style="display:block;font-size:12px;color:#6b7280">${t('repGmComment')}<textarea data-gcm="${escapeHtml(site)}" style="width:100%;min-height:50px;padding:8px;border:1px solid #d1d5db;border-radius:8px;font-family:inherit;box-sizing:border-box">${escapeHtml(r.gm_comment || '')}</textarea></label>`
+      : (r.gm_comment ? `<div class="kv"><span>${t('repGmComment')}</span>${escapeHtml(r.gm_comment)}</div>` : '')) +
     (state.isBoss ? bossBox('d', site, r)
       : (r.boss_comment ? `<div class="kv"><span>${t('repBossComment')}</span>${escapeHtml(r.boss_comment)}</div>` : ''));
 }
@@ -795,6 +799,9 @@ async function renderDaily() {
     else if (msg) { msg.style.color = '#dc2626'; msg.textContent = res.status === 400 ? t('repBadNum') : t('loginFail'); }
   };
   bindBoss(el, '/daily/boss', { date });
+  el.querySelectorAll('[data-gcm]').forEach(c => c.onblur = () =>
+    api('/daily/gm', { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ site: c.dataset.gcm, date, gm_comment: c.value }) }).then(flashSaved));
 }
 function bindBoss(el, url, extra) {
   el.querySelectorAll('[data-bok]').forEach(c => c.onchange = () =>
