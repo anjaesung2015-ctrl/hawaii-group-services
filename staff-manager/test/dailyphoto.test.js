@@ -19,6 +19,7 @@ const JOBS = [
   { key: '피트-매니저', site: '피트니스', role: '매니저', label_ko: 'a', label_mn: 'a', tasks: [] },
   { key: '피트-리셉션', site: '피트니스', role: '리셉션', label_ko: 'b', label_mn: 'b', tasks: [] },
   { key: '센터-매니저', site: '센터', role: '매니저', label_ko: 'c', label_mn: 'c', tasks: [] },
+  { key: '총매니저', site: '전체', role: '총매니저', label_ko: 'd', label_mn: 'd', tasks: [] },
 ];
 const JPEG = 'data:image/jpeg;base64,' + Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]).toString('base64');
 
@@ -27,7 +28,7 @@ function makeServer() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dphoto-'));
   const db = new Database(':memory:');
   db.exec(`CREATE TABLE report_users (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE NOT NULL, pin_hash TEXT NOT NULL, is_active INTEGER DEFAULT 1)`);
-  for (const n of ['바트', '미가', '구엔']) db.prepare("INSERT INTO report_users (name, pin_hash) VALUES (?,?)").run(n, bcrypt.hashSync('x', 4));
+  for (const n of ['바트', '미가', '구엔', '총']) db.prepare("INSERT INTO report_users (name, pin_hash) VALUES (?,?)").run(n, bcrypt.hashSync('x', 4));
   const app = express();
   app.use(express.json({ limit: '8mb' }));
   app.use(cookieParser());
@@ -36,13 +37,14 @@ function makeServer() {
   db.prepare("UPDATE report_users SET job='피트-매니저' WHERE id=1").run();
   db.prepare("UPDATE report_users SET job='피트-리셉션' WHERE id=2").run();
   db.prepare("UPDATE report_users SET job='센터-매니저' WHERE id=3").run();
+  db.prepare("UPDATE report_users SET job='총매니저' WHERE id=4").run();
   const server = app.listen(0);
   return { db, dir, sent, server, base: `http://127.0.0.1:${server.address().port}/api/report` };
 }
 const as = (id) => 'report_sess=' + jwt.sign({ staff_id: id, name: 'x', isBoss: false }, SECRET, { expiresIn: '1d' });
 const boss = () => 'report_sess=' + jwt.sign({ isBoss: true }, SECRET, { expiresIn: '1d' });
 const req = (base, method, q, c, body) => fetch(`${base}${q}`, { method, headers: { 'Content-Type': 'application/json', cookie: c }, body: body ? JSON.stringify(body) : undefined });
-const FIT = () => as(1), REC = () => as(2), CEN = () => as(3);
+const FIT = () => as(1), REC = () => as(2), CEN = () => as(3), GM = () => as(4);
 
 test('매니저가 사진을 올리면 보고에 붙고, 사장님·자기 사업장만 본다', async () => {
   const { server, base, dir } = makeServer();
@@ -118,4 +120,25 @@ test('화면: 매니저는 추가 버튼·지우기, 사장님은 사진만, 사
   assert.strictEqual(block('피트니스', [], false), '');
   const full = block('피트니스', [1, 2, 3, 4, 5].map(id => ({ id, at: '09:00' })), true);
   assert.ok(!full.includes('repCam'));   // 5장 차면 추가 버튼 없음
+});
+
+test('총매니저는 두 사업장 모두 사진을 올리고 지운다 (사업장을 골라야 함)', async () => {
+  const { server, base } = makeServer();
+  try {
+    assert.strictEqual((await req(base, 'POST', '/daily/photo', GM(), { date: TODAY, data: JPEG })).status, 400);   // 사업장 안 고름
+    const a = await (await req(base, 'POST', '/daily/photo', GM(), { date: TODAY, data: JPEG, site: '센터' })).json();
+    assert.strictEqual((await req(base, 'POST', '/daily/photo', GM(), { date: TODAY, data: JPEG, site: '피트니스' })).status, 200);
+    const g = await (await req(base, 'GET', `/daily?date=${TODAY}`, GM())).json();
+    assert.deepStrictEqual(g.photoable, ['피트니스', '센터']);
+    assert.deepStrictEqual(g.editable, []);   // 보고 글은 여전히 보기만
+    assert.strictEqual(g.sites.find(s => s.site === '센터').photos.length, 1);
+    // 사업장 매니저는 자기 사업장만, 사장님은 못 올림
+    const f = await (await req(base, 'GET', `/daily?date=${TODAY}`, FIT())).json();
+    assert.deepStrictEqual(f.photoable, ['피트니스']);
+    assert.deepStrictEqual((await (await req(base, 'GET', `/daily?date=${TODAY}`, boss())).json()).photoable, []);
+    assert.strictEqual((await req(base, 'POST', '/daily/photo', FIT(), { date: TODAY, data: JPEG, site: '센터' })).status, 200);   // site 무시하고 자기 사업장
+    assert.strictEqual((await (await req(base, 'GET', `/daily?date=${TODAY}`, boss())).json()).sites.find(s => s.site === '센터').photos.length, 1);
+    assert.strictEqual((await req(base, 'DELETE', `/daily/photo/${a.id}`, GM())).status, 200);
+    assert.deepStrictEqual((await (await req(base, 'GET', `/daily?date=${OLD}`, GM())).json()).photoable, []);
+  } finally { server.close(); }
 });

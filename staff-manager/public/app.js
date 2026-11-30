@@ -774,7 +774,7 @@ async function uploadRepPhotos(node, date, files, have) {
     say('photoUp');
     try {
       const data = await stampPhoto(f, state.name || '');
-      const r = await api('/daily/photo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ date, data }) });
+      const r = await api('/daily/photo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ date, data, site: node.querySelector('.repCam')?.dataset.site }) });
       if (!r.ok) fail = true;
     } catch (e) { fail = true; }
   }
@@ -817,7 +817,7 @@ async function renderDaily() {
     const badge = rep ? `<span class="badge ${rep.boss_ok ? 'on' : ''}">${rep.boss_ok ? t('repChecked') : t('repSubmitted')}</span>`
                       : `<span class="badge">${t('repMissing')}</span>`;
     return `<div class="card rep"><h3>📊 ${t(SITE_KEY[s.site] || 'siteFit')}${badge}</h3>` +
-      repTasks(s.tasks) + repSummary(rep) + repChecklist(s.checklist) + repPhotoBlock(s.site, s.photos, edit) +
+      repTasks(s.tasks) + repSummary(rep) + repChecklist(s.checklist) + repPhotoBlock(s.site, s.photos, (d.photoable || []).includes(s.site)) +
       (edit ? repForm(s.site, rep, date) : repView(s.site, rep, date)) + `</div>`;
   }).join('') + (!(d.editable || []).length && !state.isBoss ? `<div class="hint">🔒 ${t('pastLocked')}</div>` : '');
 

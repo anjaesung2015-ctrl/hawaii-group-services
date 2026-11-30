@@ -79,6 +79,13 @@ module.exports = function mountDailyReport(router, db, { bizToday, notify, bossR
     return (s && s !== '전체') ? [s] : [];
   }
 
+  function photoSites(req) {
+    if (req.rsess.isBoss) return [];
+    const s = managerSite(Number(req.rsess.staff_id));
+    if (s === '전체') return SITES;
+    return s ? [s] : [];
+  }
+
   // 그 사업장 직원(매니저 제외)의 그날 체크리스트 완료율
   function checklistOf(site, date) {
     const people = db.prepare("SELECT id, name, job FROM report_users WHERE is_active=1 AND role='staff' AND job IS NOT NULL ORDER BY id").all()
@@ -112,6 +119,7 @@ module.exports = function mountDailyReport(router, db, { bizToday, notify, bossR
       date,
       today: bizToday(),
       editable: canWrite(date) ? writable(req) : [],
+      photoable: canWrite(date) ? photoSites(req) : [],
       sites: sites.map(site => ({ site, report: withCalc(get.get(site, date)), checklist: checklistOf(site, date), photos: photoList(site, date),
         tasks: chk.managerDayTasks(site, date).map(t => ({ ko: t.ko, mn: t.mn, out: t.out || '', ex: t.ex || null })) })),
     });
@@ -179,11 +187,13 @@ module.exports = function mountDailyReport(router, db, { bizToday, notify, bossR
 
   // 보고 사진 올리기 — 그 사업장 매니저, 오늘·어제 보고만. 갤러리 사진도 받는다 (영수증·현장 사진)
   router.post('/daily/photo', (req, res) => {
-    if (req.rsess.isBoss) return res.status(403).json({ error: 'manager_only' });
     const sid = Number(req.rsess.staff_id);
-    const site = managerSite(sid);
-    if (!site || site === '전체') return res.status(403).json({ error: 'manager_only' });
+    const mine = photoSites(req);
+    if (!mine.length) return res.status(403).json({ error: 'manager_only' });
     const b = req.body || {};
+    // 총매니저는 어느 사업장 보고에 붙일지 고른다
+    const site = mine.length === 1 ? mine[0] : String(b.site || '');
+    if (!mine.includes(site)) return res.status(400).json({ error: 'bad_site' });
     const date = String(b.date || bizToday());
     if (!isDate(date)) return res.status(400).json({ error: 'bad_date' });
     if (!canWrite(date)) return res.status(403).json({ error: 'past_locked' });
@@ -210,11 +220,11 @@ module.exports = function mountDailyReport(router, db, { bizToday, notify, bossR
     res.set('Cache-Control', 'private, max-age=86400');
     res.sendFile(path.join(photoDir, p.file), (err) => { if (err && !res.headersSent) res.status(404).end(); });
   });
-  // 보고 사진 지우기 — 그 사업장 매니저, 오늘·어제 것만
+  // 보고 사진 지우기 — 그 사업장 매니저·총매니저, 오늘·어제 것만
   router.delete('/daily/photo/:id', (req, res) => {
     const p = db.prepare("SELECT * FROM report_daily_photos WHERE id=?").get(Number(req.params.id));
     if (!p) return res.status(404).json({ error: 'not_found' });
-    if (req.rsess.isBoss || !writable(req).includes(p.site)) return res.status(403).json({ error: 'manager_only' });
+    if (!photoSites(req).includes(p.site)) return res.status(403).json({ error: 'manager_only' });
     if (!canWrite(p.rdate)) return res.status(403).json({ error: 'past_locked' });
     db.prepare("DELETE FROM report_daily_photos WHERE id=?").run(p.id);
     if (p.file) fs.rmSync(path.join(photoDir, p.file), { force: true });
