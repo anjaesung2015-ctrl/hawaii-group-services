@@ -942,8 +942,25 @@ function kinCardHtml(d) {
   const rows = d.fields.map(f => `<label>${escapeHtml(L ? f.name_mn : f.name)} <span class="m">(${escapeHtml(f.unit)})</span>` +
     `<input inputmode="decimal" data-kin="${escapeHtml(f.key)}" value="${escapeHtml(kinFmt(f.mine, f.unit))}" ${d.editable ? '' : 'readonly'}>` +
     `<span class="kh">${escapeHtml(L ? f.hint_mn : f.hint)}${f.others ? ` · ${t('kinTotal', { v: kinFmt(f.total, f.unit) })}` : ''}</span></label>`).join('');
-  return `<details class="card rep kin" open><summary><b>📊 ${t('kinTitle')}</b></summary><div class="hint">${t('kinHint')}</div>` +
+  return `<details class="card rep kin" open><summary><b>📊 ${t('kinTitle')}</b></summary><div class="hint">${t('kinHint')}</div>` + kinGuideHtml(d) +
     `<div class="grid">${rows}</div>` + (d.editable ? `<button class="save" data-kinsave>${t('kinSave')}</button><span class="m" id="kinMsg"></span>` : '') + `</details>`;
+}
+// 입력 방법 — 아직 한 번도 안 넣었으면 펼쳐 둔다
+function kinGuideHtml(d) {
+  const L = LANG === 'mn';
+  const fresh = !d.fields.some(f => f.mine != null);
+  const steps = [1, 2, 3, 4, 5, 6].map(i => `<li>${t('kinG' + i)}</li>`).join('');
+  const role = t(d.site === '센터' ? 'kinGRoleCen' : 'kinGRoleFit');
+  const list = d.fields.map(f => {
+    const ex = L ? f.ex_mn : f.ex, who = L ? f.who_mn : f.who;
+    return `<li><b>${escapeHtml(L ? f.name_mn : f.name)}</b>: ${escapeHtml(L ? f.hint_mn : f.hint)}` +
+      (ex ? ` <span class="kex">${t('mkExLabel')} ${escapeHtml(ex)}</span>` : '') +
+      (who ? ` <span class="kwho">👔 ${escapeHtml(who)}</span>` : '') + `</li>`;
+  }).join('');
+  const mgr = state.managerSite ? `<div class="kg"><b>👔 ${t('kinGMgrTitle')}</b><ul><li>${t('kinGMgr1')}</li><li>${t('kinGMgr2')}</li><li>${t('kinGMgr3')}</li></ul></div>` : '';
+  return `<details class="kinguide"${fresh ? ' open' : ''}><summary>📘 ${t('kinGuideTitle')}</summary>` +
+    `<ol>${steps}</ol><div class="kwarn">⚠ ${t('kinGWarn')}</div>` +
+    `<div class="kg"><b>${role}</b><ul>${list}</ul></div>${mgr}</details>`;
 }
 function bindKin(el, d) {
   const b = el.querySelector('[data-kinsave]');

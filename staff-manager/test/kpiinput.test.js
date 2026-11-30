@@ -114,3 +114,26 @@ test('오늘 탭 숫자 카드: 사업장 칸·안내·다른 직원 합계, 지
   assert.strictEqual(vm.runInContext('kinCardHtml', ctx)({ fields: [] }), '');
   assert.strictEqual(vm.runInContext('kinCardHtml', ctx)(null), '');
 });
+
+test('입력 방법 안내: 사업장별 담당·칸 설명·예시, 처음엔 펼침, 매니저 안내, 몽골어', () => {
+  const { FIELDS } = require('../kpiinput');
+  for (const f of [...FIELDS['센터'], ...FIELDS['피트니스']]) assert.ok(f.ex && f.ex_mn, f.key);
+  assert.strictEqual(FIELDS['센터'].find(f => f.key === 'events').who, '매니저');
+  const ctx = loadApp();
+  const mk = (site, mine) => ({ site, date: '2026-12-02', editable: true, fields: FIELDS[site].map(f => ({ ...f, mine, total: mine, others: 0 })) });
+  let g = vm.runInContext('kinGuideHtml', ctx)(mk('센터', null));
+  assert.ok(g.includes('<details class="kinguide" open>'));
+  assert.ok(g.includes('하와이클럽 — 카운터가 입력'));
+  assert.ok(g.includes('2면 × 3시간 + 1면 × 2시간 = 8'));
+  assert.ok(g.includes('두 번 더해집니다'));
+  assert.ok(g.includes('👔 매니저'));            // 대회·이벤트 담당
+  assert.ok(!g.includes('일일보고를 매일'));       // 매니저 안내는 매니저에게만
+  assert.ok(!vm.runInContext('kinGuideHtml', ctx)(mk('센터', 1)).includes('kinguide" open'));   // 한 번 넣었으면 접힘
+  ctx.state.managerSite = '피트니스';
+  g = vm.runInContext('kinGuideHtml', ctx)(mk('피트니스', null));
+  assert.ok(g.includes('하와이피트니스 — 리셉션이 입력') && g.includes('일일보고를 매일') && g.includes('월말엔 꼭'));
+  vm.runInContext("setLang('mn')", ctx);
+  g = vm.runInContext('kinGuideHtml', ctx)(mk('피트니스', null));
+  assert.ok(g.includes('Хавай фитнес — Ресепшн оруулна') && g.includes('Тоо хадгалах') && g.includes('Жишээ: 125'));
+  assert.ok(vm.runInContext('kinCardHtml', ctx)(mk('피트니스', null)).includes('kinguide'));
+});
