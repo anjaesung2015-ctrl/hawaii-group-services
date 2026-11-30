@@ -548,6 +548,10 @@ main {
   background: #fff;
 }
 .org-slot.tap { cursor: pointer; }
+.org-slot .org-face { width: 52px; height: 52px; margin: 0 auto 6px; font-size: 19px; box-shadow: 0 0 0 2px #fff, 0 0 0 3px var(--hair); }
+.org-slot.asst .org-face { width: 40px; height: 40px; font-size: 15px; }
+.org-row:first-child .org-face { width: 64px; height: 64px; font-size: 23px; box-shadow: 0 0 0 2px rgba(255,255,255,.85); }
+.org-slot .org-face.has-photo { cursor: zoom-in; }
 .org-slot.tap:active { transform: scale(.98); }
 .org-slot.empty { background: #fafcfb; border-style: dashed; }
 .org-row:first-child .org-slot { background: linear-gradient(135deg, #1b7a4b, #0f5132); border: 0; max-width: 240px; }

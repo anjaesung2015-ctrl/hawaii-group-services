@@ -10,7 +10,7 @@ module.exports = function officerRoutes(db, auth) {
   router.use(auth.requireClub);
 
   const rows = () => db.prepare(`
-    SELECT o.role, o.member_id, o.person_name, o.note, o.sort, m.name AS member_name, m.level, m.role AS member_role
+    SELECT o.role, o.member_id, o.person_name, o.note, o.sort, m.name AS member_name, m.level, m.role AS member_role, m.photo AS member_photo
     FROM officer o LEFT JOIN member m ON m.id = o.member_id
     ORDER BY o.sort`).all();
 
@@ -23,6 +23,7 @@ module.exports = function officerRoutes(db, auth) {
       name: r.member_name || r.person_name || null,
       from_member: !!r.member_id,
       level: r.member_name ? r.level : null,
+      photo: r.member_name ? (r.member_photo || null) : null,   // 회원 프로필 사진 (이름만 적은 분은 없음)
       note: r.note,
     })));
   });

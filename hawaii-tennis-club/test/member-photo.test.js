@@ -63,3 +63,19 @@ test('회원을 삭제하면 사진 파일도 지워진다', async () => {
   assert.ok(!fs.existsSync(fileOf(app, r.data.photo)));
   app.close();
 });
+
+test('조직도에 회원 프로필 사진이 나온다 (이름만 적은 분은 사진 없음)', async () => {
+  const app = makeApp();
+  const m = await loginAs(app.base, '88110044', '1111');
+  const a = await loginAs(app.base, '99000000', '1234');
+  const photo = (await m.call('/auth/photo', { method: 'PUT', body: { photo_data: PNG } })).data.photo;
+  await a.call('/officers/president', { method: 'PUT', body: { member_id: app.memberId } });
+  await a.call('/officers/honorary', { method: 'PUT', body: { person_name: '김후원' } });
+  const rows = (await m.call('/officers')).data;
+  assert.strictEqual(rows.find(r => r.role === 'president').photo, photo);
+  assert.strictEqual(rows.find(r => r.role === 'honorary').photo, null);
+  assert.strictEqual(rows.find(r => r.role === 'advisor1').photo, null);
+  await m.call('/auth/photo', { method: 'DELETE' });
+  assert.strictEqual((await m.call('/officers')).data.find(r => r.role === 'president').photo, null);
+  app.close();
+});

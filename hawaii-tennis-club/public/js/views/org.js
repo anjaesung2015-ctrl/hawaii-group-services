@@ -1,5 +1,5 @@
 // 조직도 (회칙 제14조) — 회원 탭 맨 위에 보인다. 관리자는 자리를 눌러 사람을 앉힌다.
-import { api, esc, toast, openModal, errText, $$ } from '../ui.js';
+import { api, esc, toast, openModal, errText, $$, avatar } from '../ui.js';
 import { t } from '../i18n.js';
 
 // 화면에 놓이는 순서 — 오너 / 회장 / 부회장·총무 / 이사 / 명예직
@@ -21,8 +21,10 @@ export async function orgBlock(state) {
   const slot = (role, cls = '') => {
     const o = by.get(role) || {};
     const filled = !!o.name;
+    // 사진: 회원이면 프로필 사진(누르면 크게), 사진이 없으면 이름 첫 글자 동그라미
+    const face = filled ? avatar(o.name, o.photo, 'org-face') : '';
     return `<div class="org-slot ${cls} ${filled ? '' : 'empty'} ${isAdmin ? 'tap' : ''}" ${isAdmin ? `data-role="${role}"` : ''}>
-      <div class="org-role">${esc(t('role_' + role))}</div>
+      ${face}<div class="org-role">${esc(t('role_' + role))}</div>
       <div class="org-name">${filled ? esc(o.name) : (isAdmin ? esc(t('orgAssign')) : '—')}</div>
       ${o.note ? `<div class="org-note">${esc(o.note)}</div>` : ''}
     </div>`;
