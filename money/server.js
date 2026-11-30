@@ -1,4 +1,9 @@
-// 나의 가계부 — 사장님 개인용. PIN 하나로 로그인하는 단일 사용자 앱.
+// 나의 비서 — 대표 개인용. "직원들이 일하고 싶은, 배움이 있는 회사"를 만들기 위해 대표가 할 일을 챙긴다.
+// (예전 '나의 가계부' 자리. 주소 /money/ · PIN 로그인 · 홈화면 앱은 그대로 쓴다)
+//  - 계획(plan): 매일·매주·매월·분기·처음 한 번 할 일. 기간마다 완료 체크(done)
+//  - 내 할 일(task): 그때그때 적는 일
+//  - 직원 노트(note): 1:1 면담·칭찬·성장 목표·배운 것 — 직원 명단은 업무보고 앱(staff-manager)에서 읽기만 한다
+//  - 배움 기록(learn): 교육·공부 모임
 const express = require('express');
 const Database = require('better-sqlite3');
 const crypto = require('crypto');
@@ -9,6 +14,8 @@ const PORT = Number(process.env.PORT) || 6070;
 const COOKIE_PATH = process.env.COOKIE_PATH || '/';
 const SECURE = process.env.SECURE_COOKIE === '1';
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
+const STAFF_DB = process.env.STAFF_DB || path.join(__dirname, '..', 'staff-manager', 'staff.db');
+const TZ = 'Asia/Ulaanbaatar';
 const COOKIE = 'money_s';
 const SESSION_DAYS = 180;
 
@@ -20,22 +27,69 @@ const SECRET = fs.readFileSync(secretFile, 'utf8').trim();
 const db = new Database(path.join(DATA_DIR, 'ledger.db'));
 db.pragma('journal_mode = WAL');
 db.exec(`
-CREATE TABLE IF NOT EXISTS entry (
+DROP TABLE IF EXISTS entry;
+CREATE TABLE IF NOT EXISTS setting (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS plan (
   id INTEGER PRIMARY KEY,
-  date TEXT NOT NULL,
-  type TEXT NOT NULL CHECK (type IN ('in','out')),
-  cat TEXT NOT NULL,
-  amount INTEGER NOT NULL CHECK (amount > 0),
+  freq TEXT NOT NULL CHECK (freq IN ('daily','weekly','monthly','quarterly','once')),
+  wday INTEGER,                 -- 매주 할 일의 권장 요일 (1=월 … 6=토), 없으면 아무 날
+  title TEXT NOT NULL,
+  why TEXT NOT NULL DEFAULT '',
+  how TEXT NOT NULL DEFAULT '',
+  sort INTEGER NOT NULL DEFAULT 0,
+  active INTEGER NOT NULL DEFAULT 1,
+  ts INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS done (
+  id INTEGER PRIMARY KEY,
+  plan_id INTEGER NOT NULL,
+  period TEXT NOT NULL,         -- 2026-11-30 / W2026-11-30(그 주 월요일) / 2026-11 / 2026-Q4 / once
+  memo TEXT NOT NULL DEFAULT '',
+  ts INTEGER NOT NULL,
+  UNIQUE (plan_id, period)
+);
+CREATE TABLE IF NOT EXISTS task (
+  id INTEGER PRIMARY KEY,
+  title TEXT NOT NULL,
+  due TEXT,
+  done INTEGER NOT NULL DEFAULT 0,
+  done_at TEXT,
   memo TEXT NOT NULL DEFAULT '',
   ts INTEGER NOT NULL
 );
-CREATE INDEX IF NOT EXISTS idx_entry_date ON entry(date);
-CREATE TABLE IF NOT EXISTS setting (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS note (
+  id INTEGER PRIMARY KEY,
+  person TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('1on1','praise','goal','learn','memo')),
+  date TEXT NOT NULL,
+  text TEXT NOT NULL,
+  ts INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_note_person ON note(person, date);
+CREATE TABLE IF NOT EXISTS learn (
+  id INTEGER PRIMARY KEY,
+  date TEXT NOT NULL,
+  topic TEXT NOT NULL,
+  teacher TEXT NOT NULL DEFAULT '',
+  people INTEGER,
+  memo TEXT NOT NULL DEFAULT '',
+  ts INTEGER NOT NULL
+);
 `);
 
 const getSetting = k => { const r = db.prepare('SELECT value FROM setting WHERE key = ?').get(k); return r ? r.value : null; };
 const setSetting = (k, v) => db.prepare('INSERT INTO setting(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(k, String(v));
 
+// ---- 처음 한 번: 대표가 할 일 추천 목록을 넣어 둔다 (지우거나 고칠 수 있다) ----
+const SEED = require('./seed');
+if (!getSetting('seeded')) {
+  const ins = db.prepare('INSERT INTO plan (freq, wday, title, why, how, sort, ts) VALUES (?,?,?,?,?,?,?)');
+  db.transaction(() => { SEED.forEach((p, i) => ins.run(p.freq, p.wday || null, p.title, p.why || '', p.how || '', i, Date.now())); })();
+  setSetting('seeded', '1');
+}
+if (!getSetting('learn_target')) setSetting('learn_target', '4');
+
+// ---- 로그인 (가계부 때와 같다) ----
 function hashPin(pin) {
   const salt = crypto.randomBytes(16).toString('hex');
   return salt + ':' + crypto.scryptSync(pin, salt, 32).toString('hex');
@@ -52,8 +106,6 @@ if (!getSetting('pin_hash')) {
   setSetting('pin_hash', hashPin(p));
   setSetting('sess_ver', '1');
 }
-
-// 세션 토큰 = <만료ms>.<세션버전>.<서명>. PIN을 바꾸면 세션버전이 올라가 다른 기기는 로그아웃된다.
 const sign = s => crypto.createHmac('sha256', SECRET).update(s).digest('base64url');
 function makeToken() {
   const p = `${Date.now() + SESSION_DAYS * 864e5}.${getSetting('sess_ver') || '1'}`;
@@ -75,8 +127,6 @@ function readCookie(req, name) {
 function setSession(res) {
   res.cookie(COOKIE, makeToken(), { httpOnly: true, sameSite: 'lax', secure: SECURE, path: COOKIE_PATH, maxAge: SESSION_DAYS * 864e5 });
 }
-
-// PIN 틀림 제한: IP당 10분에 5번
 const fails = new Map();
 function tooMany(ip) {
   const f = fails.get(ip);
@@ -90,15 +140,53 @@ function addFail(ip) {
   else f.n++;
 }
 
+// ---- 날짜 (몽골 시간) ----
+const FMT = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
+const todayStr = () => process.env.TODAY || FMT.format(new Date());
+const isDate = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || '')) && !isNaN(new Date(s + 'T00:00:00Z'));
+function dowOf(d) { return new Date(d + 'T00:00:00Z').getUTCDay(); }       // 0=일
+function addDays(d, n) { const t = new Date(d + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); }
+function mondayOf(d) { const w = dowOf(d); return addDays(d, w === 0 ? -6 : 1 - w); }
+function daysBetween(a, b) { return Math.round((new Date(b + 'T00:00:00Z') - new Date(a + 'T00:00:00Z')) / 864e5); }
+function periodOf(freq, d) {
+  if (freq === 'daily') return d;
+  if (freq === 'weekly') return 'W' + mondayOf(d);
+  if (freq === 'monthly') return d.slice(0, 7);
+  if (freq === 'quarterly') return `${d.slice(0, 4)}-Q${Math.floor((Number(d.slice(5, 7)) - 1) / 3) + 1}`;
+  return 'once';
+}
+
+// ---- 직원 명단 (업무보고 앱에서 읽기만) ----
+function staffList() {
+  try {
+    const s = new Database(STAFF_DB, { readonly: true, fileMustExist: true });
+    try {
+      return s.prepare("SELECT name, job FROM report_users WHERE is_active=1 AND role IN ('staff','admin') ORDER BY role='staff', id").all()
+        .map(r => ({ name: r.name, job: r.job || '' }));
+    } finally { s.close(); }
+  } catch (e) { return []; }
+}
+// 명단 + 노트에만 있는 사람(퇴사 등)
+function people() {
+  const list = staffList();
+  const names = new Set(list.map(p => p.name));
+  for (const r of db.prepare('SELECT DISTINCT person FROM note').all()) if (!names.has(r.person)) list.push({ name: r.person, job: '', gone: true });
+  const last = db.prepare('SELECT MAX(date) d FROM note WHERE person=? AND kind=?');
+  const goal = db.prepare("SELECT text, date FROM note WHERE person=? AND kind='goal' ORDER BY date DESC, id DESC LIMIT 1");
+  const cnt = db.prepare('SELECT COUNT(*) n FROM note WHERE person=?');
+  const t = todayStr();
+  return list.map(p => {
+    const o = last.get(p.name, '1on1').d, pr = last.get(p.name, 'praise').d;
+    return { ...p, last1on1: o || null, days1on1: o ? daysBetween(o, t) : null, lastPraise: pr || null, daysPraise: pr ? daysBetween(pr, t) : null,
+      goal: goal.get(p.name) || null, notes: cnt.get(p.name).n };
+  });
+}
+
 const app = express();
 app.set('trust proxy', 'loopback');
 app.disable('x-powered-by');
 app.use(express.json({ limit: '64kb' }));
-app.use((req, res, next) => {
-  res.set('X-Content-Type-Options', 'nosniff');
-  res.set('Referrer-Policy', 'same-origin');
-  next();
-});
+app.use((req, res, next) => { res.set('X-Content-Type-Options', 'nosniff'); res.set('Referrer-Policy', 'same-origin'); next(); });
 
 app.post('/api/login', (req, res) => {
   const ip = req.ip;
@@ -108,49 +196,171 @@ app.post('/api/login', (req, res) => {
   setSession(res);
   res.json({ ok: true });
 });
-app.post('/api/logout', (req, res) => {
-  res.clearCookie(COOKIE, { path: COOKIE_PATH });
-  res.json({ ok: true });
-});
-
+app.post('/api/logout', (req, res) => { res.clearCookie(COOKIE, { path: COOKIE_PATH }); res.json({ ok: true }); });
 app.use('/api', (req, res, next) => {
   if (!validToken(readCookie(req, COOKIE))) return res.status(401).json({ error: '로그인이 필요해요.' });
   next();
 });
-
 app.get('/api/me', (req, res) => res.json({ ok: true }));
 
-const rowOut = r => ({ id: String(r.id), date: r.date, type: r.type, cat: r.cat, amount: r.amount, memo: r.memo, ts: r.ts });
-app.get('/api/entries', (req, res) => {
-  res.json(db.prepare('SELECT * FROM entry ORDER BY date DESC, ts DESC').all().map(rowOut));
+const txt = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
+const bad = (res, msg) => res.status(400).json({ error: msg });
+const FREQS = ['daily', 'weekly', 'monthly', 'quarterly', 'once'];
+const KINDS = ['1on1', 'praise', 'goal', 'learn', 'memo'];
+
+// ---- 오늘 화면 ----
+app.get('/api/today', (req, res) => {
+  const d = isDate(req.query.date) ? req.query.date : todayStr();
+  const plans = db.prepare('SELECT * FROM plan WHERE active=1 ORDER BY sort, id').all();
+  const doneQ = db.prepare('SELECT memo, ts FROM done WHERE plan_id=? AND period=?');
+  const wd = dowOf(d);
+  const out = plans.map(p => {
+    const period = periodOf(p.freq, d);
+    const dn = doneQ.get(p.id, period);
+    // 매주 할 일: 권장 요일이 지났는데 안 했으면 '밀림'
+    const late = p.freq === 'weekly' && !dn && p.wday && wd !== 0 && wd > p.wday;
+    const todayPick = p.freq === 'weekly' && p.wday === wd;
+    return { id: p.id, freq: p.freq, wday: p.wday, title: p.title, why: p.why, how: p.how, period, done: !!dn, memo: dn ? dn.memo : '', late, todayPick };
+  });
+  const tasks = db.prepare("SELECT * FROM task WHERE done=0 OR done_at=? ORDER BY done, (due IS NULL), due, id").all(d)
+    .map(t => ({ ...t, overdue: !t.done && t.due && t.due < d }));
+  const ppl = people().filter(p => !p.gone);
+  const no1on1 = ppl.filter(p => p.days1on1 == null || p.days1on1 >= 30).map(p => ({ name: p.name, job: p.job, days: p.days1on1 }));
+  const month = d.slice(0, 7);
+  const learnMonth = db.prepare('SELECT COUNT(*) n FROM learn WHERE date LIKE ?').get(month + '-%').n;
+  res.json({ date: d, wday: wd, plans: out, tasks, no1on1, learn: { month, count: learnMonth, target: Number(getSetting('learn_target')) || 4 } });
 });
-app.post('/api/entries', (req, res) => {
-  const b = req.body || {};
-  const date = String(b.date || ''), type = b.type, cat = String(b.cat || '').trim().slice(0, 20);
-  const amount = Math.round(Number(b.amount)), memo = String(b.memo || '').trim().slice(0, 60);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || isNaN(new Date(date + 'T00:00:00Z'))) return res.status(400).json({ error: '날짜를 골라 주세요.' });
-  if (type !== 'in' && type !== 'out') return res.status(400).json({ error: '수입/지출을 골라 주세요.' });
-  if (!cat) return res.status(400).json({ error: '분류를 골라 주세요.' });
-  if (!Number.isFinite(amount) || amount <= 0 || amount > 1e13) return res.status(400).json({ error: '금액을 확인해 주세요.' });
-  const ts = Date.now();
-  const r = db.prepare('INSERT INTO entry (date, type, cat, amount, memo, ts) VALUES (?, ?, ?, ?, ?, ?)').run(date, type, cat, amount, memo, ts);
-  res.json(rowOut({ id: r.lastInsertRowid, date, type, cat, amount, memo, ts }));
+
+// 계획 완료 체크 (그 기간에 한 번)
+app.post('/api/plans/:id/done', (req, res) => {
+  const p = db.prepare('SELECT * FROM plan WHERE id=?').get(Number(req.params.id));
+  if (!p) return res.status(404).json({ error: '없는 항목이에요.' });
+  const d = isDate(req.body && req.body.date) ? req.body.date : todayStr();
+  const period = periodOf(p.freq, d);
+  db.prepare('INSERT INTO done (plan_id, period, memo, ts) VALUES (?,?,?,?) ON CONFLICT(plan_id, period) DO UPDATE SET memo=excluded.memo, ts=excluded.ts')
+    .run(p.id, period, txt(req.body && req.body.memo, 500), Date.now());
+  res.json({ ok: true, period });
 });
-app.delete('/api/entries/:id', (req, res) => {
-  db.prepare('DELETE FROM entry WHERE id = ?').run(Number(req.params.id));
+app.delete('/api/plans/:id/done', (req, res) => {
+  const p = db.prepare('SELECT * FROM plan WHERE id=?').get(Number(req.params.id));
+  if (!p) return res.status(404).json({ error: '없는 항목이에요.' });
+  const d = isDate(req.query.date) ? req.query.date : todayStr();
+  db.prepare('DELETE FROM done WHERE plan_id=? AND period=?').run(p.id, periodOf(p.freq, d));
   res.json({ ok: true });
 });
-app.get('/api/settings', (req, res) => res.json({ currency: getSetting('currency') || '₮' }));
-app.put('/api/settings', (req, res) => {
-  const c = req.body && req.body.currency;
-  if (c !== '₮' && c !== '원') return res.status(400).json({ error: '단위는 ₮ 또는 원만 돼요.' });
-  setSetting('currency', c);
-  res.json({ currency: c });
+
+// 계획 목록·편집
+app.get('/api/plans', (req, res) => {
+  const t = todayStr();
+  const rows = db.prepare('SELECT * FROM plan ORDER BY active DESC, sort, id').all();
+  const cnt = db.prepare('SELECT COUNT(*) n FROM done WHERE plan_id=?');
+  const dn = db.prepare('SELECT 1 FROM done WHERE plan_id=? AND period=?');
+  res.json(rows.map(p => ({ ...p, times: cnt.get(p.id).n, doneNow: !!dn.get(p.id, periodOf(p.freq, t)) })));
 });
+function planBody(b) {
+  const freq = b.freq, wday = b.wday === '' || b.wday == null ? null : Number(b.wday);
+  if (!FREQS.includes(freq)) return { error: '얼마나 자주 할지 골라 주세요.' };
+  if (wday != null && !(wday >= 1 && wday <= 6)) return { error: '요일을 확인해 주세요.' };
+  const title = txt(b.title, 120);
+  if (!title) return { error: '할 일을 적어 주세요.' };
+  return { freq, wday: freq === 'weekly' ? wday : null, title, why: txt(b.why, 400), how: txt(b.how, 600) };
+}
+app.post('/api/plans', (req, res) => {
+  const v = planBody(req.body || {});
+  if (v.error) return bad(res, v.error);
+  const sort = (db.prepare('SELECT MAX(sort) m FROM plan').get().m || 0) + 1;
+  const r = db.prepare('INSERT INTO plan (freq, wday, title, why, how, sort, ts) VALUES (?,?,?,?,?,?,?)').run(v.freq, v.wday, v.title, v.why, v.how, sort, Date.now());
+  res.json({ ok: true, id: r.lastInsertRowid });
+});
+app.put('/api/plans/:id', (req, res) => {
+  const b = req.body || {};
+  const p = db.prepare('SELECT * FROM plan WHERE id=?').get(Number(req.params.id));
+  if (!p) return res.status(404).json({ error: '없는 항목이에요.' });
+  const v = planBody({ ...p, ...b });
+  if (v.error) return bad(res, v.error);
+  const active = 'active' in b ? (b.active ? 1 : 0) : p.active;
+  db.prepare('UPDATE plan SET freq=?, wday=?, title=?, why=?, how=?, active=? WHERE id=?').run(v.freq, v.wday, v.title, v.why, v.how, active, p.id);
+  res.json({ ok: true });
+});
+app.delete('/api/plans/:id', (req, res) => {
+  const id = Number(req.params.id);
+  db.transaction(() => { db.prepare('DELETE FROM done WHERE plan_id=?').run(id); db.prepare('DELETE FROM plan WHERE id=?').run(id); })();
+  res.json({ ok: true });
+});
+
+// ---- 내 할 일 ----
+app.get('/api/tasks', (req, res) => res.json(db.prepare('SELECT * FROM task ORDER BY done, (due IS NULL), due, id DESC LIMIT 300').all()));
+app.post('/api/tasks', (req, res) => {
+  const b = req.body || {};
+  const title = txt(b.title, 160);
+  if (!title) return bad(res, '할 일을 적어 주세요.');
+  const due = b.due ? (isDate(b.due) ? b.due : null) : null;
+  if (b.due && !due) return bad(res, '날짜를 확인해 주세요.');
+  const r = db.prepare('INSERT INTO task (title, due, memo, ts) VALUES (?,?,?,?)').run(title, due, txt(b.memo, 500), Date.now());
+  res.json({ ok: true, id: r.lastInsertRowid });
+});
+app.patch('/api/tasks/:id', (req, res) => {
+  const b = req.body || {};
+  const t = db.prepare('SELECT * FROM task WHERE id=?').get(Number(req.params.id));
+  if (!t) return res.status(404).json({ error: '없는 할 일이에요.' });
+  const f = [], v = [];
+  if ('done' in b) { f.push('done=?', 'done_at=?'); v.push(b.done ? 1 : 0, b.done ? todayStr() : null); }
+  if ('title' in b) { const x = txt(b.title, 160); if (!x) return bad(res, '할 일을 적어 주세요.'); f.push('title=?'); v.push(x); }
+  if ('due' in b) { if (b.due && !isDate(b.due)) return bad(res, '날짜를 확인해 주세요.'); f.push('due=?'); v.push(b.due || null); }
+  if ('memo' in b) { f.push('memo=?'); v.push(txt(b.memo, 500)); }
+  if (!f.length) return bad(res, '바꿀 내용이 없어요.');
+  db.prepare(`UPDATE task SET ${f.join(', ')} WHERE id=?`).run(...v, t.id);
+  res.json({ ok: true });
+});
+app.delete('/api/tasks/:id', (req, res) => { db.prepare('DELETE FROM task WHERE id=?').run(Number(req.params.id)); res.json({ ok: true }); });
+
+// ---- 직원 ----
+app.get('/api/people', (req, res) => res.json(people()));
+app.get('/api/notes', (req, res) => {
+  const person = txt(req.query.person, 40);
+  if (!person) return bad(res, '직원을 골라 주세요.');
+  res.json(db.prepare('SELECT * FROM note WHERE person=? ORDER BY date DESC, id DESC LIMIT 300').all(person));
+});
+app.post('/api/notes', (req, res) => {
+  const b = req.body || {};
+  const person = txt(b.person, 40), text = txt(b.text, 1000), kind = b.kind;
+  const date = isDate(b.date) ? b.date : todayStr();
+  if (!person) return bad(res, '직원을 골라 주세요.');
+  if (!KINDS.includes(kind)) return bad(res, '종류를 골라 주세요.');
+  if (!text) return bad(res, '내용을 적어 주세요.');
+  const r = db.prepare('INSERT INTO note (person, kind, date, text, ts) VALUES (?,?,?,?,?)').run(person, kind, date, text, Date.now());
+  res.json({ ok: true, id: r.lastInsertRowid });
+});
+app.delete('/api/notes/:id', (req, res) => { db.prepare('DELETE FROM note WHERE id=?').run(Number(req.params.id)); res.json({ ok: true }); });
+
+// ---- 배움 기록 ----
+app.get('/api/learn', (req, res) => {
+  const month = /^\d{4}-\d{2}$/.test(String(req.query.month || '')) ? req.query.month : todayStr().slice(0, 7);
+  const rows = db.prepare('SELECT * FROM learn WHERE date LIKE ? ORDER BY date DESC, id DESC').all(month + '-%');
+  res.json({ month, rows, target: Number(getSetting('learn_target')) || 4 });
+});
+app.post('/api/learn', (req, res) => {
+  const b = req.body || {};
+  const topic = txt(b.topic, 120);
+  if (!topic) return bad(res, '무엇을 배웠는지 적어 주세요.');
+  const date = isDate(b.date) ? b.date : todayStr();
+  const n = b.people === '' || b.people == null ? null : Math.round(Number(b.people));
+  if (n != null && !(n >= 0 && n <= 999)) return bad(res, '참석 인원을 확인해 주세요.');
+  const r = db.prepare('INSERT INTO learn (date, topic, teacher, people, memo, ts) VALUES (?,?,?,?,?,?)').run(date, topic, txt(b.teacher, 40), n, txt(b.memo, 600), Date.now());
+  res.json({ ok: true, id: r.lastInsertRowid });
+});
+app.delete('/api/learn/:id', (req, res) => { db.prepare('DELETE FROM learn WHERE id=?').run(Number(req.params.id)); res.json({ ok: true }); });
+app.put('/api/settings', (req, res) => {
+  const n = Math.round(Number(req.body && req.body.learn_target));
+  if (!(n >= 1 && n <= 31)) return bad(res, '목표 횟수를 1~31로 적어 주세요.');
+  setSetting('learn_target', n);
+  res.json({ ok: true, learn_target: n });
+});
+
 app.post('/api/pin', (req, res) => {
   const { old: oldPin, pin } = req.body || {};
-  if (!checkPin(String(oldPin || ''))) return res.status(400).json({ error: '지금 PIN이 맞지 않아요.' });
-  if (!/^\d{4,6}$/.test(String(pin || ''))) return res.status(400).json({ error: '새 PIN은 숫자 4~6자리로 해 주세요.' });
+  if (!checkPin(String(oldPin || ''))) return bad(res, '지금 PIN이 맞지 않아요.');
+  if (!/^\d{4,6}$/.test(String(pin || ''))) return bad(res, '새 PIN은 숫자 4~6자리로 해 주세요.');
   setSetting('pin_hash', hashPin(String(pin)));
   setSetting('sess_ver', String(Number(getSetting('sess_ver') || '1') + 1));
   setSession(res);
@@ -158,15 +368,10 @@ app.post('/api/pin', (req, res) => {
 });
 
 app.use(express.static(path.join(__dirname, 'public'), {
-  setHeaders(res, file) {
-    if (/\.(html|js|json)$/.test(file)) res.set('Cache-Control', 'no-cache');
-  },
+  setHeaders(res, file) { if (/\.(html|js|json)$/.test(file)) res.set('Cache-Control', 'no-cache'); },
 }));
-
 // eslint-disable-next-line no-unused-vars
-app.use((err, req, res, _next) => {
-  console.error(err);
-  res.status(500).json({ error: '서버 오류가 났어요. 잠시 후 다시 해 주세요.' });
-});
+app.use((err, req, res, _next) => { console.error(err); res.status(500).json({ error: '서버 오류가 났어요. 잠시 후 다시 해 주세요.' }); });
 
-app.listen(PORT, '127.0.0.1', () => console.log(`가계부 running on ${PORT}`));
+if (require.main === module) app.listen(PORT, '127.0.0.1', () => console.log(`나의 비서 running on ${PORT}`));
+module.exports = { app, db, periodOf, mondayOf };

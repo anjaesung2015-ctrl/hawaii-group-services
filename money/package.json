@@ -2,8 +2,14 @@
   "name": "money",
   "version": "1.0.0",
   "private": true,
-  "description": "나의 가계부 — 사장님 개인 수입·지출",
+  "description": "나의 비서 — 배움이 있는 회사를 위해 대표가 할 일",
   "main": "server.js",
-  "scripts": { "start": "node server.js" },
-  "dependencies": { "better-sqlite3": "^13.0.3", "express": "^4.21.2" }
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/"
+  },
+  "dependencies": {
+    "better-sqlite3": "^13.0.3",
+    "express": "^4.21.2"
+  }
 }
