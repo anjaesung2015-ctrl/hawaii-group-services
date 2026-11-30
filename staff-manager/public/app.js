@@ -921,7 +921,18 @@ function tableRow(x, editable) {
   return `<div class="trow"><span class="tag tpl">${escapeHtml(when)}</span><span class="tx">${escapeHtml(LANG === 'mn' ? (x.mn || x.ko) : x.ko)}` +
     `${x.photo ? ' 📷' : ''}${x.custom ? ` <span class="tag new">${t('tableNew')}</span>` : ''}` +
     `${x.out ? ` <span class="m">→ ${escapeHtml(x.out)}</span>` : ''}${exBtn(x.ex)}</span>` +
-    (editable ? `<button class="tdel" data-tdel="${escapeHtml(x.ko)}" title="${t('tableDel')}">×</button>` : '') + `</div>`;
+    (editable ? `<button class="tedt" data-tedt="${escapeHtml(x.ko)}" title="${t('tableEdit')}">✎</button><button class="tdel" data-tdel="${escapeHtml(x.ko)}" title="${t('tableDel')}">×</button>` : '') + `</div>`;
+}
+// 업무 한 줄 고치기 칸
+function tableEditRow(x) {
+  const ws = (WHEN_OPTS || ['매일']).slice();
+  if (!ws.includes(x.when)) ws.unshift(x.when);
+  const opts = ws.map(w => `<option value="${escapeHtml(w)}" ${w === x.when ? 'selected' : ''}>${escapeHtml(w)}</option>`).join('');
+  const ph = v => (x.photo || '') === v ? 'selected' : '';
+  return `<div class="tedit tedrow"><div class="row"><select class="eWhen">${opts}</select>
+    <select class="ePhoto"><option value="" ${ph('')}>${t('tableNoPhoto')}</option><option value="open" ${ph('open')}>📷 ${t('repOpen')}</option><option value="close" ${ph('close')}>📷 ${t('repClose')}</option></select></div>
+    <input class="eKo" value="${escapeHtml(x.ko)}" placeholder="${t('tableKo')}"><input class="eMn" value="${escapeHtml(x.mn && x.mn !== x.ko ? x.mn : '')}" placeholder="${t('tableMn')}">
+    <button class="save eSave">${t('tableSave')}</button> <button class="mini eCancel">${t('tableCancel')}</button><span class="m eMsg"></span></div>`;
 }
 let WHEN_OPTS = null;
 function tableEditor(job) {
@@ -962,6 +973,24 @@ async function renderJobTable() {
   bindExBtns(el);
   const reload = async () => { JOBTABLE = null; await renderJobTable(); };
   const key = encodeURIComponent(state.tableJob);
+  const curJob = JOBTABLE.find(j => j.key === state.tableJob);
+  el.querySelectorAll('[data-tedt]').forEach(b => b.onclick = () => {
+    const x = curJob.tasks.find(y => y.ko === b.dataset.tedt);
+    const row = b.closest('.trow');
+    if (!x || !row) return;
+    row.insertAdjacentHTML('afterend', tableEditRow(x));
+    const ed = row.nextElementSibling;
+    row.style.display = 'none';
+    ed.querySelector('.eCancel').onclick = () => { ed.remove(); row.style.display = ''; };
+    ed.querySelector('.eSave').onclick = async () => {
+      const body = { old_ko: x.ko, when: ed.querySelector('.eWhen').value, ko: ed.querySelector('.eKo').value,
+        mn: ed.querySelector('.eMn').value, photo: ed.querySelector('.ePhoto').value };
+      const r = await api(`/jobtable/${key}/tasks`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const m = ed.querySelector('.eMsg');
+      if (r.ok) { flashSaved(); reload(); }
+      else if (m) { m.style.color = '#dc2626'; m.textContent = r.status === 409 ? t('tableDup') : t('tableNeedText'); }
+    };
+  });
   el.querySelectorAll('[data-tdel]').forEach(b => b.onclick = async () => {
     const r = await api(`/jobtable/${key}/tasks`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ko: b.dataset.tdel }) });
     if (r.ok) { flashSaved(); reload(); }
@@ -1035,9 +1064,10 @@ function openBadge(o) {
 }
 function photoBlock(it, past) {
   const n = (it.photos || []).length;
+  const opt = !it.tpl_photo;   // 출근·마감 줄 — 찍어도 되고 안 찍어도 된다
   const cam = (!past && !state.isBoss && n < 4)
-    ? `<label class="cam">${n ? t('photoMore') : t('photoTake')}<input class="camIn" type="file" accept="image/*" capture="environment" hidden></label>` : '';
-  const need = !n ? `<span class="pbad warn">${t(it.tpl_photo === 'close' ? 'photoNeedClose' : 'photoNeedOpen')}</span>` : '';
+    ? `<label class="cam${opt ? ' opt' : ''}">${n ? t('photoMore') : (opt ? t('photoAdd') : t('photoTake'))}<input class="camIn" type="file" accept="image/*" capture="environment" hidden></label>` : '';
+  const need = (!n && !opt) ? `<span class="pbad warn">${t(it.tpl_photo === 'close' ? 'photoNeedClose' : 'photoNeedOpen')}</span>` : '';
   return `<div class="pblock">${cam}${need}${it.tpl_photo === 'open' ? openBadge(it.open) : ''}<span class="pmsg"></span><div class="thumbs">${photoThumbs(it.photos)}</div></div>`;
 }
 // 찍은 사진을 줄이고 아래에 이름·날짜·시각을 찍어 넣는다
@@ -1081,7 +1111,7 @@ function renderTplItem(it) {
     <span class="tx"><span class="tag tpl">${escapeHtml(tplWhen(it))}</span>${escapeHtml(tplText(it))}${exBtn(it.tpl_ex)}</span>
     ${(state.isBoss && !past) ? '<button class="del">×</button>' : ''}
     <input class="memo" value="${escapeHtml(it.memo || '')}" placeholder="${t('memo')}" ${past ? 'readonly' : ''}>
-    ${pic ? photoBlock(it, past) : ''}
+    ${(pic || it.tpl_photo_opt) ? photoBlock(it, past) : ''}
   </div>`;
 }
 

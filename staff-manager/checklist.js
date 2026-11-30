@@ -6,6 +6,9 @@ const fs = require('fs');
 const path = require('path');
 
 const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
+// 사진을 찍어 올릴 수 있는 줄 (출근 때 / 마감 때)
+const OPEN_WHEN = ['출근 15분 내'];
+const CLOSE_WHEN = ['마감'];
 // 추가할 때 고를 수 있는 '언제'
 const WHEN_MN = { '매일': 'Өдөр бүр', '출근 15분 내': 'Ирснээс 15 мин', '근무 중': 'Ажлын үеэр', '마감': 'Хаахад',
   '수시': 'Байнга', '즉시': 'Шууд', '하루 2번': 'Өдөрт 2 удаа', '3시간마다': '3 цаг тутам', '14시까지': '14:00 хүртэл',
@@ -59,7 +62,12 @@ module.exports = function createChecklist(db, opts = {}) {
     id INTEGER PRIMARY KEY AUTOINCREMENT, job_key TEXT NOT NULL, action TEXT NOT NULL,
     when_ TEXT, ko TEXT NOT NULL, mn TEXT, photo TEXT, by_name TEXT,
     created_at TEXT DEFAULT (datetime('now','localtime')))`);
+  const ecols = db.prepare("PRAGMA table_info(report_job_edits)").all().map(c => c.name);
+  for (const c of ['ex', 'out']) if (!ecols.includes(c)) db.exec(`ALTER TABLE report_job_edits ADD COLUMN ${c} TEXT`);
   const base = new Map(jobs.map(j => [j.key, j.tasks.slice()]));
+  // 원본에만 있는 '언제'(레슨 후 등)의 몽골어
+  const WHEN_MN_ALL = { ...WHEN_MN };
+  for (const j of jobs) for (const t of j.tasks) if (t.when && t.when_mn && !WHEN_MN_ALL[t.when]) WHEN_MN_ALL[t.when] = t.when_mn;
   const removed = new Map();   // job_key → [원본 task] (되살리기용)
   function applyEdits() {
     const edits = db.prepare("SELECT * FROM report_job_edits ORDER BY id").all();
@@ -70,8 +78,10 @@ module.exports = function createChecklist(db, opts = {}) {
       j.tasks = orig.filter(t => !dels.has(t.ko));
       removed.set(j.key, orig.filter(t => dels.has(t.ko)));
       for (const e of edits.filter(e => e.job_key === j.key && e.action === 'add')) {
-        const t = { when: e.when_, when_mn: WHEN_MN[e.when_] || e.when_, ko: e.ko, mn: e.mn || e.ko, key: j.key + '|' + e.ko, custom: true };
+        const t = { when: e.when_, when_mn: WHEN_MN_ALL[e.when_] || e.when_, ko: e.ko, mn: e.mn || e.ko, key: j.key + '|' + e.ko, custom: true };
         if (e.photo) t.photo = e.photo;
+        if (e.ex) t.ex = e.ex;
+        if (e.out) t.out = e.out;
         j.tasks.push(t);
         taskByKey.set(t.key, t);
       }
@@ -108,6 +118,9 @@ module.exports = function createChecklist(db, opts = {}) {
       it.tpl_mn = t.mn;
       if (t.ex) it.tpl_ex = t.ex;
       if (t.photo) it.tpl_photo = t.photo;
+      // 출근·마감 줄은 사진 필수가 아니어도 찍어 올릴 수 있다
+      else if (OPEN_WHEN.includes(t.when)) it.tpl_photo_opt = 'open';
+      else if (CLOSE_WHEN.includes(t.when)) it.tpl_photo_opt = 'close';
     }
     return items;
   }
@@ -165,6 +178,36 @@ module.exports = function createChecklist(db, opts = {}) {
     const n = date ? db.prepare("DELETE FROM report_items WHERE tpl_key=? AND item_date>=? AND done=0 AND COALESCE(memo,'')=''" + photoCheck).run(t.key, date).changes : 0;
     return { ok: true, cleared: n };
   }
+  // 업무 수정: 글·언제·몽골어·사진. 원본 줄이면 '삭제 + 새 줄'로 바꿔 둔다(되살리기로 원래대로).
+  // 오늘 들어간 손 안 댄 항목은 새 글로 바뀌고, 체크·메모·사진이 있는 항목은 기록이라 그대로 둔다.
+  function editTask(jobKey, oldKo, { when, ko, mn, photo }, byName, date) {
+    const j = byKey.get(jobKey);
+    const t = j && j.tasks.find(x => x.ko === oldKo);
+    if (!t) return { error: 'not_found' };
+    ko = String(ko || '').trim().slice(0, 200);
+    if (!ko) return { error: 'text_required' };
+    if (ko !== oldKo && j.tasks.some(x => x.ko === ko)) return { error: 'duplicate' };
+    when = when || t.when;
+    if (!WHEN_MN[when] && when !== t.when) return { error: 'bad_when' };
+    mn = String(mn ?? '').trim().slice(0, 300);
+    photo = ['open', 'close'].includes(photo) ? photo : null;
+    const oldKey = t.key;
+    db.transaction(() => {
+      if (t.custom) {
+        db.prepare("UPDATE report_job_edits SET when_=?, ko=?, mn=?, photo=?, by_name=? WHERE job_key=? AND action='add' AND ko=?")
+          .run(when, ko, mn || null, photo, byName || null, jobKey, oldKo);
+      } else {
+        db.prepare("INSERT INTO report_job_edits (job_key, action, ko) VALUES (?,'del',?)").run(jobKey, oldKo);
+        db.prepare("INSERT INTO report_job_edits (job_key, action, when_, ko, mn, photo, by_name, ex, out) VALUES (?,'add',?,?,?,?,?,?,?)")
+          .run(jobKey, when, ko, mn || null, photo, byName || null, t.ex || null, t.out || null);
+      }
+    })();
+    applyEdits();
+    let photoCheck = '';
+    try { db.prepare("SELECT 1 FROM report_photos LIMIT 1").get(); photoCheck = " AND id NOT IN (SELECT item_id FROM report_photos)"; } catch (e) { }
+    const cleared = date ? db.prepare("DELETE FROM report_items WHERE tpl_key=? AND item_date>=? AND done=0 AND COALESCE(memo,'')=''" + photoCheck).run(oldKey, date).changes : 0;
+    return { ok: true, key: jobKey + '|' + ko, cleared };
+  }
   // 그 직무를 가진 직원들의 그날 체크리스트를 다시 채운다 (새로 추가한 줄만 들어간다)
   function ensureJob(jobKey, date) {
     let n = 0;
@@ -172,7 +215,7 @@ module.exports = function createChecklist(db, opts = {}) {
     return n;
   }
 
-  return { ensure, decorate, clearUntouched, list, isJob, sites, job, managerDayTasks, addTask, removeTask, ensureJob,
+  return { ensure, decorate, clearUntouched, list, isJob, sites, job, managerDayTasks, addTask, removeTask, editTask, ensureJob,
     whenOptions: () => Object.keys(WHEN_MN),
     examples: () => EXAMPLES, rules: () => RULES,
     table: () => jobs.map(j => ({ key: j.key, site: j.site, role: j.role, label_ko: j.label_ko, label_mn: j.label_mn,

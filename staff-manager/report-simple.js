@@ -363,6 +363,14 @@ module.exports = function createReportRoutes(db, opts = {}) {
     r.added_today = chk.ensureJob(req.params.key, bizToday());
     res.json(r);
   });
+  router.patch('/jobtable/:key/tasks', (req, res) => {
+    if (!canEditJob(req, req.params.key)) return res.status(403).json({ error: 'forbidden' });
+    const b = req.body || {};
+    const r = chk.editTask(req.params.key, String(b.old_ko || ''), b, editorName(req), bizToday());
+    if (r.error) return res.status(r.error === 'duplicate' ? 409 : r.error === 'not_found' ? 404 : 400).json(r);
+    r.added_today = chk.ensureJob(req.params.key, bizToday());
+    res.json(r);
+  });
   router.delete('/jobtable/:key/tasks', (req, res) => {
     if (!canEditJob(req, req.params.key)) return res.status(403).json({ error: 'forbidden' });
     const r = chk.removeTask(req.params.key, String(req.body?.ko || ''), bizToday());
@@ -715,8 +723,9 @@ module.exports = function createReportRoutes(db, opts = {}) {
     if (item.staff_id !== Number(req.rsess.staff_id)) return res.status(403).json({ error: 'forbidden' });
     if (item.item_date !== bizToday()) return res.status(403).json({ error: 'past_locked' });
     const d = chk.decorate([{ ...item }])[0];
-    if (!d.tpl_photo) return res.status(400).json({ error: 'not_photo_item' });
-    const r = photos.save(d, req.body);
+    const kind = d.tpl_photo || d.tpl_photo_opt;
+    if (!kind) return res.status(400).json({ error: 'not_photo_item' });
+    const r = photos.save({ ...d, tpl_photo: kind }, req.body);
     if (!r.ok) return res.status(r.code).json({ error: r.error });
     res.json(r);
   });

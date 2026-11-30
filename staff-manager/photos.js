@@ -44,7 +44,7 @@ module.exports = function createPhotos(db, opts = {}) {
 
   // 목록에 사진 붙이기 — photo 줄(tpl_photo)이 있는 항목만
   function attach(items) {
-    const want = (items || []).filter(i => i && i.tpl_photo);
+    const want = (items || []).filter(i => i && (i.tpl_photo || i.tpl_photo_opt));
     if (!want.length) return items;
     const q = db.prepare("SELECT id, taken_at FROM report_photos WHERE item_id=? ORDER BY id");
     for (const it of want) {
