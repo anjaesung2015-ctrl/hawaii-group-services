@@ -1,0 +1,233 @@
+'use strict';
+// 월간 KPI — 사업장(하와이클럽=센터, 하와이피트니스=피트니스)마다 한 달에 KPI 8개.
+// 목표·실적만 저장하고, 달성률·상태는 그때그때 계산한다.
+//   달성률: 높을수록 = 실적 ÷ 목표 / 낮을수록 = 실적 ≤ 목표면 100%, 아니면 목표 ÷ 실적
+//   목표나 실적이 비면 달성률·상태도 빈칸. 상태: 100% 이상 달성 · 80~99% 주의 · 80% 미만 미달
+// 볼 수 있는 사람·사업장은 일일보고와 같다(대표·사장님·총매니저=두 곳, 매니저=자기 사업장).
+
+const UP = 'up', DOWN = 'down';
+// target: 기본 목표(없으면 직접 입력). auto: 실적을 계산으로 채우는 항목
+const CATALOG = {
+  '센터': { label: '하와이클럽', label_mn: 'Хавай клуб', kpis: [
+    { key: 'sales', src: 'daily_sales', name: '월 총매출', name_mn: 'Сарын нийт орлого', unit: '₮', dir: UP, area: 'sales', method: '코트 대관+레슨+테니스샵+카페 합계', method_mn: 'Талбай түрээс + хичээл + теннисний дэлгүүр + кафе нийлбэр', owner: '대표', owner_mn: 'Захирал', ex: '코트 2,000만 + 레슨 1,800만 + 샵 700만 + 카페 500만 = 5,000만₮', ex_mn: 'талбай 20 сая + хичээл 18 сая + дэлгүүр 7 сая + кафе 5 сая = 50 сая₮' },
+    { key: 'court_util', src: 'daily_court', name: '코트 가동률', name_mn: 'Талбайн ашиглалт', unit: '%', dir: UP, area: 'ops', target: 60, method: '예약된 코트 시간 ÷ 운영 가능 시간 ×100', method_mn: 'Захиалсан цаг ÷ ажиллах боломжтой цаг ×100', owner: '프런트', owner_mn: 'Ресепшн', ex: '운영 가능 300시간 중 예약 186시간 → 62%', ex_mn: 'боломжит 300 цагаас 186 цаг захиалсан → 62%' },
+    { key: 'lesson_students', name: '레슨생 수', name_mn: 'Хичээлийн суралцагч', unit: '명', dir: UP, area: 'customer', method: '이번 달 레슨비 낸 인원', method_mn: 'Энэ сард хичээлийн төлбөр төлсөн хүн', owner: '코치', owner_mn: 'Дасгалжуулагч', ex: '이번 달 레슨비 낸 사람 42명 → 42', ex_mn: 'энэ сард хичээлийн төлбөр төлсөн 42 хүн → 42' },
+    { key: 'new_students', src: 'daily_new', name: '신규 레슨생', name_mn: 'Шинэ суралцагч', unit: '명', dir: UP, area: 'customer', method: '이번 달 처음 등록한 인원', method_mn: 'Энэ сард анх бүртгүүлсэн хүн', owner: '프런트', owner_mn: 'Ресепшн', ex: '이번 달 처음 등록한 사람 8명 → 8', ex_mn: 'энэ сард анх бүртгүүлсэн 8 хүн → 8' },
+    { key: 'lesson_renew', name: '레슨 재등록률', name_mn: 'Хичээлийн сунгалт', unit: '%', dir: UP, area: 'customer', target: 70, method: '지난달 레슨생 중 이번 달도 등록한 비율', method_mn: 'Өнгөрсөн сарын суралцагчдаас энэ сард дахин бүртгүүлсэн хувь', owner: '코치', owner_mn: 'Дасгалжуулагч', ex: '지난달 레슨생 40명 중 30명이 이번 달도 등록 → 75%', ex_mn: 'өнгөрсөн сарын 40 суралцагчаас 30 нь дахин бүртгүүлсэн → 75%' },
+    { key: 'shop_sales', name: '테니스샵 매출', name_mn: 'Теннисний дэлгүүрийн орлого', unit: '₮', dir: UP, area: 'sales', method: '옷·라켓·스트링·스트링 작업·용품 합계', method_mn: 'Хувцас, ракет, утас, утас солих, хэрэгслийн нийлбэр', owner: '샵 담당', owner_mn: 'Дэлгүүр хариуцагч', ex: '라켓 300만 + 스트링 작업 120만 + 옷·용품 180만 = 600만₮', ex_mn: 'ракет 3 сая + утас солих 1.2 сая + хувцас, хэрэгсэл 1.8 сая = 6 сая₮' },
+    { key: 'events', name: '대회·이벤트 개최', name_mn: 'Тэмцээн, арга хэмжээ', unit: '회', dir: UP, area: 'ops', target: 1, method: '클럽 대회·동호인 이벤트·단체 대관 행사', method_mn: 'Клубын тэмцээн, сонирхогчдын арга хэмжээ, бүлгийн түрээс', owner: '대표', owner_mn: 'Захирал', ex: '동호인 대회 1회 + 단체 대관 행사 1회 → 2', ex_mn: 'сонирхогчдын тэмцээн 1 + бүлгийн түрээс 1 → 2' },
+    { key: 'complaints', src: 'daily_complaints', name: '고객 불만 건수', name_mn: 'Үйлчлүүлэгчийн гомдол', unit: '건', dir: DOWN, area: 'customer', target: 3, method: '전화·카톡·현장 접수 불만', method_mn: 'Утас, чат, газар дээр ирсэн гомдол', owner: '매니저', owner_mn: 'Менежер', ex: '전화 1건 + 카톡 2건 → 3 (목표 3 이하면 달성)', ex_mn: 'утас 1 + чат 2 → 3 (зорилт 3-аас бага буюу тэнцүү бол хүрсэн)' },
+  ] },
+  '피트니스': { label: '하와이피트니스', label_mn: 'Хавай фитнес', kpis: [
+    { key: 'sales', src: 'daily_sales', name: '월 총매출', name_mn: 'Сарын нийт орлого', unit: '₮', dir: UP, area: 'sales', method: '회원권+일일권+음료·용품 합계', method_mn: 'Гишүүнчлэл + өдрийн эрх + ундаа, хэрэгслийн нийлбэр', owner: '매니저', owner_mn: 'Менежер', ex: '회원권 2,500만 + 일일권 300만 + 음료·용품 200만 = 3,000만₮', ex_mn: 'гишүүнчлэл 25 сая + өдрийн эрх 3 сая + ундаа, хэрэгсэл 2 сая = 30 сая₮' },
+    { key: 'new_members', src: 'daily_new', name: '신규 가입자', name_mn: 'Шинэ гишүүн', unit: '명', dir: UP, area: 'customer', method: '이번 달 처음 회원권 산 인원', method_mn: 'Энэ сард анх гишүүнчлэл авсан хүн', owner: '프런트', owner_mn: 'Ресепшн', ex: '이번 달 처음 회원권 산 사람 35명 → 35', ex_mn: 'энэ сард анх гишүүнчлэл авсан 35 хүн → 35' },
+    { key: 'renew', name: '회원 재등록률', name_mn: 'Гишүүнчлэлийн сунгалт', unit: '%', dir: UP, area: 'customer', target: 60, method: '이번 달 만료 회원 중 재결제 비율', method_mn: 'Энэ сард дуусах гишүүдээс дахин төлсөн хувь', owner: '매니저', owner_mn: 'Менежер', ex: '이번 달 만료 50명 중 33명 재결제 → 66%', ex_mn: 'энэ сард дуусах 50 гишүүнээс 33 нь дахин төлсөн → 66%' },
+    { key: 'active', name: '활성 회원 수', name_mn: 'Идэвхтэй гишүүн', unit: '명', dir: UP, area: 'customer', method: '월말 기준 회원권 유효 인원', method_mn: 'Сарын эцэст хүчинтэй гишүүнчлэлтэй хүн', owner: '프런트', owner_mn: 'Ресепшн', ex: '12월 31일 기준 회원권 유효 260명 → 260', ex_mn: '12 сарын 31-ний байдлаар хүчинтэй 260 гишүүн → 260' },
+    { key: 'per_member', name: '회원 1인당 매출', name_mn: 'Нэг гишүүнд ногдох орлого', unit: '₮', dir: UP, area: 'sales', auto: ['sales', 'active'], method: '자동 계산: 월 총매출 ÷ 활성 회원 수', method_mn: 'Автомат: сарын нийт орлого ÷ идэвхтэй гишүүн', owner: '자동', owner_mn: 'Автомат', ex: '3,000만₮ ÷ 260명 = 115,385₮ (자동)', ex_mn: '30 сая₮ ÷ 260 гишүүн = 115,385₮ (автомат)' },
+    { key: 'daily_visits', name: '하루 평균 방문자', name_mn: 'Өдрийн дундаж зочин', unit: '명', dir: UP, area: 'ops', method: '한 달 출입 합계 ÷ 영업일 수', method_mn: 'Сарын нийт орсон ÷ ажилласан өдөр', owner: '프런트', owner_mn: 'Ресепшн', ex: '한 달 출입 3,250회 ÷ 영업일 26일 = 125명', ex_mn: 'сарын нийт 3,250 орсон ÷ 26 ажлын өдөр = 125' },
+    { key: 'late', src: 'att_late', name: '직원 지각 횟수', name_mn: 'Ажилтны хоцролт', unit: '회', dir: DOWN, area: 'staff', target: 2, method: '출퇴근 기록 기준 지각 합계', method_mn: 'Ирц бүртгэлээр хоцорсон нийт тоо', owner: '매니저', owner_mn: 'Менежер', ex: '이번 달 지각 합계 3회 → 3 (목표 2 이하면 달성)', ex_mn: 'энэ сарын нийт хоцролт 3 → 3 (зорилт 2-оос бага буюу тэнцүү бол хүрсэн)' },
+    { key: 'complaints', src: 'daily_complaints', name: '고객 불만 건수', name_mn: 'Үйлчлүүлэгчийн гомдол', unit: '건', dir: DOWN, area: 'customer', target: 3, method: '전화·SNS·현장 접수 불만', method_mn: 'Утас, SNS, газар дээр ирсэн гомдол', owner: '매니저', owner_mn: 'Менежер', ex: 'SNS 1건 + 현장 1건 → 2', ex_mn: 'SNS 1 + газар дээр 1 → 2' },
+  ] },
+};
+
+// 달성률(소수 첫째 자리) — 목표나 실적이 비면 null
+function rateOf(dir, target, actual) {
+  if (target == null || actual == null) return null;
+  let r;
+  if (dir === DOWN) r = actual <= target ? 100 : (actual > 0 ? target / actual * 100 : 100);
+  else {
+    if (!(target > 0)) return null;          // 목표 0 은 나눌 수 없다
+    r = actual / target * 100;
+  }
+  return Math.round(r * 10) / 10;
+}
+function statusOf(rate) {
+  if (rate == null) return null;
+  return rate >= 100 ? 'ok' : rate >= 80 ? 'warn' : 'bad';
+}
+
+const isMonth = s => /^\d{4}-(0[1-9]|1[0-2])$/.test(String(s || ''));
+function prevMonth(m) {
+  const [y, mo] = m.split('-').map(Number);
+  return mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, '0')}`;
+}
+function toNum(v) {
+  if (v === '' || v == null) return null;
+  const n = Number(String(v).replace(/[,\s₮%]/g, ''));
+  return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : undefined;
+}
+
+module.exports = function mountMonthKpi(router, db, { bizToday, daily, chk }) {
+  db.exec(`CREATE TABLE IF NOT EXISTS report_kpi_month (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    site TEXT NOT NULL,
+    month TEXT NOT NULL,
+    kpi TEXT NOT NULL,
+    target REAL,
+    actual REAL,
+    staff_id INTEGER,
+    updated_at TEXT DEFAULT (datetime('now','localtime')),
+    UNIQUE (site, month, kpi)
+  )`);
+
+  const SITES = Object.keys(CATALOG).filter(s => daily.SITES.includes(s));
+  const rowsOf = (site, month) => {
+    const m = new Map();
+    for (const r of db.prepare("SELECT kpi, target, actual FROM report_kpi_month WHERE site=? AND month=?").all(site, month)) m.set(r.kpi, r);
+    return m;
+  };
+
+  // 한 사업장의 한 달 — 저장 안 된 달은 기본 목표를 보여 준다(저장은 안 됨)
+  function view(site, month) {
+    const cat = CATALOG[site];
+    const saved = rowsOf(site, month);
+    const started = saved.size > 0;
+    const autos = autoValues(site, month);
+    const val = {};
+    const items = cat.kpis.map(k => {
+      const r = saved.get(k.key);
+      const target = r ? r.target : (started ? null : (k.target ?? null));
+      const manual = r ? r.actual : null;
+      const a = k.src ? autos[k.src] : null;
+      const actual = manual != null ? manual : (a ? a.value : null);
+      val[k.key] = actual;
+      return { ...k, target, actual, manual, auto_val: a ? a.value : null, auto_days: a ? a.days : 0, auto_from: a ? a.from : null,
+        actual_src: manual != null ? 'manual' : (a ? a.from : null) };
+    });
+    // 자동 계산 실적 (예: 회원 1인당 매출 = 월 총매출 ÷ 활성 회원 수)
+    for (const it of items) {
+      if (!it.auto) continue;
+      const [a, b] = it.auto.map(x => val[x]);
+      it.actual = (a != null && b > 0) ? Math.round(a / b) : null;
+    }
+    const summary = { ok: 0, warn: 0, bad: 0 };
+    for (const it of items) {
+      it.rate = rateOf(it.dir, it.target, it.actual);
+      it.status = statusOf(it.rate);
+      if (it.status) summary[it.status]++;
+    }
+    return { site, label: cat.label, label_mn: cat.label_mn, started, items, summary };
+  }
+
+  // 업무보고에 쌓인 기록으로 그 달 실적을 계산한다 (직접 넣은 실적이 있으면 그게 우선)
+  //   daily_*  : 그 사업장 매니저 일일보고 (총매출=현금+카드+계좌 합, 코트 가동률=평균, 신규·불만=합)
+  //   att_late : 그 사업장 직원 근태 — 출근 시각이 근무 시작(report_config.work_start, 기본 09:00)보다 늦은 날 수
+  function autoValues(site, month) {
+    const out = {};
+    let rows = [];
+    try { rows = db.prepare("SELECT * FROM report_daily WHERE site=? AND rdate LIKE ?").all(site, month + '-%'); } catch (e) { rows = []; }
+    const sumOf = (pick) => {
+      let sum = 0, n = 0;
+      for (const r of rows) { const v = pick(r); if (v != null) { sum += v; n++; } }
+      return n ? { value: sum, days: n, from: 'daily' } : null;
+    };
+    out.daily_sales = sumOf(r => [r.cash, r.card, r.transfer].some(v => v != null) ? (r.cash || 0) + (r.card || 0) + (r.transfer || 0) : null);
+    out.daily_new = sumOf(r => r.new_members);
+    out.daily_complaints = sumOf(r => r.complaints);
+    const cu = sumOf(r => r.court_util);
+    out.daily_court = cu ? { ...cu, value: Math.round(cu.value / cu.days * 10) / 10 } : null;
+    try {
+      let ws = '09:00';
+      try { ws = db.prepare("SELECT v FROM report_config WHERE k='work_start'").get()?.v || '09:00'; } catch (e) { /* 설정 표가 아직 없으면 09:00 */ }
+      const toMin = (t) => { const [h, m] = String(t).split(':').map(Number); return h * 60 + m; };
+      const ids = db.prepare("SELECT id, job FROM report_users WHERE role='staff' AND job IS NOT NULL").all()
+        .filter(u => { const j = chk && chk.job(u.job); return j && j.site === site; }).map(u => u.id);
+      let n = 0, late = 0;
+      const q = db.prepare("SELECT check_in FROM report_attendance WHERE staff_id=? AND work_date LIKE ?");
+      for (const id of ids) for (const a of q.all(id, month + '-%')) { n++; if (a.check_in && toMin(a.check_in) > toMin(ws)) late++; }
+      out.att_late = n ? { value: late, days: n, from: 'att' } : null;
+    } catch (e) { out.att_late = null; }   // 근태 표가 없는 환경
+    return out;
+  }
+
+  const sitesFor = (req) => daily.whoSees(req).filter(s => SITES.includes(s));
+
+  router.get('/kpi-month', (req, res) => {
+    const month = String(req.query.month || bizToday().slice(0, 7));
+    if (!isMonth(month)) return res.status(400).json({ error: 'bad_month' });
+    const sites = sitesFor(req);
+    if (!sites.length) return res.status(403).json({ error: 'manager_only' });
+    res.json({ month, current: bizToday().slice(0, 7), editable: sites, sites: sites.map(s => view(s, month)) });
+  });
+
+  // 목표·실적 저장 — 보내 온 항목만 바꾼다. 자동 계산 항목의 실적은 받지 않는다.
+  router.put('/kpi-month', (req, res) => {
+    const b = req.body || {};
+    const month = String(b.month || '');
+    if (!isMonth(month)) return res.status(400).json({ error: 'bad_month' });
+    if (!sitesFor(req).includes(b.site)) return res.status(403).json({ error: 'forbidden' });
+    const cat = CATALOG[b.site];
+    const list = Array.isArray(b.items) ? b.items : [];
+    const vals = [];
+    for (const it of list) {
+      const k = cat.kpis.find(x => x.key === it?.key);
+      if (!k) return res.status(400).json({ error: 'bad_kpi', key: it?.key });
+      const target = toNum(it.target), actual = k.auto ? null : toNum(it.actual);
+      if (target === undefined || actual === undefined) return res.status(400).json({ error: 'bad_number', key: k.key });
+      vals.push([k.key, target, actual]);
+    }
+    const sid = req.rsess.isBoss ? null : Number(req.rsess.staff_id);
+    const up = db.prepare(`INSERT INTO report_kpi_month (site, month, kpi, target, actual, staff_id) VALUES (?,?,?,?,?,?)
+      ON CONFLICT(site, month, kpi) DO UPDATE SET target=excluded.target, actual=excluded.actual, staff_id=excluded.staff_id, updated_at=datetime('now','localtime')`);
+    db.transaction(() => {
+      // 처음 저장하는 달이면 보내지 않은 항목도 기본 목표로 채워 둔다
+      const fresh = rowsOf(b.site, month).size === 0;
+      if (fresh) for (const k of cat.kpis) if (!vals.some(v => v[0] === k.key)) vals.push([k.key, k.target ?? null, null]);
+      for (const [kpi, target, actual] of vals) up.run(b.site, month, kpi, target, actual, sid);
+    })();
+    res.json({ ok: true, ...view(b.site, month) });
+  });
+
+  // 지난달 목표 복사 — 목표만 가져오고 실적은 그대로(새 달이면 빈칸). 지난달이 없으면 기본 목표.
+  router.post('/kpi-month/copy', (req, res) => {
+    const b = req.body || {};
+    const month = String(b.month || '');
+    if (!isMonth(month)) return res.status(400).json({ error: 'bad_month' });
+    if (!sitesFor(req).includes(b.site)) return res.status(403).json({ error: 'forbidden' });
+    const cat = CATALOG[b.site];
+    const from = prevMonth(month);
+    const prev = rowsOf(b.site, from);
+    const cur = rowsOf(b.site, month);
+    const sid = req.rsess.isBoss ? null : Number(req.rsess.staff_id);
+    const up = db.prepare(`INSERT INTO report_kpi_month (site, month, kpi, target, actual, staff_id) VALUES (?,?,?,?,?,?)
+      ON CONFLICT(site, month, kpi) DO UPDATE SET target=excluded.target, staff_id=excluded.staff_id, updated_at=datetime('now','localtime')`);
+    db.transaction(() => {
+      for (const k of cat.kpis) {
+        const target = prev.has(k.key) ? prev.get(k.key).target : (k.target ?? null);
+        up.run(b.site, month, k.key, target, cur.get(k.key)?.actual ?? null, sid);
+      }
+    })();
+    res.json({ ok: true, from, had_prev: prev.size > 0, ...view(b.site, month) });
+  });
+
+  // 엑셀 다운로드 (CSV + BOM — 엑셀에서 한글 그대로 열린다)
+  const STATUS_KO = { ok: '달성', warn: '주의', bad: '미달' };
+  const AREA_KO = { sales: '매출', ops: '운영', customer: '고객', staff: '직원' };
+  router.get('/kpi-month/export', (req, res) => {
+    const month = String(req.query.month || '');
+    if (!isMonth(month)) return res.status(400).json({ error: 'bad_month' });
+    let sites = sitesFor(req);
+    if (!sites.length) return res.status(403).json({ error: 'manager_only' });
+    if (req.query.site) sites = sites.filter(s => s === req.query.site);
+    const esc = (x) => `"${String(x ?? '').replace(/"/g, '""')}"`;
+    const SRC_KO = { manual: '직접 입력', daily: '일일보고 자동', att: '근태 자동' };
+    const lines = ['사업장,월,분야,KPI,단위,방향,목표,실적,실적 출처,달성률(%),상태,측정 방법,예시,담당'];
+    for (const s of sites) {
+      const v = view(s, month);
+      for (const it of v.items) {
+        lines.push([v.label, month, AREA_KO[it.area] || it.area, it.name, it.unit, it.dir === DOWN ? '낮을수록' : '높을수록',
+          it.target ?? '', it.actual ?? '', it.auto ? '자동 계산' : (SRC_KO[it.actual_src] || ''), it.rate ?? '', STATUS_KO[it.status] || '', it.method, it.ex || '', it.owner].map(esc).join(','));
+      }
+      lines.push([v.label, month, '', `요약: 달성 ${v.summary.ok} · 주의 ${v.summary.warn} · 미달 ${v.summary.bad}`].map(esc).join(','));
+    }
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="kpi-${month}.csv"`);
+    res.send('﻿' + lines.join('\r\n'));
+  });
+
+  return { view, CATALOG };
+};
+module.exports.rateOf = rateOf;
+module.exports.statusOf = statusOf;
+module.exports.prevMonth = prevMonth;
+module.exports.CATALOG = CATALOG;

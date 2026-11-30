@@ -1,7 +1,7 @@
 // 매니저 일일 보고 — 사업장(피트니스/센터)마다 하루 한 장.
 // 매니저(직무가 'xx-매니저')가 매출·인원·과제·결정 필요 사항을 적고, 사장님이 확인·코멘트한다.
 // 총매출·달성률·직원 체크리스트 완료율은 저장하지 않고 그때그때 계산한다.
-const NUM = ['planned', 'headcount', 'cash', 'card', 'transfer', 'expense', 'balance', 'target', 'new_members', 'renewals', 'churn', 'pos_diff', 'court_util'];
+const NUM = ['planned', 'headcount', 'cash', 'card', 'transfer', 'expense', 'balance', 'target', 'new_members', 'renewals', 'churn', 'pos_diff', 'court_util', 'complaints'];
 const TEXT = ['absent', 'main_work', 'task_result', 'missing', 'progress', 'issues', 'solved', 'repair', 'decision', 'tomorrow', 'purchase', 'note'];
 const SIGNED = ['pos_diff', 'balance'];   // POS 차이는 음수도 된다
 
@@ -32,7 +32,8 @@ module.exports = function mountDailyReport(router, db, { bizToday, notify, bossR
   for (const [c, type] of [['churn', 'INTEGER'], ['pos_diff', 'INTEGER'], ['court_util', 'INTEGER'], ['task_result', 'TEXT'], ['tomorrow', 'TEXT'],
     // 매니저 일일 업무 보고서 양식(2026-11-30) 칸
     ['planned', 'INTEGER'], ['expense', 'INTEGER'], ['balance', 'INTEGER'], ['absent', 'TEXT'], ['main_work', 'TEXT'],
-    ['issues', 'TEXT'], ['repair', 'TEXT'], ['purchase', 'TEXT'], ['note', 'TEXT'], ['gm_comment', 'TEXT']]) {
+    ['issues', 'TEXT'], ['repair', 'TEXT'], ['purchase', 'TEXT'], ['note', 'TEXT'], ['gm_comment', 'TEXT'],
+    ['complaints', 'INTEGER']]) {   // 월간 KPI '고객 불만 건수' 자동 합계용
     if (!dcols.includes(c)) db.exec(`ALTER TABLE report_daily ADD COLUMN ${c} ${type}`);
   }
 

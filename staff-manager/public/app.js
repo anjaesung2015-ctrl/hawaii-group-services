@@ -89,7 +89,7 @@ const BOSS_OPT = '__boss__';
 // 일일보고 탭은 사장님과 매니저만
 function tabHidden(p) {
   if (state.isBoss) return false;
-  if (p === 'rep' || p === 'kpi') return !state.managerSite;
+  if (p === 'rep' || p === 'kpi' || p === 'mkpi') return !state.managerSite;
   return BOSS_TABS.includes(p);
 }
 function applyTabVisibility() {
@@ -171,6 +171,7 @@ async function render() {
   if (state.period === 'hist') return renderHistory();
   if (state.period === 'rep') return renderDaily();
   if (state.period === 'kpi') return renderWeekly();
+  if (state.period === 'mkpi') return renderMonthKpi();
   if (state.period === 'table') return renderJobTable();
   if (state.period === 'hr' && typeof renderHR === 'function') return renderHR();
   if (period === 'month') return renderMonth();
@@ -691,7 +692,7 @@ async function renderDay(date) {
 
 // ---- 매니저 일일 보고 ----
 // 숫자 칸: 센터만 코트 가동률. POS 차이는 음수도 된다.
-const REP_NUM = ['planned', 'headcount', 'cash', 'card', 'transfer', 'expense', 'balance', 'target', 'pos_diff', 'new_members', 'renewals', 'churn', 'court_util'];
+const REP_NUM = ['planned', 'headcount', 'cash', 'card', 'transfer', 'expense', 'balance', 'target', 'pos_diff', 'new_members', 'renewals', 'churn', 'complaints', 'court_util'];
 const REP_TEXT = ['absent', 'main_work', 'task_result', 'progress', 'issues', 'solved', 'repair', 'missing', 'tomorrow', 'purchase', 'decision', 'note'];
 const SITE_KEY = { '피트니스': 'siteFit', '센터': 'siteCen' };
 function repNums(site) { return REP_NUM.filter(k => k !== 'court_util' || site === '센터'); }
@@ -751,7 +752,7 @@ function bossBox(kind, site, r) {
 function repView(site, r, date) {
   if (!r) return `<div class="empty">${t('repNone')}</div>`;
   const kv = k => r[k] ? `<div class="kv"><span>${t('rep_' + k)}</span>${escapeHtml(r[k])}</div>` : '';
-  const nums = ['planned', 'headcount', 'new_members', 'renewals', 'churn'].concat(site === '센터' ? ['court_util'] : [])
+  const nums = ['planned', 'headcount', 'new_members', 'renewals', 'churn', 'complaints'].concat(site === '센터' ? ['court_util'] : [])
     .map(k => `<span>${t('rep_' + k)} <b>${r[k] ?? '-'}${k === 'court_util' && r[k] != null ? '%' : ''}</b></span>`).join('');
   const pay = `<div class="hint">${t('rep_cash')} ${money(r.cash)} · ${t('rep_card')} ${money(r.card)} · ${t('rep_transfer')} ${money(r.transfer)} · ${t('rep_expense')} ${money(r.expense)} · ${t('rep_balance')} ${money(r.balance)} · ${t('rep_target')} ${money(r.target)}</div>`;
   return pay + `<div class="sum">${nums}</div>` + REP_TEXT.map(kv).join('') +
@@ -904,6 +905,151 @@ async function renderWeekly() {
     else if (msg) { msg.style.color = '#dc2626'; msg.textContent = res.status === 400 ? t('repBadNum') : t('loginFail'); }
   };
   bindBoss(el, '/weekly/boss', { week: w.week });
+}
+
+// ---- 월간 KPI (사업장 탭 · 월 선택 · 목표/실적 입력 → 달성률·상태 자동) ----
+// 계산은 서버(monthkpi.js)와 같다. 화면에서 바로 보이게 입력할 때마다 다시 계산하고, 저장하면 서버 값으로 다시 그린다.
+function mkRate(dir, target, actual) {
+  if (target == null || actual == null) return null;
+  let r;
+  if (dir === 'down') r = actual <= target ? 100 : (actual > 0 ? target / actual * 100 : 100);
+  else { if (!(target > 0)) return null; r = actual / target * 100; }
+  return Math.round(r * 10) / 10;
+}
+function mkStatus(rate) { return rate == null ? null : rate >= 100 ? 'ok' : rate >= 80 ? 'warn' : 'bad'; }
+function mkNum(v) {
+  if (v === '' || v == null) return null;
+  const n = Number(String(v).replace(/[,\s₮%]/g, ''));
+  return Number.isFinite(n) && n >= 0 ? n : NaN;
+}
+function mkMonthOf(offset) {
+  const [y, m] = kst(0).slice(0, 7).split('-').map(Number);
+  const d = new Date(Date.UTC(y, m - 1 + offset, 1));
+  return d.toISOString().slice(0, 7);
+}
+function mkFmt(v, unit) {
+  if (v == null || v === '') return '';
+  return unit === '₮' ? Number(v).toLocaleString('ko-KR') : String(v);
+}
+// KPI 뜻과 계산 예시 — 탭 맨 위 (접을 수 있다)
+function mkGuideHtml() {
+  return `<details class="mkguide" open><summary>📘 ${t('mkWhatTitle')}</summary>` +
+    `<p>${t('mkWhat')}</p><ul><li>${t('mkUpEx')}</li><li>${t('mkDownEx')}</li><li>${t('mkStatusRule')}</li></ul></details>`;
+}
+function mkSummaryHtml(s) {
+  return `<div class="mksum"><span class="st ok">${t('st_ok')} <b>${s.ok}</b></span><span class="st warn">${t('st_warn')} <b>${s.warn}</b></span><span class="st bad">${t('st_bad')} <b>${s.bad}</b></span></div>`;
+}
+function mkRowHtml(it, edit) {
+  const L = LANG === 'mn';
+  const name = L ? (it.name_mn || it.name) : it.name;
+  const method = L ? (it.method_mn || it.method) : it.method;
+  const owner = L ? (it.owner_mn || it.owner) : it.owner;
+  const ex = L ? (it.ex_mn || it.ex) : it.ex;
+  const inp = (k, v, ph) => edit
+    ? `<input inputmode="decimal" data-mk="${k}" value="${escapeHtml(mkFmt(v, it.unit))}"${ph != null ? ` placeholder="${escapeHtml(mkFmt(ph, it.unit))}"` : ''}>`
+    : `<span class="mkv">${escapeHtml(mkFmt(v, it.unit) || '-')}</span>`;
+  // 업무보고 자동 실적: 칸을 비워 두면 자동 값, 숫자를 넣으면 그 값이 우선
+  const manual = it.src ? it.manual : it.actual;
+  const actual = it.auto ? `<span class="mkv auto">${escapeHtml(mkFmt(it.actual, it.unit) || '-')}</span><span class="m">${t('mkAuto')}</span>`
+    : (edit ? inp('actual', manual, it.src ? it.auto_val : null) : inp('actual', it.actual));
+  const srcLine = it.src ? `<div class="mkauto${it.actual_src === 'manual' ? ' off' : ''}">🔄 ${it.auto_val != null
+      ? t('mkAutoFrom', { v: mkFmt(it.auto_val, it.unit) + (it.unit === '₮' ? '₮' : it.unit === '%' ? '%' : ''), src: t(it.auto_from === 'att' ? 'mkSrcAtt' : 'mkSrcDaily', { n: it.auto_days }) })
+      : t(it.src === 'att_late' ? 'mkAutoNoneAtt' : 'mkAutoNone')}${it.actual_src === 'manual' ? ` · ${t('mkManualWins')}` : ''}</div>` : '';
+  return `<div class="mkrow ${it.status || ''}" data-key="${escapeHtml(it.key)}" data-dir="${it.dir}" data-unit="${escapeHtml(it.unit)}"${it.auto ? ` data-auto="${escapeHtml(it.auto.join(','))}"` : ''}${it.auto_val != null ? ` data-autoval="${it.auto_val}"` : ''}>
+    <div class="mkhead"><b>${escapeHtml(name)}</b> <span class="m">(${escapeHtml(it.unit)})</span>
+      <span class="tag">${t('area_' + it.area)}</span><span class="tag ${it.dir === 'down' ? 'dn' : ''}">${t(it.dir === 'down' ? 'mkDown' : 'mkUp')}</span></div>
+    <div class="mkmeta">${escapeHtml(method)} · ${t('mkOwner')} ${escapeHtml(owner)}</div>
+    ${ex ? `<div class="mkex">${t('mkExLabel')} ${escapeHtml(ex)}</div>` : ''}
+    <div class="mkvals"><label>${t('mkTarget')}${inp('target', it.target)}</label><label>${t('mkActual')}${actual}</label>
+      <div class="mkres"><span class="mkrate">${it.rate == null ? '' : it.rate + '%'}</span>${it.status ? `<span class="st ${it.status}">${t('st_' + it.status)}</span>` : ''}</div></div>
+    ${srcLine}
+  </div>`;
+}
+// 입력할 때마다 그 줄(과 자동 계산 줄)·요약을 다시 계산한다
+function mkRecalc(card) {
+  const rows = [...card.querySelectorAll('.mkrow')];
+  const val = {};
+  for (const r of rows) {
+    const a = r.querySelector('[data-mk="actual"]');
+    if (!a) continue;
+    const v = mkNum(a.value);
+    val[r.dataset.key] = (v == null && r.dataset.autoval != null) ? Number(r.dataset.autoval) : v;   // 비우면 업무보고 자동 값
+  }
+  const sum = { ok: 0, warn: 0, bad: 0 };
+  for (const r of rows) {
+    const tg = mkNum(r.querySelector('[data-mk="target"]')?.value);
+    let ac;
+    if (r.dataset.auto) {
+      const [a, b] = r.dataset.auto.split(',').map(k => val[k]);
+      ac = (a != null && !Number.isNaN(a) && b > 0) ? Math.round(a / b) : null;
+      const av = r.querySelector('.mkv.auto'); if (av) av.textContent = mkFmt(ac, r.dataset.unit) || '-';
+    } else ac = val[r.dataset.key];
+    const bad = Number.isNaN(tg) || Number.isNaN(ac);
+    const rate = bad ? null : mkRate(r.dataset.dir, tg, ac);
+    const st = mkStatus(rate);
+    r.className = 'mkrow ' + (st || '');
+    r.querySelector('.mkres').innerHTML = `<span class="mkrate">${rate == null ? '' : rate + '%'}</span>${st ? `<span class="st ${st}">${t('st_' + st)}</span>` : ''}`;
+    if (st) sum[st]++;
+  }
+  const s = card.querySelector('.mksum'); if (s) s.outerHTML = mkSummaryHtml(sum);
+}
+async function renderMonthKpi() {
+  const el = $('#content');
+  const month = mkMonthOf(state.mkOffset || 0);
+  const r = await api(`/kpi-month?month=${month}`);
+  if (r.status === 401) { location.reload(); return; }
+  if (!r.ok) { el.innerHTML = `<div class="empty">${t('noEntry')}</div>`; return; }
+  const d = await r.json();
+  if (!state.mkSite || !d.sites.some(s => s.site === state.mkSite)) state.mkSite = d.sites[0].site;
+  const s = d.sites.find(x => x.site === state.mkSite);
+  const edit = (d.editable || []).includes(s.site);
+  const [y, m] = month.split('-').map(Number);
+  const past = (state.mkOffset || 0) !== 0;
+  const tabs = d.sites.length > 1 ? `<div class="mktabs">` + d.sites.map(x =>
+    `<button data-mks="${escapeHtml(x.site)}" class="${x.site === s.site ? 'on' : ''}">${escapeHtml(LANG === 'mn' ? x.label_mn : x.label)}</button>`).join('') + `</div>` : '';
+  el.innerHTML = `<div class="daybar${past ? ' past' : ''}"><button data-mkm="-1">‹</button><span>${t('mkMonth', { y, m })}</span><button data-mkm="1">›</button>` +
+    (past ? `<button class="back" data-mkm="0">${t('mkThisMonth')}</button>` : '') + `</div>` + mkGuideHtml() + tabs +
+    `<div class="card rep mk"><h3>📊 ${escapeHtml(LANG === 'mn' ? s.label_mn : s.label)}</h3>` + mkSummaryHtml(s.summary) +
+    (!s.started ? `<div class="hint">${t('mkNotSaved')}</div>` : '') +
+    `<div class="attbar">${edit ? `<button data-mkcopy>${t('mkCopy')}</button>` : ''}<a class="go" style="text-decoration:none;padding:8px 10px;border-radius:8px" href="${API}/kpi-month/export?month=${month}&site=${encodeURIComponent(s.site)}">${t('mkExport')}</a><span class="m" id="mkMsg"></span></div>` +
+    s.items.map(it => mkRowHtml(it, edit)).join('') +
+    (edit ? `<button class="save" data-mksave>${t('mkSave')}</button>` : '') + `</div>`;
+
+  el.querySelectorAll('[data-mkm]').forEach(b => b.onclick = () => {
+    const v = Number(b.dataset.mkm);
+    state.mkOffset = v === 0 ? 0 : (state.mkOffset || 0) + v;
+    render();
+  });
+  el.querySelectorAll('[data-mks]').forEach(b => b.onclick = () => { state.mkSite = b.dataset.mks; render(); });
+  const card = el.querySelector('.card.mk');
+  card.querySelectorAll('[data-mk]').forEach(i => i.oninput = () => mkRecalc(card));
+  const say = (k, bad) => { const msg = $('#mkMsg'); if (msg) { msg.textContent = t(k); msg.style.color = bad ? '#dc2626' : '#2563eb'; } };
+  const save = card.querySelector('[data-mksave]');
+  if (save) save.onclick = async () => {
+    const items = [...card.querySelectorAll('.mkrow')].map(row => {
+      const o = { key: row.dataset.key };
+      row.querySelectorAll('[data-mk]').forEach(i => { o[i.dataset.mk] = i.value; });
+      return o;
+    });
+    save.disabled = true;
+    const res = await api('/kpi-month', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ site: s.site, month, items }) });
+    save.disabled = false;
+    if (res.ok) { flashSaved(); render(); } else say(res.status === 400 ? 'repBadNum' : 'loginFail', true);
+  };
+  // 지난달 목표 복사 — 지금 목표를 덮으니 두 번 눌러야 한다
+  const cp = card.querySelector('[data-mkcopy]');
+  if (cp) cp.onclick = async () => {
+    if (!cp.classList.contains('ask')) {
+      cp.classList.add('ask'); cp.textContent = t('mkCopyAsk');
+      setTimeout(() => { if (cp.isConnected) { cp.classList.remove('ask'); cp.textContent = t('mkCopy'); } }, 4000);
+      return;
+    }
+    const res = await api('/kpi-month/copy', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ site: s.site, month }) });
+    if (!res.ok) { say('loginFail', true); return; }
+    const j = await res.json();
+    flashSaved(); await render();
+    say(j.had_prev ? 'mkCopied' : 'mkCopiedDefault');
+  };
 }
 
 // ---- 직무별 일주일 업무표 (모든 파트) ----
