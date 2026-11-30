@@ -180,3 +180,23 @@ test('직원 추가할 때 직무도 함께', async () => {
     assert.strictEqual((await send(base, 'POST', '/staff', { name: '돌', password: 'abcd', job: 'x' }, boss())).status, 400);
   } finally { server.close(); }
 });
+
+test('매월 첫주 요일: 첫 월요일이 있는 주의 그 요일에만', () => {
+  const createChecklist = require('../checklist.js');
+  const Database = require('better-sqlite3');
+  const db = new Database(':memory:');
+  db.exec("CREATE TABLE report_users (id INTEGER PRIMARY KEY, name TEXT, role TEXT, is_active INTEGER DEFAULT 1)");
+  db.exec("CREATE TABLE report_items (id INTEGER PRIMARY KEY, staff_id INTEGER, period TEXT, item_date TEXT, title TEXT, memo TEXT, done INTEGER DEFAULT 0)");
+  const c = createChecklist(db, { jobs: [{ key: 'J', site: '센터', role: '매니저', tasks: [
+    { when: '매월 첫 월', ko: 'a' }, { when: '매월 첫주 목', ko: 'b' }, { when: '매월 첫주 토', ko: 'c' }] }] });
+  const ko = d => c.tasksForDate('J', d).map(t => t.ko).join('');
+  // 2027-01: 1일=금, 첫 월=4일 → 목=7일, 토=9일. 1일(금)·2일(토)은 아님
+  assert.strictEqual(ko('2027-01-04'), 'a');
+  assert.strictEqual(ko('2027-01-07'), 'b');
+  assert.strictEqual(ko('2027-01-09'), 'c');
+  assert.strictEqual(ko('2027-01-02'), '');
+  assert.strictEqual(ko('2027-01-14'), '');
+  // 2026-12: 첫 월=7일 → 토=12일
+  assert.strictEqual(ko('2026-12-12'), 'c');
+  assert.strictEqual(ko('2026-12-05'), '');
+});
