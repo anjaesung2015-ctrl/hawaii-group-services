@@ -239,7 +239,7 @@ function overviewCards(rows, isCheck) {
             ? `<button class="mk hchk" data-odone="${i.id}" data-to="${i.done ? 0 : 1}">${i.done ? '✓' : '○'}</button>`
             : `<span class="mk">${i.done ? '✓' : '○'}</span>`;
           return `<div class="ov ${i.done ? 'done' : 'undone'}${i.from_boss ? ' boss' : ''}">${mk}` +
-                 `<span class="tx">${tag}${title}${memo}${orig}` +
+                 `<span class="tx"${tplTapAttr(i)}>${tag}${title}${memo}${orig}` +
                  (i.tpl_photo ? `<div class="pblock">${i.tpl_photo === 'open' ? openBadge(i.open) : ''}${(i.photos || []).length ? '' : `<span class="pbad warn">${t('repNoPhoto')}</span>`}<div class="thumbs">${photoThumbs(i.photos)}</div></div>` : '') +
                  `</span>${i.tpl_key ? tplEditBtn(i) : ''}${del}</div>`;
         }).join('');
@@ -978,8 +978,12 @@ function tplTask(it) {
 function tplEditBtn(it) {
   return tplTask(it) ? `<button class="tedt" data-tpledit="${escapeHtml(it.tpl_key)}" title="${t('tableEdit')}">✎</button>` : '';
 }
+function tplTapAttr(it) {
+  return tplTask(it) ? ` data-tpledit="${escapeHtml(it.tpl_key)}" role="button" style="cursor:pointer"` : '';
+}
 function bindTplEdit(root) {
-  root.querySelectorAll('[data-tpledit]').forEach(b => b.onclick = () => {
+  root.querySelectorAll('[data-tpledit]').forEach(b => b.onclick = (e) => {
+    if (e && e.target && e.target.closest && e.target.closest('.exBtn, a, .cam, input')) return;   // 예시 버튼·사진은 그대로
     const f = tplTask({ tpl_key: b.dataset.tpledit });
     const row = b.closest('.item, .ov');
     if (!f || !row) return;
@@ -1150,7 +1154,7 @@ function renderTplItem(it) {
   const pic = !!it.tpl_photo;
   return `<div class="item tpl ${it.done ? 'done' : ''}${pic ? ' pic' : ''}" data-id="${it.id}">
     <input type="checkbox" ${it.done ? 'checked' : ''} ${(past || (pic && !state.isBoss)) ? 'disabled' : ''}>
-    <span class="tx"><span class="tag tpl">${escapeHtml(tplWhen(it))}</span>${escapeHtml(tplText(it))}${exBtn(it.tpl_ex)}</span>
+    <span class="tx"${past ? '' : tplTapAttr(it)}><span class="tag tpl">${escapeHtml(tplWhen(it))}</span>${escapeHtml(tplText(it))}${exBtn(it.tpl_ex)}</span>
     ${past ? '' : tplEditBtn(it)}${(state.isBoss && !past) ? '<button class="del">×</button>' : ''}
     <input class="memo" value="${escapeHtml(it.memo || '')}" placeholder="${t('memo')}" ${past ? 'readonly' : ''}>
     ${(pic || it.tpl_photo_opt) ? photoBlock(it, past) : ''}

@@ -186,3 +186,16 @@ test('오늘·현황 화면: 고칠 수 있는 체크리스트 줄에 ✎, 못 �
   vm.runInContext('JOBTABLE = null', ctx);
   assert.ok(!ctx.renderCheckItem(it).includes('data-tpledit'));
 });
+
+test('체크리스트 글자를 눌러도 고치기 (오늘·현황), 권한 없으면 안 눌림', () => {
+  const ctx = loadApp();
+  ctx.state.period = 'today';
+  ctx.state.isBoss = true;
+  vm.runInContext(`JOBTABLE = [{ key: '총매니저', editable: true, tasks: [{ when: '매일', ko: '직원 체크리스트 확인' }] }]`, ctx);
+  const it = { id: 1, title: '직원 체크리스트 확인', tpl_key: '총매니저|직원 체크리스트 확인', tpl_when: '매일', item_date: ctx.itemDateFor('today') };
+  assert.ok(/<span class="tx" data-tpledit="총매니저\|직원 체크리스트 확인"/.test(ctx.renderCheckItem(it)));
+  const ov = vm.runInContext('overviewCards', ctx)([{ staff_id: 54, name: '미가', items: [it] }], true);
+  assert.ok(/<span class="tx" data-tpledit=/.test(ov));
+  vm.runInContext(`JOBTABLE[0].editable = false`, ctx);
+  assert.ok(!vm.runInContext('overviewCards', ctx)([{ staff_id: 54, name: '미가', items: [it] }], true).includes('data-tpledit'));
+});
