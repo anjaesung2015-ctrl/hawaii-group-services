@@ -37,7 +37,8 @@ module.exports = function mountDailyReport(router, db, { bizToday, notify, bossR
     // 매니저 일일 업무 보고서 양식(2026-11-30) 칸
     ['planned', 'INTEGER'], ['expense', 'INTEGER'], ['balance', 'INTEGER'], ['absent', 'TEXT'], ['main_work', 'TEXT'],
     ['issues', 'TEXT'], ['repair', 'TEXT'], ['purchase', 'TEXT'], ['note', 'TEXT'], ['gm_comment', 'TEXT'],
-    ['complaints', 'INTEGER']]) {   // 월간 KPI '고객 불만 건수' 자동 합계용
+    ['complaints', 'INTEGER'],
+    ['custom', 'TEXT']]) {   // 대표가 추가한 항목 값 {f<id>: 값}   // 월간 KPI '고객 불만 건수' 자동 합계용
     if (!dcols.includes(c)) db.exec(`ALTER TABLE report_daily ADD COLUMN ${c} ${type}`);
   }
 
@@ -54,6 +55,26 @@ module.exports = function mountDailyReport(router, db, { bizToday, notify, bossR
   const photoDir = path.join((photos && photos.dir) || path.join(__dirname, 'photos'), 'daily');
   const photoList = (site, date) => db.prepare("SELECT id, taken_at FROM report_daily_photos WHERE site=? AND rdate=? ORDER BY id")
     .all(site, date).map(p => ({ id: p.id, at: p.taken_at.slice(11, 16) }));
+
+  // 대표 설정: 사업장별 기본 하루 목표 + 추가 항목
+  db.exec(`CREATE TABLE IF NOT EXISTS report_daily_cfg (site TEXT PRIMARY KEY, target INTEGER)`);
+  db.exec(`CREATE TABLE IF NOT EXISTS report_daily_field (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    site TEXT NOT NULL,
+    name TEXT NOT NULL,
+    unit TEXT NOT NULL DEFAULT '',
+    kind TEXT NOT NULL DEFAULT 'num',
+    is_active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT DEFAULT (datetime('now','localtime'))
+  )`);
+  const defTarget = (site) => db.prepare("SELECT target FROM report_daily_cfg WHERE site=?").get(site)?.target ?? null;
+  const parseObj = (s) => { try { const o = JSON.parse(s || '{}'); return (o && typeof o === 'object') ? o : {}; } catch (e) { return {}; } };
+  // 이 보고에 보일 추가 항목: 지금 쓰는 것 + 이 보고에 값이 있는 것(뺐어도 기록은 보인다)
+  function fieldsOf(site, saved) {
+    return db.prepare("SELECT * FROM report_daily_field WHERE site=? ORDER BY id").all(site)
+      .filter(f => f.is_active || saved['f' + f.id] != null)
+      .map(f => ({ key: 'f' + f.id, id: f.id, name: f.name, unit: f.unit, kind: f.kind, value: saved['f' + f.id] ?? null }));
+  }
 
   const SITES = chk.sites();
   const isDate = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
@@ -120,8 +141,9 @@ module.exports = function mountDailyReport(router, db, { bizToday, notify, bossR
       today: bizToday(),
       editable: canWrite(date) ? writable(req) : [],
       photoable: canWrite(date) ? photoSites(req) : [],
-      sites: sites.map(site => ({ site, report: withCalc(get.get(site, date)), checklist: checklistOf(site, date), photos: photoList(site, date),
-        tasks: chk.managerDayTasks(site, date).map(t => ({ ko: t.ko, mn: t.mn, out: t.out || '', ex: t.ex || null })) })),
+      sites: sites.map(site => { const rep = get.get(site, date); return { site, report: withCalc(rep), checklist: checklistOf(site, date), photos: photoList(site, date),
+        def_target: defTarget(site), fields: fieldsOf(site, rep ? parseObj(rep.custom) : {}),
+        tasks: chk.managerDayTasks(site, date).map(t => ({ ko: t.ko, mn: t.mn, out: t.out || '', ex: t.ex || null })) }; }),
     });
   });
 
@@ -156,9 +178,23 @@ module.exports = function mountDailyReport(router, db, { bizToday, notify, bossR
     }
     for (const k of TEXT) vals[k] = String(b[k] ?? '').trim().slice(0, 2000);
     vals.settle_ok = b.settle_ok ? 1 : 0;
+    if (vals.target == null) vals.target = defTarget(site);   // 목표 칸을 비우면 대표가 정한 기본 하루 목표
 
-    const prev = db.prepare("SELECT id FROM report_daily WHERE site=? AND rdate=?").get(site, date);
-    const cols = [...NUM, ...TEXT, 'settle_ok'];
+    const prev = db.prepare("SELECT id, custom FROM report_daily WHERE site=? AND rdate=?").get(site, date);
+    // 대표가 추가한 항목
+    const bc = (b.custom && typeof b.custom === 'object') ? b.custom : {};
+    const custom = {};
+    for (const f of fieldsOf(site, prev ? parseObj(prev.custom) : {})) {
+      const v = bc[f.key];
+      if (f.kind === 'text') { const s = String(v ?? '').trim().slice(0, 1000); if (s) custom[f.key] = s; }
+      else {
+        const n = toNum(v, false);
+        if (n === undefined) return res.status(400).json({ error: 'bad_number', field: f.key });
+        if (n != null) custom[f.key] = n;
+      }
+    }
+    vals.custom = JSON.stringify(custom);
+    const cols = [...NUM, ...TEXT, 'settle_ok', 'custom'];
     if (prev) {
       db.prepare("UPDATE report_daily SET " + cols.map(c => c + '=?').join(', ') + ", staff_id=?, updated_at=datetime('now','localtime') WHERE id=?")
         .run(...cols.map(c => vals[c]), sid, prev.id);
@@ -229,6 +265,35 @@ module.exports = function mountDailyReport(router, db, { bizToday, notify, bossR
     if (!canWrite(p.rdate)) return res.status(403).json({ error: 'past_locked' });
     db.prepare("DELETE FROM report_daily_photos WHERE id=?").run(p.id);
     if (p.file) fs.rmSync(path.join(photoDir, p.file), { force: true });
+    res.json({ ok: true });
+  });
+
+  // 대표: 기본 하루 목표
+  router.patch('/daily/default', (req, res) => {
+    if (!req.rsess.isBoss) return res.status(403).json({ error: 'boss_only' });
+    const b = req.body || {};
+    if (!SITES.includes(b.site)) return res.status(400).json({ error: 'bad_site' });
+    const n = toNum(b.target, false);
+    if (n === undefined) return res.status(400).json({ error: 'bad_number' });
+    db.prepare("INSERT INTO report_daily_cfg (site, target) VALUES (?,?) ON CONFLICT(site) DO UPDATE SET target=excluded.target").run(b.site, n);
+    res.json({ ok: true });
+  });
+  // 대표: 일일보고 항목 추가·빼기
+  router.post('/daily/field', (req, res) => {
+    if (!req.rsess.isBoss) return res.status(403).json({ error: 'boss_only' });
+    const b = req.body || {};
+    if (!SITES.includes(b.site)) return res.status(400).json({ error: 'bad_site' });
+    const name = String(b.name || '').trim().slice(0, 40);
+    if (!name) return res.status(400).json({ error: 'no_name' });
+    const r = db.prepare("INSERT INTO report_daily_field (site, name, unit, kind) VALUES (?,?,?,?)")
+      .run(b.site, name, String(b.unit || '').trim().slice(0, 10), b.kind === 'text' ? 'text' : 'num');
+    res.json({ ok: true, key: 'f' + r.lastInsertRowid });
+  });
+  router.delete('/daily/field/:id', (req, res) => {
+    if (!req.rsess.isBoss) return res.status(403).json({ error: 'boss_only' });
+    const f = db.prepare("SELECT id FROM report_daily_field WHERE id=?").get(Number(req.params.id));
+    if (!f) return res.status(404).json({ error: 'not_found' });
+    db.prepare("UPDATE report_daily_field SET is_active=0 WHERE id=?").run(f.id);
     res.json({ ok: true });
   });
 

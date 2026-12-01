@@ -740,11 +740,37 @@ function repSummary(r) {
     (r.pos_diff != null ? `<span>${t('rep_pos_diff')} <b class="${r.pos_diff ? 'neg' : ''}">${fmtNum(r.pos_diff)}</b></span>` : '') +
     `<span>${t('repSettle')} ${r.settle_ok ? '✓' : '✗'}</span></div>`;
 }
-function repForm(site, r, date) {
-  const v = k => (r && r[k] != null) ? r[k] : '';
+// 대표가 추가한 일일보고 항목 — 매니저는 입력, 나머지는 보기
+function repFieldsHtml(fields, edit) {
+  if (!fields || !fields.length) return '';
+  if (edit) return `<div class="grid">` + fields.map(f => f.kind === 'text'
+    ? `<label class="full">${escapeHtml(f.name)}<textarea data-dk="${escapeHtml(f.key)}">${escapeHtml(String(f.value ?? ''))}</textarea></label>`
+    : `<label>${escapeHtml(f.name)}${f.unit ? ` (${escapeHtml(f.unit)})` : ''}<input inputmode="numeric" data-dk="${escapeHtml(f.key)}" value="${escapeHtml(fmtNum(f.value ?? ''))}"></label>`).join('') + `</div>`;
+  const shown = fields.filter(f => f.value != null && f.value !== '');
+  if (!shown.length) return '';
+  return shown.map(f => `<div class="kv"><span>📌 ${escapeHtml(f.name)}</span>${escapeHtml(f.kind === 'text' ? f.value : fmtNum(f.value) + (f.unit ? ' ' + f.unit : ''))}</div>`).join('');
+}
+// 대표: 사업장별 일일보고 설정 (기본 하루 목표 · 항목 추가/빼기)
+function repCfgHtml(s) {
+  if (!state.isBoss) return '';
+  const st = 'width:100%;padding:8px;border:1px solid #d1d5db;border-radius:8px;box-sizing:border-box;font-family:inherit';
+  const list = (s.fields || []).map(f => `<div class="ov"><span class="tx">📌 ${escapeHtml(f.name)}${f.unit ? ` <span class="m">(${escapeHtml(f.unit)})</span>` : ''} <span class="tag">${t(f.kind === 'text' ? 'dKindText' : 'dKindNum')}</span> ` +
+    `<button data-dfdel="${f.id}" style="border:1px solid #fca5a5;background:#fff;color:#dc2626;border-radius:6px;padding:1px 8px;font-size:12px">${t('mkDel')}</button></span></div>`).join('');
+  return `<details class="dcfg" style="margin-top:12px"><summary style="cursor:pointer;font-weight:600;color:#2563eb">${t('dCfgTitle')}</summary>` +
+    `<label style="display:block;margin-top:8px">${t('dDefTarget')}<input data-ddef="${escapeHtml(s.site)}" inputmode="numeric" value="${escapeHtml(fmtNum(s.def_target ?? ''))}" style="${st}"></label>` +
+    `<div style="margin-top:10px"><b>${t('dFields')}</b>${list || ` <span class="m">-</span>`}</div>` +
+    `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">` +
+    `<label style="grid-column:1/-1">${t('mkName')}<input data-dfa="name" maxlength="40" style="${st}"></label>` +
+    `<label>${t('mkUnit')}<input data-dfa="unit" maxlength="10" placeholder="₮ / 명 / 건" style="${st}"></label>` +
+    `<label>${t('dFieldKind')}<select data-dfa="kind" style="${st}"><option value="num">${t('dKindNum')}</option><option value="text">${t('dKindText')}</option></select></label>` +
+    `</div><button class="save" data-dfadd="${escapeHtml(s.site)}">${t('mkAddBtn')}</button><span class="m dfMsg"></span></details>`;
+}
+function repForm(site, r, date, extra) {
+  extra = extra || {};
+  const v = k => (r && r[k] != null) ? r[k] : (k === 'target' && extra.def_target != null ? extra.def_target : '');
   const num = k => `<label>${t('rep_' + k)}<input inputmode="${k === 'pos_diff' || k === 'balance' ? 'text' : 'numeric'}" data-k="${k}" value="${escapeHtml(fmtNum(v(k)))}"></label>`;
   const txt = k => `<label class="full">${t('rep_' + k)}<textarea data-k="${k}">${escapeHtml(String(v(k)))}</textarea></label>`;
-  return `<div class="grid">${repNums(site).map(num).join('')}${REP_TEXT.map(txt).join('')}</div>` +
+  return `<div class="grid">${repNums(site).map(num).join('')}${REP_TEXT.map(txt).join('')}</div>` + repFieldsHtml(extra.fields, true) +
     `<label class="ok"><input type="checkbox" data-k="settle_ok" ${r && r.settle_ok ? 'checked' : ''}>${t('repSettleQ')}</label>` +
     (r && r.gm_comment ? `<div class="kv"><span>${t('repGmComment')}</span>${escapeHtml(r.gm_comment)}</div>` : '') +
     (r && r.boss_comment ? `<div class="kv"><span>${t('repBossComment')}</span>${escapeHtml(r.boss_comment)}</div>` : '') +
@@ -786,13 +812,13 @@ function bossBox(kind, site, r) {
   return `<label class="ok"><input type="checkbox" data-bok="${escapeHtml(site)}" ${r.boss_ok ? 'checked' : ''}>${t(kind === 'w' ? 'kpiApprove' : 'repBossOk')}</label>` +
     `<label style="display:block;font-size:12px;color:#6b7280">${t('repBossComment')}<textarea data-bcm="${escapeHtml(site)}" style="width:100%;min-height:50px;padding:8px;border:1px solid #d1d5db;border-radius:8px;font-family:inherit;box-sizing:border-box">${escapeHtml(r.boss_comment || '')}</textarea></label>`;
 }
-function repView(site, r, date) {
+function repView(site, r, date, fields) {
   if (!r) return `<div class="empty">${t('repNone')}</div>`;
   const kv = k => r[k] ? `<div class="kv"><span>${t('rep_' + k)}</span>${escapeHtml(r[k])}</div>` : '';
   const nums = ['planned', 'headcount', 'new_members', 'renewals', 'churn', 'complaints'].concat(site === '센터' ? ['court_util'] : [])
     .map(k => `<span>${t('rep_' + k)} <b>${r[k] ?? '-'}${k === 'court_util' && r[k] != null ? '%' : ''}</b></span>`).join('');
   const pay = `<div class="hint">${t('rep_cash')} ${money(r.cash)} · ${t('rep_card')} ${money(r.card)} · ${t('rep_transfer')} ${money(r.transfer)} · ${t('rep_expense')} ${money(r.expense)} · ${t('rep_balance')} ${money(r.balance)} · ${t('rep_target')} ${money(r.target)}</div>`;
-  return pay + `<div class="sum">${nums}</div>` + REP_TEXT.map(kv).join('') +
+  return pay + `<div class="sum">${nums}</div>` + REP_TEXT.map(kv).join('') + repFieldsHtml(fields, false) +
     (r.by ? `<div class="hint">✍ ${escapeHtml(r.by)} · ${escapeHtml((r.updated_at || r.submitted_at || '').slice(11, 16))}</div>` : '') +
     (state.managerSite === '전체'
       ? `<label style="display:block;font-size:12px;color:#6b7280">${t('repGmComment')}<textarea data-gcm="${escapeHtml(site)}" style="width:100%;min-height:50px;padding:8px;border:1px solid #d1d5db;border-radius:8px;font-family:inherit;box-sizing:border-box">${escapeHtml(r.gm_comment || '')}</textarea></label>`
@@ -819,7 +845,7 @@ async function renderDaily() {
                       : `<span class="badge">${t('repMissing')}</span>`;
     return `<div class="card rep"><h3>📊 ${t(SITE_KEY[s.site] || 'siteFit')}${badge}</h3>` +
       repTasks(s.tasks) + repSummary(rep) + repChecklist(s.checklist) + repPhotoBlock(s.site, s.photos, (d.photoable || []).includes(s.site)) +
-      (edit ? repForm(s.site, rep, date) : repView(s.site, rep, date)) + `</div>`;
+      (edit ? repForm(s.site, rep, date, s) : repView(s.site, rep, date, s.fields)) + repCfgHtml(s) + `</div>`;
   }).join('') + (!(d.editable || []).length && !state.isBoss ? `<div class="hint">🔒 ${t('pastLocked')}</div>` : '');
 
   bindExBtns(el);
@@ -830,7 +856,8 @@ async function renderDaily() {
   });
   const save = el.querySelector('[data-save]');
   if (save) save.onclick = async () => {
-    const body = { date: save.dataset.date, ...collect(save.closest('.card')) };
+    const body = { date: save.dataset.date, ...collect(save.closest('.card')), custom: {} };
+    save.closest('.card').querySelectorAll('[data-dk]').forEach(i => { body.custom[i.dataset.dk] = i.value; });
     save.disabled = true;
     const res = await api('/daily', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     save.disabled = false;
@@ -850,6 +877,31 @@ async function renderDaily() {
     }
   });
   bindBoss(el, '/daily/boss', { date });
+  // 대표 설정
+  el.querySelectorAll('[data-ddef]').forEach(i => i.onchange = async () => {
+    const res = await api('/daily/default', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ site: i.dataset.ddef, target: i.value }) });
+    if (res.ok) { flashSaved(); i.style.borderColor = '#16a34a'; } else i.style.borderColor = '#dc2626';
+  });
+  el.querySelectorAll('[data-dfadd]').forEach(b => b.onclick = async () => {
+    const box = b.closest('.dcfg');
+    const body = { site: b.dataset.dfadd };
+    box.querySelectorAll('[data-dfa]').forEach(i => { body[i.dataset.dfa] = i.value; });
+    const m = box.querySelector('.dfMsg');
+    if (!String(body.name || '').trim()) { m.textContent = t('mkNeedName'); m.style.color = '#dc2626'; return; }
+    b.disabled = true;
+    const res = await api('/daily/field', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    b.disabled = false;
+    if (res.ok) { flashSaved(); render(); } else { m.textContent = t('loginFail'); m.style.color = '#dc2626'; }
+  });
+  el.querySelectorAll('[data-dfdel]').forEach(b => b.onclick = async () => {
+    if (!b.classList.contains('ask')) {
+      b.classList.add('ask'); b.textContent = t('mkDelAsk');
+      setTimeout(() => { if (b.isConnected) { b.classList.remove('ask'); b.textContent = t('mkDel'); } }, 4000);
+      return;
+    }
+    const res = await api(`/daily/field/${b.dataset.dfdel}`, { method: 'DELETE' });
+    if (res.ok) { flashSaved(); render(); }
+  });
   el.querySelectorAll('[data-gcm]').forEach(c => c.onblur = () =>
     api('/daily/gm', { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ site: c.dataset.gcm, date, gm_comment: c.value }) }).then(flashSaved));
