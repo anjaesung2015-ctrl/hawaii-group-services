@@ -260,11 +260,11 @@ module.exports = function mountMonthKpi(router, db, { bizToday, daily, chk, kpiI
     res.json({ ok: true, from, had_prev: prev.size > 0, ...view(b.site, month) });
   });
 
-  // KPI 추가 — 대표·사장님만
+  // KPI 추가 — 대표·사장님, 그 사업장 매니저
   router.post('/kpi-month/custom', (req, res) => {
-    if (!req.rsess.isBoss) return res.status(403).json({ error: 'boss_only' });
     const b = req.body || {};
     if (!SITES.includes(b.site)) return res.status(400).json({ error: 'bad_site' });
+    if (!sitesFor(req).includes(b.site)) return res.status(403).json({ error: 'forbidden' });   // 대표·그 사업장 매니저
     const name = String(b.name || '').trim().slice(0, 40);
     if (!name) return res.status(400).json({ error: 'no_name' });
     const dir = b.dir === DOWN ? DOWN : UP;
@@ -300,9 +300,9 @@ module.exports = function mountMonthKpi(router, db, { bizToday, daily, chk, kpiI
 
   // 추가 KPI 빼기 — 이번 달부터 안 보인다 (전에 저장한 달엔 남는다)
   router.delete('/kpi-month/custom/:id', (req, res) => {
-    if (!req.rsess.isBoss) return res.status(403).json({ error: 'boss_only' });
-    const c = db.prepare("SELECT id FROM report_kpi_custom WHERE id=?").get(Number(req.params.id));
+    const c = db.prepare("SELECT id, site FROM report_kpi_custom WHERE id=?").get(Number(req.params.id));
     if (!c) return res.status(404).json({ error: 'not_found' });
+    if (!sitesFor(req).includes(c.site)) return res.status(403).json({ error: 'forbidden' });
     db.prepare("UPDATE report_kpi_custom SET is_active=0 WHERE id=?").run(c.id);
     db.prepare("DELETE FROM report_kpi_month WHERE kpi=? AND month>=?").run('x' + c.id, bizToday().slice(0, 7));
     res.json({ ok: true });

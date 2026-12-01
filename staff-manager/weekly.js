@@ -155,11 +155,11 @@ module.exports = function mountWeekly(router, db, { bizToday, notify, bossRowId,
     res.json({ ok: true, created: !prev, notified });
   });
 
-  // 대표: 주간 KPI 추가·빼기
+  // 주간 KPI 추가·빼기 — 대표, 그 사업장 매니저 (기본 목표는 대표만)
   router.post('/weekly/custom', (req, res) => {
-    if (!req.rsess.isBoss) return res.status(403).json({ error: 'boss_only' });
     const b = req.body || {};
     if (!daily.SITES.includes(b.site)) return res.status(400).json({ error: 'bad_site' });
+    if (!daily.whoSees(req).includes(b.site)) return res.status(403).json({ error: 'forbidden' });   // 대표·그 사업장 매니저
     const name = String(b.name || '').trim().slice(0, 40);
     if (!name) return res.status(400).json({ error: 'no_name' });
     const target = toNum(b.target);
@@ -179,9 +179,9 @@ module.exports = function mountWeekly(router, db, { bizToday, notify, bossRowId,
     res.json({ ok: true });
   });
   router.delete('/weekly/custom/:id', (req, res) => {
-    if (!req.rsess.isBoss) return res.status(403).json({ error: 'boss_only' });
-    const c = db.prepare("SELECT id FROM report_weekly_custom WHERE id=?").get(Number(req.params.id));
+    const c = db.prepare("SELECT id, site FROM report_weekly_custom WHERE id=?").get(Number(req.params.id));
     if (!c) return res.status(404).json({ error: 'not_found' });
+    if (!daily.whoSees(req).includes(c.site)) return res.status(403).json({ error: 'forbidden' });
     db.prepare("UPDATE report_weekly_custom SET is_active=0 WHERE id=?").run(c.id);
     res.json({ ok: true });
   });

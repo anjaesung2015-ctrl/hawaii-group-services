@@ -278,11 +278,11 @@ module.exports = function mountDailyReport(router, db, { bizToday, notify, bossR
     db.prepare("INSERT INTO report_daily_cfg (site, target) VALUES (?,?) ON CONFLICT(site) DO UPDATE SET target=excluded.target").run(b.site, n);
     res.json({ ok: true });
   });
-  // 대표: 일일보고 항목 추가·빼기
+  // 일일보고 항목 추가·빼기 — 대표, 그 사업장 매니저 (기본 하루 목표는 대표만)
   router.post('/daily/field', (req, res) => {
-    if (!req.rsess.isBoss) return res.status(403).json({ error: 'boss_only' });
     const b = req.body || {};
     if (!SITES.includes(b.site)) return res.status(400).json({ error: 'bad_site' });
+    if (!whoSees(req).includes(b.site)) return res.status(403).json({ error: 'forbidden' });   // 대표·그 사업장 매니저
     const name = String(b.name || '').trim().slice(0, 40);
     if (!name) return res.status(400).json({ error: 'no_name' });
     const r = db.prepare("INSERT INTO report_daily_field (site, name, unit, kind) VALUES (?,?,?,?)")
@@ -290,9 +290,9 @@ module.exports = function mountDailyReport(router, db, { bizToday, notify, bossR
     res.json({ ok: true, key: 'f' + r.lastInsertRowid });
   });
   router.delete('/daily/field/:id', (req, res) => {
-    if (!req.rsess.isBoss) return res.status(403).json({ error: 'boss_only' });
-    const f = db.prepare("SELECT id FROM report_daily_field WHERE id=?").get(Number(req.params.id));
+    const f = db.prepare("SELECT id, site FROM report_daily_field WHERE id=?").get(Number(req.params.id));
     if (!f) return res.status(404).json({ error: 'not_found' });
+    if (!whoSees(req).includes(f.site)) return res.status(403).json({ error: 'forbidden' });
     db.prepare("UPDATE report_daily_field SET is_active=0 WHERE id=?").run(f.id);
     res.json({ ok: true });
   });

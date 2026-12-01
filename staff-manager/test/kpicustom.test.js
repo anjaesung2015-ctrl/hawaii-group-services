@@ -43,13 +43,18 @@ test('대표가 KPI 추가 → 그 사업장에만 생기고, 매니저가 목�
   });
 });
 
-test('매니저는 KPI 추가·빼기 못 함, 이름 없으면 거절', async () => {
+test('매니저는 자기 사업장만 KPI 추가·빼기, 이름 없으면 거절', async () => {
   await withServer(async ({ call, ck, ids, B }) => {
-    assert.strictEqual((await call('POST', '/kpi-month/custom', ck(ids.guen), { site: '피트니스', name: 'a' })).status, 403);
+    assert.strictEqual((await call('POST', '/kpi-month/custom', ck(ids.guen), { site: '센터', name: 'a' })).status, 403);   // 남의 사업장
+    const mine = (await (await call('POST', '/kpi-month/custom', ck(ids.guen), { site: '피트니스', name: 'PT', target: 5 })).json()).key;
+    assert.ok((await items(call, B, '피트니스')).some(i => i.key === mine));
+    assert.strictEqual((await call('DELETE', `/kpi-month/custom/${mine.slice(1)}`, ck(ids.tol))).status, 403);
+    assert.strictEqual((await call('DELETE', `/kpi-month/custom/${mine.slice(1)}`, ck(ids.guen))).status, 200);
     assert.strictEqual((await call('POST', '/kpi-month/custom', B, { site: '피트니스', name: '  ' })).status, 400);
     assert.strictEqual((await call('POST', '/kpi-month/custom', B, { site: '없음', name: 'a' })).status, 400);
     const { key } = await (await call('POST', '/kpi-month/custom', B, { site: '센터', name: '카페 매출', unit: '₮' })).json();
-    assert.strictEqual((await call('DELETE', `/kpi-month/custom/${key.slice(1)}`, ck(ids.tol))).status, 403);
+    assert.strictEqual((await call('DELETE', `/kpi-month/custom/${key.slice(1)}`, ck(ids.guen))).status, 403);
+    assert.strictEqual((await call('DELETE', `/kpi-month/custom/${key.slice(1)}`, ck(ids.tol))).status, 200);
   });
 });
 
@@ -78,7 +83,7 @@ test('달 중간에 추가해도 기본 목표가 보이고, 지난달 목표 �
   });
 });
 
-test('화면: 근태·인사 탭은 누구에게도 안 보이고, KPI 추가 칸은 대표만', () => {
+test('화면: 근태·인사 탭은 누구에게도 안 보이고, KPI 추가 칸은 대표·매니저만', () => {
   const ctx = loadApp();
   const hidden = vm.runInContext('tabHidden', ctx);
   for (const boss of [true, false]) {
@@ -88,7 +93,9 @@ test('화면: 근태·인사 탭은 누구에게도 안 보이고, KPI 추가 �
   }
   const addHtml = vm.runInContext('mkAddHtml', ctx);
   ctx.state.isBoss = false;
-  assert.strictEqual(addHtml(), '');
+  assert.ok(addHtml().includes('data-mkadd'));   // 매니저도 추가
+  ctx.state.managerSite = null;
+  assert.strictEqual(addHtml(), '');             // 일반 직원은 없음
   ctx.state.isBoss = true;
   assert.ok(addHtml().includes('data-mkadd'));
   const row = vm.runInContext('mkRowHtml', ctx)({ key: 'x3', cid: 3, custom: true, name: 'PT', unit: '건', dir: 'up', area: 'sales', method: '', owner: '대표', target: 1, actual: null }, true);
