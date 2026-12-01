@@ -2,6 +2,7 @@
 // 월요일: 매니저가 이번 주 목표·핵심 과제 3개를 올리고 대표가 승인한다.
 // 주중: 과제 진행 상황을 고친다. 토요일: 잘된 점·문제·다음 주 계획(주간 결산)을 적는다.
 // 매출 실적은 그 주 일일보고 합계로 자동 계산한다.
+const { rateOf, statusOf } = require('./monthkpi');
 const NUM = ['target', 'new_members', 'renewal_rate', 'churn', 'court_util'];
 const TEXT = ['last_result', 'good', 'problems', 'next_plan'];
 
@@ -31,6 +32,30 @@ module.exports = function mountWeekly(router, db, { bizToday, notify, bossRowId,
 
   const isDate = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
 
+  // 대표가 추가한 주간 KPI — 값은 report_weekly.custom(JSON {키:{target,actual}})에 둔다. 키는 'w'+id
+  if (!db.prepare("PRAGMA table_info(report_weekly)").all().some(c => c.name === 'custom')) db.exec("ALTER TABLE report_weekly ADD COLUMN custom TEXT");
+  db.exec(`CREATE TABLE IF NOT EXISTS report_weekly_custom (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    site TEXT NOT NULL,
+    name TEXT NOT NULL,
+    unit TEXT NOT NULL DEFAULT '',
+    dir TEXT NOT NULL DEFAULT 'up',
+    is_active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT DEFAULT (datetime('now','localtime'))
+  )`);
+  const parseCustom = (s) => { try { const o = JSON.parse(s || '{}'); return (o && typeof o === 'object') ? o : {}; } catch (e) { return {}; } };
+  // 이 주에 보일 추가 KPI: 지금 쓰는 것 + 이 주에 값이 저장된 것(뺐어도 기록은 보인다)
+  function customsOf(site, saved) {
+    return db.prepare("SELECT * FROM report_weekly_custom WHERE site=? ORDER BY id").all(site)
+      .filter(c => c.is_active || saved['w' + c.id])
+      .map(c => {
+        const v = saved['w' + c.id] || {};
+        const target = v.target ?? null, actual = v.actual ?? null;
+        const rate = rateOf(c.dir, target, actual);
+        return { key: 'w' + c.id, id: c.id, name: c.name, unit: c.unit, dir: c.dir, target, actual, rate, status: statusOf(rate) };
+      });
+  }
+
   // 그 주 월~토 일일보고 합계
   function actualOf(site, week) {
     const end = daily.addDays(week, 5);
@@ -43,12 +68,13 @@ module.exports = function mountWeekly(router, db, { bizToday, notify, bossRowId,
   function view(site, week) {
     const r = db.prepare("SELECT * FROM report_weekly WHERE site=? AND week_start=?").get(site, week);
     const a = actualOf(site, week);
-    if (!r) return { kpi: null, ...a, rate: null };
+    const customs = customsOf(site, r ? parseCustom(r.custom) : {});
+    if (!r) return { kpi: null, ...a, rate: null, customs };
     let tasks = [];
     try { tasks = JSON.parse(r.tasks || '[]'); } catch (e) { tasks = []; }
     const by = r.staff_id ? db.prepare("SELECT name FROM report_users WHERE id=?").get(r.staff_id)?.name : null;
     const rate = (a.actual != null && r.target) ? Math.round(a.actual / r.target * 100) : null;
-    return { kpi: { ...r, tasks, by: by || null }, ...a, rate };
+    return { kpi: { ...r, tasks, by: by || null }, ...a, rate, customs };
   }
 
   // 매니저는 이번 주와 지난주(월요일에 지난주 결과를 마무리) 것만 쓴다
@@ -97,8 +123,18 @@ module.exports = function mountWeekly(router, db, { bizToday, notify, bossRowId,
     vals.tasks = JSON.stringify(tasks);
     const sid = Number(req.rsess.staff_id);
 
-    const prev = db.prepare("SELECT id FROM report_weekly WHERE site=? AND week_start=?").get(site, week);
-    const cols = [...NUM, ...TEXT, 'tasks'];
+    const prev = db.prepare("SELECT id, custom FROM report_weekly WHERE site=? AND week_start=?").get(site, week);
+    // 추가 KPI 목표·실적
+    const custom = {};
+    const bc = (b.custom && typeof b.custom === 'object') ? b.custom : {};
+    for (const c of customsOf(site, prev ? parseCustom(prev.custom) : {})) {
+      const v = bc[c.key] || {};
+      const target = toNum(v.target), actual = toNum(v.actual);
+      if (target === undefined || actual === undefined) return res.status(400).json({ error: 'bad_number', field: c.key });
+      if (target != null || actual != null) custom[c.key] = { target, actual };
+    }
+    vals.custom = JSON.stringify(custom);
+    const cols = [...NUM, ...TEXT, 'tasks', 'custom'];
     if (prev) {
       db.prepare("UPDATE report_weekly SET " + cols.map(c => c + '=?').join(', ') + ", staff_id=?, updated_at=datetime('now','localtime') WHERE id=?")
         .run(...cols.map(c => vals[c]), sid, prev.id);
@@ -115,6 +151,25 @@ module.exports = function mountWeekly(router, db, { bizToday, notify, bossRowId,
       try { await notify(bossRowId(), lines.join('\n'), '주간 KPI'); notified = true; } catch (e) { /* 받을 곳 없음 */ }
     }
     res.json({ ok: true, created: !prev, notified });
+  });
+
+  // 대표: 주간 KPI 추가·빼기
+  router.post('/weekly/custom', (req, res) => {
+    if (!req.rsess.isBoss) return res.status(403).json({ error: 'boss_only' });
+    const b = req.body || {};
+    if (!daily.SITES.includes(b.site)) return res.status(400).json({ error: 'bad_site' });
+    const name = String(b.name || '').trim().slice(0, 40);
+    if (!name) return res.status(400).json({ error: 'no_name' });
+    const r = db.prepare("INSERT INTO report_weekly_custom (site, name, unit, dir) VALUES (?,?,?,?)")
+      .run(b.site, name, String(b.unit || '').trim().slice(0, 10), b.dir === 'down' ? 'down' : 'up');
+    res.json({ ok: true, key: 'w' + r.lastInsertRowid });
+  });
+  router.delete('/weekly/custom/:id', (req, res) => {
+    if (!req.rsess.isBoss) return res.status(403).json({ error: 'boss_only' });
+    const c = db.prepare("SELECT id FROM report_weekly_custom WHERE id=?").get(Number(req.params.id));
+    if (!c) return res.status(404).json({ error: 'not_found' });
+    db.prepare("UPDATE report_weekly_custom SET is_active=0 WHERE id=?").run(c.id);
+    res.json({ ok: true });
   });
 
   router.patch('/weekly/boss', (req, res) => {

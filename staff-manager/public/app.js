@@ -893,6 +893,29 @@ function kpiTaskRows(tasks, edit) {
         `${x.goal ? ` <span class="m">· ${escapeHtml(x.goal)}</span>` : ''}${x.due ? ` <span class="m">· ${escapeHtml(x.due)}</span>` : ''}` +
         `${x.progress ? `<div class="src">${escapeHtml(x.progress)}</div>` : ''}</span></div>` : '')).join('') + `</div>`;
 }
+// 대표가 추가한 주간 KPI 줄 — 매니저는 목표·실적 입력, 나머지는 보기
+function wkCustomRows(customs, edit) {
+  if (!customs || !customs.length) return '';
+  const del = c => state.isBoss ? ` <button data-wkdel="${c.id}" style="border:1px solid #fca5a5;background:#fff;color:#dc2626;border-radius:6px;padding:1px 8px;font-size:12px">${t('mkDel')}</button>` : '';
+  const nm = c => `<b>${escapeHtml(c.name)}</b>${c.unit ? ` <span class="m">(${escapeHtml(c.unit)})</span>` : ''} <span class="tag ${c.dir === 'down' ? 'dn' : ''}">${t(c.dir === 'down' ? 'mkDown' : 'mkUp')}</span>`;
+  const res = c => `${c.rate != null ? ` <b>${c.rate}%</b>` : ''}${c.status ? ` <span class="st ${c.status}">${t('st_' + c.status)}</span>` : ''}`;
+  return `<div class="ktasks"><b>📌 ${t('wkCustomTitle')}</b>` + customs.map(c => edit
+    ? `<div class="ktask" data-ck="${escapeHtml(c.key)}"><span style="flex-basis:100%">${nm(c)}${res(c)}</span>` +
+      `<input data-cf="target" inputmode="decimal" placeholder="${t('mkTarget')}" value="${escapeHtml(fmtNum(c.target ?? ''))}">` +
+      `<input data-cf="actual" inputmode="decimal" placeholder="${t('mkActual')}" value="${escapeHtml(fmtNum(c.actual ?? ''))}"></div>`
+    : `<div class="ov"><span class="tx">${nm(c)} · ${t('mkActual')} <b>${c.actual != null ? fmtNum(c.actual) : '-'}</b> / ${t('mkTarget')} ${c.target != null ? fmtNum(c.target) : '-'}${res(c)}${del(c)}</span></div>`).join('') + `</div>`;
+}
+// 대표: 주간 KPI 추가 칸 (사업장마다)
+function wkAddHtml(site) {
+  if (!state.isBoss) return '';
+  const st = 'width:100%;padding:8px;border:1px solid #d1d5db;border-radius:8px;box-sizing:border-box;font-family:inherit';
+  return `<details class="wkadd" style="margin-top:10px"><summary style="cursor:pointer;font-weight:600;color:#2563eb">${t('mkAddTitle')}</summary>` +
+    `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">` +
+    `<label style="grid-column:1/-1">${t('mkName')}<input data-wka="name" maxlength="40" style="${st}"></label>` +
+    `<label>${t('mkUnit')}<input data-wka="unit" maxlength="10" placeholder="₮ / % / 명 / 건" style="${st}"></label>` +
+    `<label>${t('mkDirLabel')}<select data-wka="dir" style="${st}"><option value="up">${t('mkUp')}</option><option value="down">${t('mkDown')}</option></select></label>` +
+    `</div><button class="save" data-wkadd="${escapeHtml(site)}">${t('mkAddBtn')}</button><span class="m wkAddMsg"></span></details>`;
+}
 function kpiForm(site, k, week) {
   const v = key => (k && k[key] != null) ? k[key] : '';
   const num = key => `<label>${t('kpi_' + key)}<input inputmode="numeric" data-k="${key}" value="${escapeHtml(fmtNum(v(key)))}"></label>`;
@@ -928,7 +951,8 @@ async function renderWeekly() {
     const badge = k ? `<span class="badge ${k.boss_ok ? 'on' : ''}">${k.boss_ok ? t('kpiApproved') : t('kpiWaiting')}</span>`
                     : `<span class="badge">${t('repMissing')}</span>`;
     return `<div class="card rep"><h3>📈 ${t(SITE_KEY[s.site] || 'siteFit')}${badge}</h3>` + kpiSummary(s) +
-      (edit ? kpiForm(s.site, k, w.week) : kpiView(s.site, k)) + `</div>`;
+      wkCustomRows(s.customs, edit) +
+      (edit ? kpiForm(s.site, k, w.week) : kpiView(s.site, k)) + wkAddHtml(s.site) + `</div>`;
   }).join('');
 
   el.querySelectorAll('[data-wk]').forEach(b => b.onclick = () => {
@@ -940,6 +964,11 @@ async function renderWeekly() {
   if (save) save.onclick = async () => {
     const box = save.closest('.card');
     const body = { week: save.dataset.week, ...collect(box) };
+    body.custom = {};
+    box.querySelectorAll('[data-ck]').forEach(row => {
+      const o = {}; row.querySelectorAll('[data-cf]').forEach(i => { o[i.dataset.cf] = i.value; });
+      body.custom[row.dataset.ck] = o;
+    });
     body.tasks = [...box.querySelectorAll('[data-ti]')].map(row => {
       const o = {};
       row.querySelectorAll('[data-tf]').forEach(i => { o[i.dataset.tf] = i.type === 'checkbox' ? i.checked : i.value; });
@@ -953,6 +982,26 @@ async function renderWeekly() {
     else if (msg) { msg.style.color = '#dc2626'; msg.textContent = res.status === 400 ? t('repBadNum') : t('loginFail'); }
   };
   bindBoss(el, '/weekly/boss', { week: w.week });
+  el.querySelectorAll('[data-wkadd]').forEach(b => b.onclick = async () => {
+    const box = b.closest('.wkadd');
+    const body = { site: b.dataset.wkadd };
+    box.querySelectorAll('[data-wka]').forEach(i => { body[i.dataset.wka] = i.value; });
+    const m = box.querySelector('.wkAddMsg');
+    if (!String(body.name || '').trim()) { m.textContent = t('mkNeedName'); m.style.color = '#dc2626'; return; }
+    b.disabled = true;
+    const res = await api('/weekly/custom', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    b.disabled = false;
+    if (res.ok) { flashSaved(); render(); } else { m.textContent = t('loginFail'); m.style.color = '#dc2626'; }
+  });
+  el.querySelectorAll('[data-wkdel]').forEach(b => b.onclick = async () => {
+    if (!b.classList.contains('ask')) {
+      b.classList.add('ask'); b.textContent = t('mkDelAsk');
+      setTimeout(() => { if (b.isConnected) { b.classList.remove('ask'); b.textContent = t('mkDel'); } }, 4000);
+      return;
+    }
+    const res = await api(`/weekly/custom/${b.dataset.wkdel}`, { method: 'DELETE' });
+    if (res.ok) { flashSaved(); render(); }
+  });
 }
 
 // ---- 월간 KPI (사업장 탭 · 월 선택 · 목표/실적 입력 → 달성률·상태 자동) ----
