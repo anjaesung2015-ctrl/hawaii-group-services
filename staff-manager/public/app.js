@@ -755,7 +755,7 @@ function repCfgHtml(s) {
   if (!canAddKpi()) return '';
   const st = 'width:100%;padding:8px;border:1px solid #d1d5db;border-radius:8px;box-sizing:border-box;font-family:inherit';
   const list = (s.fields || []).map(f => `<div class="ov"><span class="tx">📌 ${escapeHtml(f.name)}${f.unit ? ` <span class="m">(${escapeHtml(f.unit)})</span>` : ''} <span class="tag">${t(f.kind === 'text' ? 'dKindText' : 'dKindNum')}</span> ` +
-    `<button data-dfdel="${f.id}" style="border:1px solid #fca5a5;background:#fff;color:#dc2626;border-radius:6px;padding:1px 8px;font-size:12px">${t('mkDel')}</button></span></div>`).join('');
+    (canDelKpi(f) ? `<button data-dfdel="${f.id}" style="border:1px solid #fca5a5;background:#fff;color:#dc2626;border-radius:6px;padding:1px 8px;font-size:12px">${t('mkDel')}</button>` : `<span class="m">🔒 ${t('bossAdded')}</span>`) + `</span></div>`).join('');
   return `<details class="dcfg" style="margin-top:12px"><summary style="cursor:pointer;font-weight:600;color:#2563eb">${t('dCfgTitle')}</summary>` +
     (state.isBoss ? `<label style="display:block;margin-top:8px">${t('dDefTarget')}<input data-ddef="${escapeHtml(s.site)}" inputmode="numeric" value="${escapeHtml(fmtNum(s.def_target ?? ''))}" style="${st}"></label>` : '') +
     `<div style="margin-top:10px"><b>${t('dFields')}</b>${list || ` <span class="m">-</span>`}</div>` +
@@ -948,7 +948,7 @@ function kpiTaskRows(tasks, edit) {
 // 대표가 추가한 주간 KPI 줄 — 매니저는 목표·실적 입력, 나머지는 보기
 function wkCustomRows(customs, edit) {
   if (!customs || !customs.length) return '';
-  const del = c => canAddKpi() ? ` <button data-wkdel="${c.id}" style="border:1px solid #fca5a5;background:#fff;color:#dc2626;border-radius:6px;padding:1px 8px;font-size:12px">${t('mkDel')}</button>` : '';
+  const del = c => canDelKpi(c) ? ` <button data-wkdel="${c.id}" style="border:1px solid #fca5a5;background:#fff;color:#dc2626;border-radius:6px;padding:1px 8px;font-size:12px">${t('mkDel')}</button>` : '';
   const nm = c => `<b>${escapeHtml(c.name)}</b>${c.unit ? ` <span class="m">(${escapeHtml(c.unit)})</span>` : ''} <span class="tag ${c.dir === 'down' ? 'dn' : ''}">${t(c.dir === 'down' ? 'mkDown' : 'mkUp')}</span>`;
   const res = c => `${c.rate != null ? ` <b>${c.rate}%</b>` : ''}${c.status ? ` <span class="st ${c.status}">${t('st_' + c.status)}</span>` : ''}`;
   return `<div class="ktasks"><b>📌 ${t('wkCustomTitle')}</b>` + customs.map(c => edit
@@ -1191,6 +1191,8 @@ function bindKin(el, d) {
 // KPI 뜻과 계산 예시 — 탭 맨 위 (접을 수 있다)
 // KPI·일일보고 항목 추가·빼기 — 대표와 매니저
 function canAddKpi() { return !!(state.isBoss || state.managerSite); }
+// 빼기: 대표는 전부, 매니저는 대표가 추가한 것 빼고
+function canDelKpi(x) { return state.isBoss || (canAddKpi() && !(x && x.by_boss)); }
 // KPI 추가 칸
 function mkAddHtml() {
   if (!canAddKpi()) return '';
@@ -1229,9 +1231,9 @@ function mkRowHtml(it, edit) {
       ? t('mkAutoFrom', { v: mkFmt(it.auto_val, it.unit) + (it.unit === '₮' ? '₮' : it.unit === '%' ? '%' : ''), src: t(it.auto_from === 'att' ? 'mkSrcAtt' : it.auto_from === 'staff' ? 'mkSrcStaff' : 'mkSrcDaily', { n: it.auto_days }) })
       : t([].concat(it.src).every(x => x === 'att_late') ? 'mkAutoNoneAtt' : 'mkAutoNone')}${it.actual_src === 'manual' ? ` · ${t('mkManualWins')}` : ''}</div>` : '';
   return `<div class="mkrow ${it.status || ''}" data-key="${escapeHtml(it.key)}" data-dir="${it.dir}" data-unit="${escapeHtml(it.unit)}"${it.auto ? ` data-auto="${escapeHtml(it.auto.join(','))}"` : ''}${it.auto_val != null ? ` data-autoval="${it.auto_val}"` : ''}>
-    <div class="mkhead"><b>${escapeHtml(name)}</b>${it.unit ? ` <span class="m">(${escapeHtml(it.unit)})</span>` : ''}${it.custom ? ` <span class="tag new">${t('mkCustom')}</span>` : ''}
+    <div class="mkhead"><b>${escapeHtml(name)}</b>${it.unit ? ` <span class="m">(${escapeHtml(it.unit)})</span>` : ''}${it.custom ? ` <span class="tag new">${t(it.by_boss ? 'bossAdded' : 'mkCustom')}</span>` : ''}
       <span class="tag">${t('area_' + it.area)}</span><span class="tag ${it.dir === 'down' ? 'dn' : ''}">${t(it.dir === 'down' ? 'mkDown' : 'mkUp')}</span></div>
-    <div class="mkmeta">${method ? escapeHtml(method) + ' · ' : ''}${t('mkOwner')} ${escapeHtml(owner)}${(it.custom && canAddKpi()) ? ` <button class="mkdel" data-mkdel="${it.cid}" style="margin-left:6px;border:1px solid #fca5a5;background:#fff;color:#dc2626;border-radius:6px;padding:2px 8px;font-size:12px">${t('mkDel')}</button>` : ''}</div>
+    <div class="mkmeta">${method ? escapeHtml(method) + ' · ' : ''}${t('mkOwner')} ${escapeHtml(owner)}${(it.custom && canDelKpi(it)) ? ` <button class="mkdel" data-mkdel="${it.cid}" style="margin-left:6px;border:1px solid #fca5a5;background:#fff;color:#dc2626;border-radius:6px;padding:2px 8px;font-size:12px">${t('mkDel')}</button>` : ''}</div>
     ${ex ? `<div class="mkex">${t('mkExLabel')} ${escapeHtml(ex)}</div>` : ''}
     <div class="mkvals"><label>${t('mkTarget')}${inp('target', it.target)}</label><label>${t('mkActual')}${actual}</label>
       <div class="mkres"><span class="mkrate">${it.rate == null ? '' : it.rate + '%'}</span>${it.status ? `<span class="st ${it.status}">${t('st_' + it.status)}</span>` : ''}</div></div>

@@ -45,6 +45,8 @@ module.exports = function mountWeekly(router, db, { bizToday, notify, bossRowId,
   )`);
   // 기본 목표 — 매니저가 그 주 목표를 따로 안 넣으면 이 값
   if (!db.prepare("PRAGMA table_info(report_weekly_custom)").all().some(c => c.name === 'target')) db.exec("ALTER TABLE report_weekly_custom ADD COLUMN target REAL");
+  // 대표가 추가한 것은 매니저가 못 뺀다
+  if (!db.prepare("PRAGMA table_info(report_weekly_custom)").all().some(c => c.name === 'by_boss')) db.exec("ALTER TABLE report_weekly_custom ADD COLUMN by_boss INTEGER NOT NULL DEFAULT 0");
   const parseCustom = (s) => { try { const o = JSON.parse(s || '{}'); return (o && typeof o === 'object') ? o : {}; } catch (e) { return {}; } };
   // 이 주에 보일 추가 KPI: 지금 쓰는 것 + 이 주에 값이 저장된 것(뺐어도 기록은 보인다)
   function customsOf(site, saved) {
@@ -54,7 +56,7 @@ module.exports = function mountWeekly(router, db, { bizToday, notify, bossRowId,
         const v = saved['w' + c.id] || {};
         const target = v.target ?? c.target ?? null, actual = v.actual ?? null;
         const rate = rateOf(c.dir, target, actual);
-        return { key: 'w' + c.id, id: c.id, name: c.name, unit: c.unit, dir: c.dir, target, def_target: c.target ?? null, actual, rate, status: statusOf(rate) };
+        return { key: 'w' + c.id, id: c.id, name: c.name, unit: c.unit, dir: c.dir, by_boss: !!c.by_boss, target, def_target: c.target ?? null, actual, rate, status: statusOf(rate) };
       });
   }
 
@@ -164,8 +166,8 @@ module.exports = function mountWeekly(router, db, { bizToday, notify, bossRowId,
     if (!name) return res.status(400).json({ error: 'no_name' });
     const target = toNum(b.target);
     if (target === undefined) return res.status(400).json({ error: 'bad_number' });
-    const r = db.prepare("INSERT INTO report_weekly_custom (site, name, unit, dir, target) VALUES (?,?,?,?,?)")
-      .run(b.site, name, String(b.unit || '').trim().slice(0, 10), b.dir === 'down' ? 'down' : 'up', target);
+    const r = db.prepare("INSERT INTO report_weekly_custom (site, name, unit, dir, target, by_boss) VALUES (?,?,?,?,?,?)")
+      .run(b.site, name, String(b.unit || '').trim().slice(0, 10), b.dir === 'down' ? 'down' : 'up', target, req.rsess.isBoss ? 1 : 0);
     res.json({ ok: true, key: 'w' + r.lastInsertRowid });
   });
   // 기본 목표 바꾸기 — 매니저가 목표를 따로 넣지 않은 주에 적용
@@ -179,9 +181,10 @@ module.exports = function mountWeekly(router, db, { bizToday, notify, bossRowId,
     res.json({ ok: true });
   });
   router.delete('/weekly/custom/:id', (req, res) => {
-    const c = db.prepare("SELECT id, site FROM report_weekly_custom WHERE id=?").get(Number(req.params.id));
+    const c = db.prepare("SELECT id, site, by_boss FROM report_weekly_custom WHERE id=?").get(Number(req.params.id));
     if (!c) return res.status(404).json({ error: 'not_found' });
     if (!daily.whoSees(req).includes(c.site)) return res.status(403).json({ error: 'forbidden' });
+    if (c.by_boss && !req.rsess.isBoss) return res.status(403).json({ error: 'boss_added' });
     db.prepare("UPDATE report_weekly_custom SET is_active=0 WHERE id=?").run(c.id);
     res.json({ ok: true });
   });

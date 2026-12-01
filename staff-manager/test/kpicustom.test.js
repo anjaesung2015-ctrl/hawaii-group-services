@@ -54,7 +54,8 @@ test('매니저는 자기 사업장만 KPI 추가·빼기, 이름 없으면 거�
     assert.strictEqual((await call('POST', '/kpi-month/custom', B, { site: '없음', name: 'a' })).status, 400);
     const { key } = await (await call('POST', '/kpi-month/custom', B, { site: '센터', name: '카페 매출', unit: '₮' })).json();
     assert.strictEqual((await call('DELETE', `/kpi-month/custom/${key.slice(1)}`, ck(ids.guen))).status, 403);
-    assert.strictEqual((await call('DELETE', `/kpi-month/custom/${key.slice(1)}`, ck(ids.tol))).status, 200);
+    assert.strictEqual((await call('DELETE', `/kpi-month/custom/${key.slice(1)}`, ck(ids.tol))).status, 403);   // 대표가 추가한 것
+    assert.strictEqual((await call('DELETE', `/kpi-month/custom/${key.slice(1)}`, B)).status, 200);
   });
 });
 
@@ -137,4 +138,43 @@ test('화면: 기본 목표 칸은 대표만', () => {
   assert.ok(row(it, true).includes('data-mkdef="renew"'));
   ctx.state.isBoss = false;
   assert.ok(!row(it, true).includes('data-mkdef'));
+});
+
+test('대표가 추가한 건 매니저가 못 뺀다 (월간·주간·일일), 매니저가 추가한 건 뺄 수 있다', async () => {
+  await withServer(async ({ call, ck, ids, B }) => {
+    const G = ck(ids.guen);
+    const cases = [
+      ['/kpi-month/custom', { site: '피트니스', name: 'a' }],
+      ['/weekly/custom', { site: '피트니스', name: 'b' }],
+      ['/daily/field', { site: '피트니스', name: 'c' }],
+    ];
+    for (const [url, body] of cases) {
+      const boss = (await (await call('POST', url, B, body)).json()).key.slice(1);
+      const mine = (await (await call('POST', url, G, body)).json()).key.slice(1);
+      const r = await call('DELETE', `${url}/${boss}`, G);
+      assert.strictEqual(r.status, 403, url);
+      assert.strictEqual((await r.json()).error, 'boss_added');
+      assert.strictEqual((await call('DELETE', `${url}/${mine}`, G)).status, 200, url);
+      assert.strictEqual((await call('DELETE', `${url}/${boss}`, B)).status, 200, url);
+    }
+    // 화면용 표시
+    await call('POST', '/kpi-month/custom', B, { site: '피트니스', name: 'd' });
+    const it = (await items(call, G, '피트니스')).find(i => i.name === 'd');
+    assert.strictEqual(it.by_boss, true);
+  });
+});
+
+test('화면: 매니저에겐 대표 추가 항목의 빼기 버튼이 없다', () => {
+  const ctx = loadApp();
+  const row = vm.runInContext('mkRowHtml', ctx);
+  const it = { key: 'x1', cid: 1, custom: true, by_boss: true, name: 'PT', unit: '', dir: 'up', area: 'sales', method: '', owner: '대표', target: null, actual: null };
+  ctx.state.isBoss = false; ctx.state.managerSite = '피트니스';
+  assert.ok(!row(it, true).includes('data-mkdel'));
+  assert.ok(row({ ...it, by_boss: false }, true).includes('data-mkdel'));
+  const wk = vm.runInContext('wkCustomRows', ctx);
+  assert.ok(!wk([{ key: 'w1', id: 1, name: 'a', dir: 'up', by_boss: true }], true).includes('data-wkdel'));
+  const cfg = vm.runInContext('repCfgHtml', ctx)({ site: '피트니스', fields: [{ key: 'f1', id: 1, name: 'a', kind: 'num', by_boss: true }] });
+  assert.ok(!cfg.includes('data-dfdel') && cfg.includes('🔒'));
+  ctx.state.isBoss = true;
+  assert.ok(row(it, true).includes('data-mkdel'));
 });

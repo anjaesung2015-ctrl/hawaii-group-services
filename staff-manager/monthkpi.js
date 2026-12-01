@@ -83,13 +83,15 @@ module.exports = function mountMonthKpi(router, db, { bizToday, daily, chk, kpiI
     is_active INTEGER NOT NULL DEFAULT 1,
     created_at TEXT DEFAULT (datetime('now','localtime'))
   )`);
+  // 대표가 추가한 것은 매니저가 못 뺀다
+  if (!db.prepare("PRAGMA table_info(report_kpi_custom)").all().some(c => c.name === 'by_boss')) db.exec("ALTER TABLE report_kpi_custom ADD COLUMN by_boss INTEGER NOT NULL DEFAULT 0");
   const AREAS = ['sales', 'ops', 'customer', 'staff'];
   function customOf(site, month) {
     const saved = new Set(db.prepare("SELECT kpi FROM report_kpi_month WHERE site=? AND month=?").all(site, month).map(r => r.kpi));
     return db.prepare("SELECT * FROM report_kpi_custom WHERE site=? ORDER BY id").all(site)
       .filter(c => c.is_active || saved.has('x' + c.id))
       .map(c => ({ key: 'x' + c.id, custom: true, cid: c.id, name: c.name, name_mn: c.name, unit: c.unit, dir: c.dir, area: c.area,
-        method: c.method || '', method_mn: c.method || '', owner: '대표', owner_mn: 'Захирал', target: c.target ?? null }));
+        method: c.method || '', method_mn: c.method || '', owner: c.by_boss ? '대표' : '매니저', owner_mn: c.by_boss ? 'Захирал' : 'Менежер', by_boss: !!c.by_boss, target: c.target ?? null }));
   }
   // 대표가 정한 기본 목표 — 기본 KPI는 report_kpi_default, 추가 KPI는 report_kpi_custom.target
   db.exec(`CREATE TABLE IF NOT EXISTS report_kpi_default (
@@ -271,8 +273,8 @@ module.exports = function mountMonthKpi(router, db, { bizToday, daily, chk, kpiI
     const area = AREAS.includes(b.area) ? b.area : 'ops';
     const target = toNum(b.target);
     if (target === undefined) return res.status(400).json({ error: 'bad_number' });
-    const r = db.prepare("INSERT INTO report_kpi_custom (site, name, unit, dir, area, method, target) VALUES (?,?,?,?,?,?,?)")
-      .run(b.site, name, String(b.unit || '').trim().slice(0, 10), dir, area, String(b.method || '').trim().slice(0, 200), target);
+    const r = db.prepare("INSERT INTO report_kpi_custom (site, name, unit, dir, area, method, target, by_boss) VALUES (?,?,?,?,?,?,?,?)")
+      .run(b.site, name, String(b.unit || '').trim().slice(0, 10), dir, area, String(b.method || '').trim().slice(0, 200), target, req.rsess.isBoss ? 1 : 0);
     res.json({ ok: true, key: 'x' + r.lastInsertRowid });
   });
   // 기본 목표 정하기 — 대표·사장님만. 아직 저장 안 한 달과 '지난달 목표 복사'(지난달이 없을 때)에 쓰인다
@@ -300,9 +302,10 @@ module.exports = function mountMonthKpi(router, db, { bizToday, daily, chk, kpiI
 
   // 추가 KPI 빼기 — 이번 달부터 안 보인다 (전에 저장한 달엔 남는다)
   router.delete('/kpi-month/custom/:id', (req, res) => {
-    const c = db.prepare("SELECT id, site FROM report_kpi_custom WHERE id=?").get(Number(req.params.id));
+    const c = db.prepare("SELECT id, site, by_boss FROM report_kpi_custom WHERE id=?").get(Number(req.params.id));
     if (!c) return res.status(404).json({ error: 'not_found' });
     if (!sitesFor(req).includes(c.site)) return res.status(403).json({ error: 'forbidden' });
+    if (c.by_boss && !req.rsess.isBoss) return res.status(403).json({ error: 'boss_added' });
     db.prepare("UPDATE report_kpi_custom SET is_active=0 WHERE id=?").run(c.id);
     db.prepare("DELETE FROM report_kpi_month WHERE kpi=? AND month>=?").run('x' + c.id, bizToday().slice(0, 7));
     res.json({ ok: true });
