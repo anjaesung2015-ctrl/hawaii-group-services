@@ -94,3 +94,40 @@ test('화면: 근태·인사 탭은 누구에게도 안 보이고, KPI 추가 �
   const row = vm.runInContext('mkRowHtml', ctx)({ key: 'x3', cid: 3, custom: true, name: 'PT', unit: '건', dir: 'up', area: 'sales', method: '', owner: '대표', target: 1, actual: null }, true);
   assert.ok(row.includes('data-mkdel="3"'));
 });
+
+test('월간 기본 목표: 대표가 정하면 저장 안 한 달·새 달 첫 저장·복사(지난달 없을 때)에 쓰인다', async () => {
+  await withServer(async ({ call, ck, ids, B }) => {
+    const G = ck(ids.guen);
+    assert.strictEqual((await call('PATCH', '/kpi-month/default', G, { site: '피트니스', key: 'renew', target: 70 })).status, 403);
+    assert.strictEqual((await call('PATCH', '/kpi-month/default', B, { site: '피트니스', key: 'per_member', target: 1 })).status, 400);   // 자동 계산 항목
+    assert.strictEqual((await call('PATCH', '/kpi-month/default', B, { site: '피트니스', key: 'nope', target: 1 })).status, 400);
+    assert.strictEqual((await call('PATCH', '/kpi-month/default', B, { site: '피트니스', key: 'renew', target: '75' })).status, 200);
+    assert.strictEqual((await call('PATCH', '/kpi-month/default', B, { site: '피트니스', key: 'sales', target: '30,000,000' })).status, 200);
+    let f = await items(call, G, '피트니스', '2027-01');
+    assert.deepStrictEqual([f.find(i => i.key === 'renew').target, f.find(i => i.key === 'renew').def_target, f.find(i => i.key === 'sales').target], [75, 75, 30000000]);
+    // 새 달 첫 저장: 안 보낸 항목도 대표 기본 목표로 채워진다
+    await call('PUT', '/kpi-month', G, { site: '피트니스', month: '2027-01', items: [{ key: 'new_members', target: 40 }] });
+    f = await items(call, G, '피트니스', '2027-01');
+    assert.strictEqual(f.find(i => i.key === 'renew').target, 75);
+    // 다른 사업장엔 영향 없음
+    assert.strictEqual((await items(call, B, '센터', '2027-01')).find(i => i.key === 'sales').target, null);
+    // 복사: 지난달 기록 없으면 대표 기본 목표
+    const cp = await (await call('POST', '/kpi-month/copy', B, { site: '피트니스', month: '2027-05' })).json();
+    assert.strictEqual(cp.items.find(i => i.key === 'renew').target, 75);
+    // 추가 KPI 기본 목표도 바꿀 수 있다
+    const { key } = await (await call('POST', '/kpi-month/custom', B, { site: '피트니스', name: 'PT', target: 10 })).json();
+    assert.strictEqual((await call('PATCH', '/kpi-month/default', B, { site: '피트니스', key, target: 12 })).status, 200);
+    assert.strictEqual((await items(call, B, '피트니스', '2027-03')).find(i => i.key === key).target, 12);
+    assert.strictEqual((await call('PATCH', '/kpi-month/default', B, { site: '센터', key, target: 12 })).status, 404);   // 다른 사업장 키
+  });
+});
+
+test('화면: 기본 목표 칸은 대표만', () => {
+  const ctx = loadApp();
+  const row = vm.runInContext('mkRowHtml', ctx);
+  const it = { key: 'renew', name: '재등록', unit: '%', dir: 'up', area: 'customer', method: 'm', owner: 'o', target: 60, def_target: 75, actual: null };
+  ctx.state.isBoss = true;
+  assert.ok(row(it, true).includes('data-mkdef="renew"'));
+  ctx.state.isBoss = false;
+  assert.ok(!row(it, true).includes('data-mkdef'));
+});

@@ -1182,6 +1182,7 @@ function mkRowHtml(it, edit) {
     <div class="mkvals"><label>${t('mkTarget')}${inp('target', it.target)}</label><label>${t('mkActual')}${actual}</label>
       <div class="mkres"><span class="mkrate">${it.rate == null ? '' : it.rate + '%'}</span>${it.status ? `<span class="st ${it.status}">${t('st_' + it.status)}</span>` : ''}</div></div>
     ${srcLine}
+    ${state.isBoss ? `<div class="m" style="margin-top:4px">${t('mkDefTarget')} <input data-mkdef="${escapeHtml(it.key)}" inputmode="decimal" value="${escapeHtml(mkFmt(it.def_target, it.unit))}" style="width:110px;padding:4px;border:1px solid #d1d5db;border-radius:6px"></div>` : ''}
   </div>`;
 }
 // 입력할 때마다 그 줄(과 자동 계산 줄)·요약을 다시 계산한다
@@ -1255,6 +1256,11 @@ async function renderMonthKpi() {
     save.disabled = false;
     if (res.ok) { flashSaved(); render(); } else say(res.status === 400 ? 'repBadNum' : 'loginFail', true);
   };
+  // 대표: 기본 목표 바꾸기
+  card.querySelectorAll('[data-mkdef]').forEach(i => i.onchange = async () => {
+    const res = await api('/kpi-month/default', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ site: s.site, key: i.dataset.mkdef, target: i.value }) });
+    if (res.ok) { flashSaved(); i.style.borderColor = '#16a34a'; } else i.style.borderColor = '#dc2626';
+  });
   // 대표: KPI 추가 / 빼기 (빼기는 두 번 눌러야)
   const addBtn = card.querySelector('[data-mkadd]');
   if (addBtn) addBtn.onclick = async () => {
