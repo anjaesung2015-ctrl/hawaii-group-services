@@ -900,7 +900,7 @@ function wkCustomRows(customs, edit) {
   const nm = c => `<b>${escapeHtml(c.name)}</b>${c.unit ? ` <span class="m">(${escapeHtml(c.unit)})</span>` : ''} <span class="tag ${c.dir === 'down' ? 'dn' : ''}">${t(c.dir === 'down' ? 'mkDown' : 'mkUp')}</span>`;
   const res = c => `${c.rate != null ? ` <b>${c.rate}%</b>` : ''}${c.status ? ` <span class="st ${c.status}">${t('st_' + c.status)}</span>` : ''}`;
   return `<div class="ktasks"><b>📌 ${t('wkCustomTitle')}</b>` + customs.map(c => edit
-    ? `<div class="ktask" data-ck="${escapeHtml(c.key)}"><span style="flex-basis:100%">${nm(c)}${res(c)}</span>` +
+    ? `<div class="ktask" data-ck="${escapeHtml(c.key)}" style="grid-template-columns:1fr 1fr"><span style="grid-column:1/-1">${nm(c)}${res(c)}</span>` +
       `<input data-cf="target" inputmode="decimal" placeholder="${t('mkTarget')}" value="${escapeHtml(fmtNum(c.target ?? ''))}">` +
       `<input data-cf="actual" inputmode="decimal" placeholder="${t('mkActual')}" value="${escapeHtml(fmtNum(c.actual ?? ''))}"></div>`
     : `<div class="ov"><span class="tx">${nm(c)} · ${t('mkActual')} <b>${c.actual != null ? fmtNum(c.actual) : '-'}</b> / ${t('mkTarget')} ${c.target != null ? fmtNum(c.target) : '-'}${res(c)}${del(c)}</span></div>`).join('') + `</div>`;
