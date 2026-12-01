@@ -69,3 +69,25 @@ test('화면: 매니저는 입력칸, 대표는 보기+빼기+추가 칸', () =>
   ctx.state.isBoss = false;
   assert.strictEqual(vm.runInContext('wkAddHtml', ctx)('센터'), '');
 });
+
+test('기본 목표: 추가할 때 넣으면 매주 들어가고, 매니저가 그 주 목표를 넣으면 그게 우선', async () => {
+  await withServer(async ({ st, call, ck, ids, B }) => {
+    const { key } = await (await call('POST', '/weekly/custom', B, { site: '센터', name: '대관', unit: '건', target: '20' })).json();
+    let c = (await site(call, B, '센터')).customs[0];
+    assert.deepStrictEqual([c.target, c.def_target], [20, 20]);
+    const T = ck(ids.tol);
+    await call('PUT', '/weekly', T, { week: '2026-11-30', custom: { [key]: { actual: 15 } } });   // 목표 비움 → 기본 목표
+    c = (await site(call, B, '센터')).customs[0];
+    assert.deepStrictEqual([c.target, c.rate], [20, 75]);
+    await call('PUT', '/weekly', T, { week: '2026-11-30', custom: { [key]: { target: 15, actual: 15 } } });
+    assert.strictEqual((await site(call, B, '센터')).customs[0].rate, 100);
+    // 대표가 기본 목표를 바꾸면 다음 주부터 새 값 (이번 주 매니저 목표는 그대로)
+    assert.strictEqual((await call('PATCH', `/weekly/custom/${key.slice(1)}`, T, { target: 30 })).status, 403);
+    assert.strictEqual((await call('PATCH', `/weekly/custom/${key.slice(1)}`, B, { target: 'x' })).status, 400);
+    assert.strictEqual((await call('PATCH', `/weekly/custom/${key.slice(1)}`, B, { target: '30' })).status, 200);
+    assert.strictEqual((await site(call, B, '센터')).customs[0].target, 15);
+    st.today = '2026-12-09';
+    assert.strictEqual((await site(call, B, '센터', '2026-12-07')).customs[0].target, 30);
+    assert.strictEqual((await call('POST', '/weekly/custom', B, { site: '센터', name: 'a', target: '-5' })).status, 400);
+  });
+});

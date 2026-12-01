@@ -43,6 +43,8 @@ module.exports = function mountWeekly(router, db, { bizToday, notify, bossRowId,
     is_active INTEGER NOT NULL DEFAULT 1,
     created_at TEXT DEFAULT (datetime('now','localtime'))
   )`);
+  // 기본 목표 — 매니저가 그 주 목표를 따로 안 넣으면 이 값
+  if (!db.prepare("PRAGMA table_info(report_weekly_custom)").all().some(c => c.name === 'target')) db.exec("ALTER TABLE report_weekly_custom ADD COLUMN target REAL");
   const parseCustom = (s) => { try { const o = JSON.parse(s || '{}'); return (o && typeof o === 'object') ? o : {}; } catch (e) { return {}; } };
   // 이 주에 보일 추가 KPI: 지금 쓰는 것 + 이 주에 값이 저장된 것(뺐어도 기록은 보인다)
   function customsOf(site, saved) {
@@ -50,9 +52,9 @@ module.exports = function mountWeekly(router, db, { bizToday, notify, bossRowId,
       .filter(c => c.is_active || saved['w' + c.id])
       .map(c => {
         const v = saved['w' + c.id] || {};
-        const target = v.target ?? null, actual = v.actual ?? null;
+        const target = v.target ?? c.target ?? null, actual = v.actual ?? null;
         const rate = rateOf(c.dir, target, actual);
-        return { key: 'w' + c.id, id: c.id, name: c.name, unit: c.unit, dir: c.dir, target, actual, rate, status: statusOf(rate) };
+        return { key: 'w' + c.id, id: c.id, name: c.name, unit: c.unit, dir: c.dir, target, def_target: c.target ?? null, actual, rate, status: statusOf(rate) };
       });
   }
 
@@ -160,9 +162,21 @@ module.exports = function mountWeekly(router, db, { bizToday, notify, bossRowId,
     if (!daily.SITES.includes(b.site)) return res.status(400).json({ error: 'bad_site' });
     const name = String(b.name || '').trim().slice(0, 40);
     if (!name) return res.status(400).json({ error: 'no_name' });
-    const r = db.prepare("INSERT INTO report_weekly_custom (site, name, unit, dir) VALUES (?,?,?,?)")
-      .run(b.site, name, String(b.unit || '').trim().slice(0, 10), b.dir === 'down' ? 'down' : 'up');
+    const target = toNum(b.target);
+    if (target === undefined) return res.status(400).json({ error: 'bad_number' });
+    const r = db.prepare("INSERT INTO report_weekly_custom (site, name, unit, dir, target) VALUES (?,?,?,?,?)")
+      .run(b.site, name, String(b.unit || '').trim().slice(0, 10), b.dir === 'down' ? 'down' : 'up', target);
     res.json({ ok: true, key: 'w' + r.lastInsertRowid });
+  });
+  // 기본 목표 바꾸기 — 매니저가 목표를 따로 넣지 않은 주에 적용
+  router.patch('/weekly/custom/:id', (req, res) => {
+    if (!req.rsess.isBoss) return res.status(403).json({ error: 'boss_only' });
+    const c = db.prepare("SELECT id FROM report_weekly_custom WHERE id=?").get(Number(req.params.id));
+    if (!c) return res.status(404).json({ error: 'not_found' });
+    const target = toNum(req.body?.target);
+    if (target === undefined) return res.status(400).json({ error: 'bad_number' });
+    db.prepare("UPDATE report_weekly_custom SET target=? WHERE id=?").run(target, c.id);
+    res.json({ ok: true });
   });
   router.delete('/weekly/custom/:id', (req, res) => {
     if (!req.rsess.isBoss) return res.status(403).json({ error: 'boss_only' });

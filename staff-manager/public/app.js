@@ -903,7 +903,9 @@ function wkCustomRows(customs, edit) {
     ? `<div class="ktask" data-ck="${escapeHtml(c.key)}" style="grid-template-columns:1fr 1fr"><span style="grid-column:1/-1">${nm(c)}${res(c)}</span>` +
       `<input data-cf="target" inputmode="decimal" placeholder="${t('mkTarget')}" value="${escapeHtml(fmtNum(c.target ?? ''))}">` +
       `<input data-cf="actual" inputmode="decimal" placeholder="${t('mkActual')}" value="${escapeHtml(fmtNum(c.actual ?? ''))}"></div>`
-    : `<div class="ov"><span class="tx">${nm(c)} · ${t('mkActual')} <b>${c.actual != null ? fmtNum(c.actual) : '-'}</b> / ${t('mkTarget')} ${c.target != null ? fmtNum(c.target) : '-'}${res(c)}${del(c)}</span></div>`).join('') + `</div>`;
+    : `<div class="ov"><span class="tx">${nm(c)} · ${t('mkActual')} <b>${c.actual != null ? fmtNum(c.actual) : '-'}</b> / ${t('mkTarget')} ${c.target != null ? fmtNum(c.target) : '-'}${res(c)}${del(c)}` +
+      (state.isBoss ? `<div class="m" style="margin-top:4px">${t('wkDefTarget')} <input data-wkdef="${c.id}" inputmode="decimal" value="${escapeHtml(fmtNum(c.def_target ?? ''))}" style="width:90px;padding:4px;border:1px solid #d1d5db;border-radius:6px"></div>` : '') +
+      `</span></div>`).join('') + `</div>`;
 }
 // 대표: 주간 KPI 추가 칸 (사업장마다)
 function wkAddHtml(site) {
@@ -914,6 +916,7 @@ function wkAddHtml(site) {
     `<label style="grid-column:1/-1">${t('mkName')}<input data-wka="name" maxlength="40" style="${st}"></label>` +
     `<label>${t('mkUnit')}<input data-wka="unit" maxlength="10" placeholder="₮ / % / 명 / 건" style="${st}"></label>` +
     `<label>${t('mkDirLabel')}<select data-wka="dir" style="${st}"><option value="up">${t('mkUp')}</option><option value="down">${t('mkDown')}</option></select></label>` +
+    `<label>${t('wkDefTarget')}<input data-wka="target" inputmode="decimal" style="${st}"></label>` +
     `</div><button class="save" data-wkadd="${escapeHtml(site)}">${t('mkAddBtn')}</button><span class="m wkAddMsg"></span></details>`;
 }
 function kpiForm(site, k, week) {
@@ -991,7 +994,11 @@ async function renderWeekly() {
     b.disabled = true;
     const res = await api('/weekly/custom', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     b.disabled = false;
-    if (res.ok) { flashSaved(); render(); } else { m.textContent = t('loginFail'); m.style.color = '#dc2626'; }
+    if (res.ok) { flashSaved(); render(); } else { m.textContent = t(res.status === 400 ? 'repBadNum' : 'loginFail'); m.style.color = '#dc2626'; }
+  });
+  el.querySelectorAll('[data-wkdef]').forEach(i => i.onchange = async () => {
+    const res = await api(`/weekly/custom/${i.dataset.wkdef}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ target: i.value }) });
+    if (res.ok) { flashSaved(); render(); } else i.style.borderColor = '#dc2626';
   });
   el.querySelectorAll('[data-wkdel]').forEach(b => b.onclick = async () => {
     if (!b.classList.contains('ask')) {
