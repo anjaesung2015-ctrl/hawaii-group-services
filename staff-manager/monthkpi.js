@@ -70,6 +70,29 @@ module.exports = function mountMonthKpi(router, db, { bizToday, daily, chk, kpiI
     UNIQUE (site, month, kpi)
   )`);
 
+  // 대표가 직접 추가한 KPI — 키는 'x'+id. 빼면 is_active=0 (그 전 달 기록은 남는다)
+  db.exec(`CREATE TABLE IF NOT EXISTS report_kpi_custom (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    site TEXT NOT NULL,
+    name TEXT NOT NULL,
+    unit TEXT NOT NULL DEFAULT '',
+    dir TEXT NOT NULL DEFAULT 'up',
+    area TEXT NOT NULL DEFAULT 'ops',
+    method TEXT,
+    target REAL,
+    is_active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT DEFAULT (datetime('now','localtime'))
+  )`);
+  const AREAS = ['sales', 'ops', 'customer', 'staff'];
+  function customOf(site, month) {
+    const saved = new Set(db.prepare("SELECT kpi FROM report_kpi_month WHERE site=? AND month=?").all(site, month).map(r => r.kpi));
+    return db.prepare("SELECT * FROM report_kpi_custom WHERE site=? ORDER BY id").all(site)
+      .filter(c => c.is_active || saved.has('x' + c.id))
+      .map(c => ({ key: 'x' + c.id, custom: true, cid: c.id, name: c.name, name_mn: c.name, unit: c.unit, dir: c.dir, area: c.area,
+        method: c.method || '', method_mn: c.method || '', owner: '대표', owner_mn: 'Захирал', target: c.target ?? null }));
+  }
+  const kpisOf = (site, month) => CATALOG[site].kpis.concat(customOf(site, month));
+
   const SITES = Object.keys(CATALOG).filter(s => daily.SITES.includes(s));
   const rowsOf = (site, month) => {
     const m = new Map();
@@ -84,9 +107,10 @@ module.exports = function mountMonthKpi(router, db, { bizToday, daily, chk, kpiI
     const started = saved.size > 0;
     const autos = autoValues(site, month);
     const val = {};
-    const items = cat.kpis.map(k => {
+    const items = kpisOf(site, month).map(k => {
       const r = saved.get(k.key);
-      const target = r ? r.target : (started ? null : (k.target ?? null));
+      // 추가 KPI는 달 중간에 생겨도 기본 목표가 보인다
+      const target = r ? r.target : ((started && !k.custom) ? null : (k.target ?? null));
       const manual = r ? r.actual : null;
       const a = [].concat(k.src || []).map(x => autos[x]).find(x => x) || null;   // 앞의 출처가 우선 (직원 입력 → 일일보고)
       const actual = manual != null ? manual : (a ? a.value : null);
@@ -181,11 +205,11 @@ module.exports = function mountMonthKpi(router, db, { bizToday, daily, chk, kpiI
     const month = String(b.month || '');
     if (!isMonth(month)) return res.status(400).json({ error: 'bad_month' });
     if (!sitesFor(req).includes(b.site)) return res.status(403).json({ error: 'forbidden' });
-    const cat = CATALOG[b.site];
+    const kpis = kpisOf(b.site, month);
     const list = Array.isArray(b.items) ? b.items : [];
     const vals = [];
     for (const it of list) {
-      const k = cat.kpis.find(x => x.key === it?.key);
+      const k = kpis.find(x => x.key === it?.key);
       if (!k) return res.status(400).json({ error: 'bad_kpi', key: it?.key });
       const target = toNum(it.target), actual = k.auto ? null : toNum(it.actual);
       if (target === undefined || actual === undefined) return res.status(400).json({ error: 'bad_number', key: k.key });
@@ -197,7 +221,7 @@ module.exports = function mountMonthKpi(router, db, { bizToday, daily, chk, kpiI
     db.transaction(() => {
       // 처음 저장하는 달이면 보내지 않은 항목도 기본 목표로 채워 둔다
       const fresh = rowsOf(b.site, month).size === 0;
-      if (fresh) for (const k of cat.kpis) if (!vals.some(v => v[0] === k.key)) vals.push([k.key, k.target ?? null, null]);
+      if (fresh) for (const k of kpis) if (!vals.some(v => v[0] === k.key)) vals.push([k.key, k.target ?? null, null]);
       for (const [kpi, target, actual] of vals) up.run(b.site, month, kpi, target, actual, sid);
     })();
     res.json({ ok: true, ...view(b.site, month) });
@@ -209,7 +233,6 @@ module.exports = function mountMonthKpi(router, db, { bizToday, daily, chk, kpiI
     const month = String(b.month || '');
     if (!isMonth(month)) return res.status(400).json({ error: 'bad_month' });
     if (!sitesFor(req).includes(b.site)) return res.status(403).json({ error: 'forbidden' });
-    const cat = CATALOG[b.site];
     const from = prevMonth(month);
     const prev = rowsOf(b.site, from);
     const cur = rowsOf(b.site, month);
@@ -217,12 +240,37 @@ module.exports = function mountMonthKpi(router, db, { bizToday, daily, chk, kpiI
     const up = db.prepare(`INSERT INTO report_kpi_month (site, month, kpi, target, actual, staff_id) VALUES (?,?,?,?,?,?)
       ON CONFLICT(site, month, kpi) DO UPDATE SET target=excluded.target, staff_id=excluded.staff_id, updated_at=datetime('now','localtime')`);
     db.transaction(() => {
-      for (const k of cat.kpis) {
+      for (const k of kpisOf(b.site, month)) {
         const target = prev.has(k.key) ? prev.get(k.key).target : (k.target ?? null);
         up.run(b.site, month, k.key, target, cur.get(k.key)?.actual ?? null, sid);
       }
     })();
     res.json({ ok: true, from, had_prev: prev.size > 0, ...view(b.site, month) });
+  });
+
+  // KPI 추가 — 대표·사장님만
+  router.post('/kpi-month/custom', (req, res) => {
+    if (!req.rsess.isBoss) return res.status(403).json({ error: 'boss_only' });
+    const b = req.body || {};
+    if (!SITES.includes(b.site)) return res.status(400).json({ error: 'bad_site' });
+    const name = String(b.name || '').trim().slice(0, 40);
+    if (!name) return res.status(400).json({ error: 'no_name' });
+    const dir = b.dir === DOWN ? DOWN : UP;
+    const area = AREAS.includes(b.area) ? b.area : 'ops';
+    const target = toNum(b.target);
+    if (target === undefined) return res.status(400).json({ error: 'bad_number' });
+    const r = db.prepare("INSERT INTO report_kpi_custom (site, name, unit, dir, area, method, target) VALUES (?,?,?,?,?,?,?)")
+      .run(b.site, name, String(b.unit || '').trim().slice(0, 10), dir, area, String(b.method || '').trim().slice(0, 200), target);
+    res.json({ ok: true, key: 'x' + r.lastInsertRowid });
+  });
+  // 추가 KPI 빼기 — 이번 달부터 안 보인다 (전에 저장한 달엔 남는다)
+  router.delete('/kpi-month/custom/:id', (req, res) => {
+    if (!req.rsess.isBoss) return res.status(403).json({ error: 'boss_only' });
+    const c = db.prepare("SELECT id FROM report_kpi_custom WHERE id=?").get(Number(req.params.id));
+    if (!c) return res.status(404).json({ error: 'not_found' });
+    db.prepare("UPDATE report_kpi_custom SET is_active=0 WHERE id=?").run(c.id);
+    db.prepare("DELETE FROM report_kpi_month WHERE kpi=? AND month>=?").run('x' + c.id, bizToday().slice(0, 7));
+    res.json({ ok: true });
   });
 
   // 엑셀 다운로드 (CSV + BOM — 엑셀에서 한글 그대로 열린다)
@@ -241,7 +289,7 @@ module.exports = function mountMonthKpi(router, db, { bizToday, daily, chk, kpiI
       const v = view(s, month);
       for (const it of v.items) {
         lines.push([v.label, month, AREA_KO[it.area] || it.area, it.name, it.unit, it.dir === DOWN ? '낮을수록' : '높을수록',
-          it.target ?? '', it.actual ?? '', it.auto ? '자동 계산' : (SRC_KO[it.actual_src] || ''), it.rate ?? '', STATUS_KO[it.status] || '', it.method, it.ex || '', it.owner].map(esc).join(','));
+          it.target ?? '', it.actual ?? '', it.auto ? '자동 계산' : (SRC_KO[it.actual_src] || ''), it.rate ?? '', STATUS_KO[it.status] || '', it.method || '', it.ex || '', it.owner].map(esc).join(','));
       }
       lines.push([v.label, month, '', `요약: 달성 ${v.summary.ok} · 주의 ${v.summary.warn} · 미달 ${v.summary.bad}`].map(esc).join(','));
     }

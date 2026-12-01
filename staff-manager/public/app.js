@@ -88,6 +88,7 @@ const BOSS_OPT = '__boss__';
 
 // 일일보고 탭은 사장님과 매니저만
 function tabHidden(p) {
+  if (p === 'att' || p === 'hr') return true;   // 업무보고에서 뺐다 (기록·직원 근태 페이지는 그대로)
   if (state.isBoss) return p === 'coach';   // 대표는 '나의 비서' 앱에서 본다
   if (p === 'rep' || p === 'kpi' || p === 'mkpi' || p === 'coach') return !state.managerSite;
   return BOSS_TABS.includes(p);
@@ -1080,6 +1081,20 @@ function bindKin(el, d) {
 }
 
 // KPI 뜻과 계산 예시 — 탭 맨 위 (접을 수 있다)
+// 대표: KPI 추가 칸
+function mkAddHtml() {
+  if (!state.isBoss) return '';
+  const st = 'width:100%;padding:8px;border:1px solid #d1d5db;border-radius:8px;box-sizing:border-box;font-family:inherit';
+  return `<details class="mkadd" style="margin-top:12px"><summary style="cursor:pointer;font-weight:600;color:#2563eb">${t('mkAddTitle')}</summary>` +
+    `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">` +
+    `<label style="grid-column:1/-1">${t('mkName')}<input data-mka="name" maxlength="40" style="${st}"></label>` +
+    `<label>${t('mkUnit')}<input data-mka="unit" maxlength="10" placeholder="₮ / % / 명 / 건" style="${st}"></label>` +
+    `<label>${t('mkTarget')}<input data-mka="target" inputmode="decimal" style="${st}"></label>` +
+    `<label>${t('mkDirLabel')}<select data-mka="dir" style="${st}"><option value="up">${t('mkUp')}</option><option value="down">${t('mkDown')}</option></select></label>` +
+    `<label>${t('mkAreaLabel')}<select data-mka="area" style="${st}">` + ['sales', 'ops', 'customer', 'staff'].map(a => `<option value="${a}">${t('area_' + a)}</option>`).join('') + `</select></label>` +
+    `<label style="grid-column:1/-1">${t('mkMethodLabel')}<input data-mka="method" maxlength="200" style="${st}"></label>` +
+    `</div><button class="save" data-mkadd>${t('mkAddBtn')}</button><span class="m" id="mkAddMsg"></span></details>`;
+}
 function mkGuideHtml() {
   return `<details class="mkguide" open><summary>📘 ${t('mkWhatTitle')}</summary>` +
     `<p>${t('mkWhat')}</p><ul><li>${t('mkUpEx')}</li><li>${t('mkDownEx')}</li><li>${t('mkStatusRule')}</li></ul></details>`;
@@ -1104,9 +1119,9 @@ function mkRowHtml(it, edit) {
       ? t('mkAutoFrom', { v: mkFmt(it.auto_val, it.unit) + (it.unit === '₮' ? '₮' : it.unit === '%' ? '%' : ''), src: t(it.auto_from === 'att' ? 'mkSrcAtt' : it.auto_from === 'staff' ? 'mkSrcStaff' : 'mkSrcDaily', { n: it.auto_days }) })
       : t([].concat(it.src).every(x => x === 'att_late') ? 'mkAutoNoneAtt' : 'mkAutoNone')}${it.actual_src === 'manual' ? ` · ${t('mkManualWins')}` : ''}</div>` : '';
   return `<div class="mkrow ${it.status || ''}" data-key="${escapeHtml(it.key)}" data-dir="${it.dir}" data-unit="${escapeHtml(it.unit)}"${it.auto ? ` data-auto="${escapeHtml(it.auto.join(','))}"` : ''}${it.auto_val != null ? ` data-autoval="${it.auto_val}"` : ''}>
-    <div class="mkhead"><b>${escapeHtml(name)}</b> <span class="m">(${escapeHtml(it.unit)})</span>
+    <div class="mkhead"><b>${escapeHtml(name)}</b>${it.unit ? ` <span class="m">(${escapeHtml(it.unit)})</span>` : ''}${it.custom ? ` <span class="tag new">${t('mkCustom')}</span>` : ''}
       <span class="tag">${t('area_' + it.area)}</span><span class="tag ${it.dir === 'down' ? 'dn' : ''}">${t(it.dir === 'down' ? 'mkDown' : 'mkUp')}</span></div>
-    <div class="mkmeta">${escapeHtml(method)} · ${t('mkOwner')} ${escapeHtml(owner)}</div>
+    <div class="mkmeta">${method ? escapeHtml(method) + ' · ' : ''}${t('mkOwner')} ${escapeHtml(owner)}${(it.custom && state.isBoss) ? ` <button class="mkdel" data-mkdel="${it.cid}" style="margin-left:6px;border:1px solid #fca5a5;background:#fff;color:#dc2626;border-radius:6px;padding:2px 8px;font-size:12px">${t('mkDel')}</button>` : ''}</div>
     ${ex ? `<div class="mkex">${t('mkExLabel')} ${escapeHtml(ex)}</div>` : ''}
     <div class="mkvals"><label>${t('mkTarget')}${inp('target', it.target)}</label><label>${t('mkActual')}${actual}</label>
       <div class="mkres"><span class="mkrate">${it.rate == null ? '' : it.rate + '%'}</span>${it.status ? `<span class="st ${it.status}">${t('st_' + it.status)}</span>` : ''}</div></div>
@@ -1161,7 +1176,7 @@ async function renderMonthKpi() {
     (!s.started ? `<div class="hint">${t('mkNotSaved')}</div>` : '') +
     `<div class="attbar">${edit ? `<button data-mkcopy>${t('mkCopy')}</button>` : ''}<a class="go" style="text-decoration:none;padding:8px 10px;border-radius:8px" href="${API}/kpi-month/export?month=${month}&site=${encodeURIComponent(s.site)}">${t('mkExport')}</a><span class="m" id="mkMsg"></span></div>` +
     s.items.map(it => mkRowHtml(it, edit)).join('') +
-    (edit ? `<button class="save" data-mksave>${t('mkSave')}</button>` : '') + `</div>`;
+    (edit ? `<button class="save" data-mksave>${t('mkSave')}</button>` : '') + mkAddHtml() + `</div>`;
 
   el.querySelectorAll('[data-mkm]').forEach(b => b.onclick = () => {
     const v = Number(b.dataset.mkm);
@@ -1184,6 +1199,28 @@ async function renderMonthKpi() {
     save.disabled = false;
     if (res.ok) { flashSaved(); render(); } else say(res.status === 400 ? 'repBadNum' : 'loginFail', true);
   };
+  // 대표: KPI 추가 / 빼기 (빼기는 두 번 눌러야)
+  const addBtn = card.querySelector('[data-mkadd]');
+  if (addBtn) addBtn.onclick = async () => {
+    const body = { site: s.site };
+    card.querySelectorAll('[data-mka]').forEach(i => { body[i.dataset.mka] = i.value; });
+    const m = $('#mkAddMsg');
+    if (!String(body.name || '').trim()) { if (m) { m.textContent = t('mkNeedName'); m.style.color = '#dc2626'; } return; }
+    addBtn.disabled = true;
+    const res = await api('/kpi-month/custom', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    addBtn.disabled = false;
+    if (res.ok) { flashSaved(); render(); }
+    else if (m) { m.textContent = t(res.status === 400 ? 'repBadNum' : 'loginFail'); m.style.color = '#dc2626'; }
+  };
+  card.querySelectorAll('[data-mkdel]').forEach(b => b.onclick = async () => {
+    if (!b.classList.contains('ask')) {
+      b.classList.add('ask'); b.textContent = t('mkDelAsk');
+      setTimeout(() => { if (b.isConnected) { b.classList.remove('ask'); b.textContent = t('mkDel'); } }, 4000);
+      return;
+    }
+    const res = await api(`/kpi-month/custom/${b.dataset.mkdel}`, { method: 'DELETE' });
+    if (res.ok) { flashSaved(); render(); }
+  });
   // 지난달 목표 복사 — 지금 목표를 덮으니 두 번 눌러야 한다
   const cp = card.querySelector('[data-mkcopy]');
   if (cp) cp.onclick = async () => {
