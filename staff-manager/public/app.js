@@ -241,9 +241,11 @@ async function renderOverview() {
   const [r] = await Promise.all([api(`/overview?period=${period}&date=${itemDateFor(period)}&lang=${LANG}`), ensureJobTable()]);
   if (r.status === 401) { location.reload(); return; }
   const rows = await r.json();
-  $('#content').innerHTML = dayBarHtml() +
+  const multi = (state.isBoss && CHECK_PERIODS.includes(period)) ? multiAsgHtml(rows) : '';
+  $('#content').innerHTML = dayBarHtml() + multi +
     (overviewCards(rows, CHECK_PERIODS.includes(period)) || `<div class="empty">${t('noStaff')}</div>`);
   bindDayBar();
+  if (multi) bindMultiAsg($('#content'));
   bindAssign($('#content'));
   bindTplEdit($('#content'));
 }
@@ -319,6 +321,63 @@ function bindAssign(scope) {
     };
   });
 }
+// ---- 여러 직원에게 한 번에 지시 ----
+// 보고 있는 날짜(오늘/내일)의 할 일로 들어간다. 지난 날짜를 보고 있으면 오늘로.
+function multiAsgDate() {
+  const d = itemDateFor(state.period);
+  return d < kst() ? kst() : d;
+}
+function multiAsgHtml(rows) {
+  const people = (rows || []).filter(r => r.staff_id !== state.myId);
+  if (!people.length) return '';
+  const [, m, d] = multiAsgDate().split('-').map(Number);
+  return `<div class="masg"><button class="masgBtn" data-masg="1">${t('multiAssign')}</button>` +
+    `<div class="masgBox" style="display:none">` +
+    `<label class="masgAll"><input type="checkbox" data-mall="1"> ${t('selectAll')}</label>` +
+    `<div class="masgList">` + people.map(r =>
+      `<label><input type="checkbox" data-mid="${r.staff_id}"> ${escapeHtml(r.name)}</label>`).join('') + `</div>` +
+    `<div class="hint">${t('multiDate', { d: `${m}/${d}` })}</div>` +
+    `<div class="asgBox"><input type="text" data-mtx="1" placeholder="${t('assignWhat')}">` +
+    `<button data-mgo="1">${t('assignSend')}</button></div><div class="asgMsg" data-mmsg="1"></div></div></div>`;
+}
+function bindMultiAsg(root) {
+  const box = root.querySelector('.masgBox');
+  if (!box) return;
+  const ids = () => [...box.querySelectorAll('[data-mid]')];
+  root.querySelector('[data-masg]').onclick = () => {
+    box.style.display = box.style.display === 'none' ? '' : 'none';
+    if (box.style.display === '') box.querySelector('[data-mtx]').focus();
+  };
+  box.querySelector('[data-mall]').onchange = (e) => ids().forEach(c => { c.checked = e.target.checked; });
+  const input = box.querySelector('[data-mtx]');
+  const msg = box.querySelector('[data-mmsg]');
+  const btn = box.querySelector('[data-mgo]');
+  let busy = false;
+  const go = async () => {
+    if (busy) return;
+    const title = input.value.trim();
+    const picked = ids().filter(c => c.checked).map(c => Number(c.dataset.mid));
+    if (!picked.length) { msg.style.color = '#dc2626'; msg.textContent = t('multiNone'); return; }
+    if (!title) { input.focus(); return; }
+    busy = true; btn.disabled = true;
+    const date = multiAsgDate();
+    let ok = 0, fail = 0;
+    for (const staff_id of picked) {   // 한 명씩 — 같은 지시가 두 번 들어가지 않게 순서대로
+      try {
+        const r = await api('/assign', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ staff_id, title, date }) });
+        if (r.ok) ok++; else fail++;
+      } catch (e) { fail++; }
+    }
+    busy = false; btn.disabled = false;
+    msg.style.color = fail ? '#dc2626' : '#16a34a';
+    msg.textContent = t('multiSent', { n: ok }) + (fail ? ' · ' + t('multiFail', { n: fail }) : '');
+    if (ok) { input.value = ''; setTimeout(render, 1200); }
+  };
+  btn.onclick = go;
+  input.onkeydown = (e) => { if (e.key === 'Enter') go(); };
+}
+
 function openAssign(btn, staffId, name) {
   if (btn.nextElementSibling && btn.nextElementSibling.classList.contains('asgBox')) {
     btn.nextElementSibling.remove();
