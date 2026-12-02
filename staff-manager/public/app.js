@@ -1683,9 +1683,19 @@ $('#staffLoginBtn').onclick = () => {
 $('#staffPw').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#staffLoginBtn').onclick(); });
 $('#logoutBtn').onclick = async () => { await api('/logout', { method: 'POST' }); location.reload(); };
 $('#bossStaffSel').onchange = (e) => { state.targetStaff = selVal(e.target.value); $('#pwPanel').style.display = 'none'; render(); };
+// 주간·월간·연간은 대표가 직접 쓰는 칸이다 — 직원 현황 보기였으면 '내 업무'로 바꿔서 연다.
+// (탭을 누를 때만 바꾸니, 그 뒤 드롭다운에서 직원 현황을 다시 고르면 그대로 볼 수 있다)
+const MINE_TABS = ['week', 'month', 'year'];
+function mineOnFreeTab() {
+  if (!state.isBoss || !state.myId || state.targetStaff !== ALL || !MINE_TABS.includes(state.period)) return false;
+  state.targetStaff = state.myId;
+  const sel = $('#bossStaffSel');
+  if (sel) sel.value = String(state.myId);
+  return true;
+}
 $('#tabs').querySelectorAll('button').forEach(b => b.onclick = () => {
   $('#tabs').querySelector('.active').classList.remove('active');
-  b.classList.add('active'); state.period = b.dataset.p; state.calDay = null; render();
+  b.classList.add('active'); state.period = b.dataset.p; state.calDay = null; mineOnFreeTab(); render();
 });
 
 // ---- 비밀번호 변경 ----
