@@ -217,7 +217,7 @@ async function render() {
   const el = $('#content');
   if (CHECK_PERIODS.includes(period)) {
     const locked = viewLocked();
-    el.innerHTML = dayBarHtml() + growCardHtml(grow) + kinCardHtml(kin) + chkHead(items) + items.map(renderCheckItem).join('') +
+    el.innerHTML = dayBarHtml() + (period === 'today' ? '<div id="pushBanner"></div>' : '') + growCardHtml(grow) + kinCardHtml(kin) + chkHead(items) + items.map(renderCheckItem).join('') +
       (locked ? `<div class="hint">🔒 ${t('pastLocked')}</div>`
               : `<button class="add" id="addBtn">${t('addItem')}</button>`);
     bindDayBar();
@@ -226,6 +226,7 @@ async function render() {
     bindExBtns(el);
     bindTplEdit(el);
     bindKin(el, kin);
+    fillPushBanner();
   } else {
     const memo = items[0]?.memo || '';
     const id = items[0]?.id || '';
@@ -242,10 +243,12 @@ async function renderOverview() {
   if (r.status === 401) { location.reload(); return; }
   const rows = await r.json();
   const multi = (state.isBoss && CHECK_PERIODS.includes(period)) ? multiAsgHtml(rows) : '';
-  $('#content').innerHTML = dayBarHtml() + multi +
+  state.pushWho = await api('/push/who').then(x => x.ok ? x.json() : null).catch(() => null);
+  $('#content').innerHTML = dayBarHtml() + (period === 'today' ? '<div id="pushBanner"></div>' : '') + multi +
     (overviewCards(rows, CHECK_PERIODS.includes(period)) || `<div class="empty">${t('noStaff')}</div>`);
   bindDayBar();
   if (multi) bindMultiAsg($('#content'));
+  fillPushBanner();
   bindAssign($('#content'));
   bindTplEdit($('#content'));
 }
@@ -295,7 +298,9 @@ function overviewCards(rows, isCheck) {
     }
     const asg = (state.isBoss && row.staff_id !== state.myId)
       ? `<button class="asgBtn" data-asg="${row.staff_id}" data-name="${escapeHtml(row.name)}">${t('assign')}</button>` : '';
-    return `<div class="card"><h3>${escapeHtml(row.name)}${head}</h3>${body}${asg}</div>`;
+    const off = (state.isBoss && state.pushWho && row.staff_id !== state.myId && !state.pushWho[row.staff_id])
+      ? `<span class="pushOff">${t('pushOffBadge')}</span>` : '';
+    return `<div class="card"><h3>${escapeHtml(row.name)}${off}${head}</h3>${body}${asg}</div>`;
   }).join('');
 }
 
@@ -1895,6 +1900,62 @@ function b64ToU8(b64) {
   return Uint8Array.from([...raw].map(c => c.charCodeAt(0)));
 }
 
+// ---- 폰 알림: 한 번 눌러 켜기 ----
+const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+async function pushSubscribe(publicKey) {
+  const reg = await navigator.serviceWorker.register('sw.js', { scope: '/staff-manager/' });
+  await navigator.serviceWorker.ready;
+  const sub = (await reg.pushManager.getSubscription()) ||
+    await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToU8(publicKey) });
+  const res = await api('/push', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sub.toJSON()) });
+  if (!res.ok) throw new Error('save failed');
+}
+// 서버에서 상태를 한 번만 받아 둔다. 이미 허용한 폰인데 서버 기록이 없으면(초기화 등) 조용히 다시 연결.
+async function pushStatus() {
+  if (state.push) return state.push;
+  const st = { supported: pushSupported(), ios: isIos() && !isStandalone(), subscribed: false, ready: false, key: null };
+  if (st.supported && !st.ios) {
+    const d = await api('/push').then(x => x.ok ? x.json() : null).catch(() => null);
+    if (d) { st.ready = d.ready; st.subscribed = d.subscribed; st.key = d.publicKey; }
+    if (st.ready && !st.subscribed && Notification.permission === 'granted') {
+      try { await pushSubscribe(st.key); st.subscribed = true; } catch (e) { /* 배너로 다시 안내 */ }
+    }
+  }
+  state.push = st;
+  return st;
+}
+function pushLaterToday() { try { return localStorage.getItem('push_later') === kst(); } catch (e) { return false; } }
+async function fillPushBanner() {
+  const box = $('#pushBanner');
+  if (!box || box.dataset.done) return;
+  box.dataset.done = '1';
+  const st = await pushStatus();
+  if (st.subscribed || pushLaterToday()) return;
+  let inner;
+  if (st.ios) inner = `<b>🔔 ${t('pushBanner')}</b><div class="pbHint">${t('pushNeedHome')}<br>${t('pushHowIos')}</div>`;
+  else if (!st.supported || !st.ready) return;
+  else if (Notification.permission === 'denied')
+    inner = `<b>🔔 ${t('pushBanner')}</b><div class="pbHint">${t('pushDenied')}</div>`;
+  else inner = `<b>🔔 ${t('pushBanner')}</b><button class="pbOn" data-pbon="1">${t('pushOnShort')}</button>`;
+  box.className = 'pushBanner';
+  box.innerHTML = inner + `<button class="pbLater" data-pblater="1">${t('pushLater')}</button><div class="pbMsg"></div>`;
+  box.querySelector('[data-pblater]').onclick = () => { try { localStorage.setItem('push_later', kst()); } catch (e) {} box.remove(); };
+  const on = box.querySelector('[data-pbon]');
+  if (on) on.onclick = async () => {
+    const msg = box.querySelector('.pbMsg');
+    on.disabled = true;
+    try {
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') { msg.textContent = t('pushDenied'); on.disabled = false; return; }
+      await pushSubscribe(st.key);
+      st.subscribed = true;
+      box.innerHTML = `<b>${t('pushDone')}</b>`;
+      box.classList.add('ok');
+      setTimeout(() => box.remove(), 4000);
+    } catch (e) { msg.textContent = t('alarmFailed'); on.disabled = false; }
+  };
+}
+
 async function renderPushRow() {
   const box = document.createElement('div');
   box.id = 'pushRow';
@@ -1942,11 +2003,8 @@ async function renderPushRow() {
     try {
       const perm = await Notification.requestPermission();
       if (perm !== 'granted') { msg.style.color = '#dc2626'; msg.textContent = t('pushDenied'); return; }
-      const reg = await navigator.serviceWorker.register('sw.js', { scope: '/staff-manager/' });
-      await navigator.serviceWorker.ready;
-      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToU8(d.publicKey) });
-      const res = await api('/push', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sub.toJSON()) });
-      if (!res.ok) throw new Error('save failed');
+      await pushSubscribe(d.publicKey);
+      if (state.push) state.push.subscribed = true;
       box.remove(); renderPushRow();
     } catch (e) {
       msg.style.color = '#dc2626';

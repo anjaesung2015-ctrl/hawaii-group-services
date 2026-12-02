@@ -82,6 +82,14 @@ module.exports = function createPush(db, opts = {}) {
     res.json({ ok: true });
   });
 
+  // 대표: 누가 폰 알림을 켰는지 (직원 현황에 🔕 표시용)
+  router.get('/who', (req, res) => {
+    if (!req.rsess.isBoss) return res.status(403).json({ error: 'boss_only' });
+    const out = {};
+    for (const r of db.prepare("SELECT staff_id, COUNT(*) n FROM report_push GROUP BY staff_id").all()) out[r.staff_id] = r.n;
+    res.json(out);
+  });
+
   router.post('/test', async (req, res) => {
     const id = whose(req);
     const n = await sendTo(id, { title: '업무보고', body: '알림 테스트입니다. 이 알림이 보이면 설정 완료!' });

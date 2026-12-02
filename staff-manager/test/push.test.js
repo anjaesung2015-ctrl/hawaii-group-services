@@ -136,3 +136,14 @@ test('사장님도 본인 기기를 구독할 수 있다', async () => {
   assert.strictEqual(db.prepare("SELECT staff_id FROM report_push").get().staff_id, 9);
   server.close();
 });
+
+test('/who: 대표만 누가 알림을 켰는지 본다', async () => {
+  const { server, base } = makeServer();
+  await post(base, sub(1), cookie(1, '미가'));
+  await post(base, sub(2), cookie(1, '미가'));
+  const staff = await fetch(base + '/who', { headers: { cookie: cookie(2, '바트') } });
+  assert.strictEqual(staff.status, 403);
+  const d = await (await fetch(base + '/who', { headers: { cookie: bossCookie() } })).json();
+  assert.deepStrictEqual(d, { 1: 2 });
+  server.close();
+});
