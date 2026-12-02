@@ -264,7 +264,9 @@ function overviewCards(rows, isCheck) {
         body = `<div class="bar"><i style="width:${pct}%"></i></div>` + items.map(i => {
           const title = escapeHtml(i.title_tr || i.title || t('noTitle'));
           const memoTx = i.memo_tr || i.memo;
-          const memo = memoTx ? ` <span class="m">· ${escapeHtml(memoTx)}</span>` : '';
+          const memo = !memoTx ? '' : isCauseLine(i)
+            ? `<div class="m cause">✍ ${t('causeLbl')}: ${escapeHtml(memoTx)}</div>`
+            : ` <span class="m">· ${escapeHtml(memoTx)}</span>`;
           // 번역된 글에는 원문을 작게 함께 보여준다 (기계번역이라 확인이 필요)
           // 체크리스트 몽골어는 업무표에 원래 있는 문구라 원문 표시가 필요 없다
           const orig = ((i.title_tr && !i.tpl_key) || i.memo_tr)
@@ -1626,6 +1628,8 @@ function rulesHtml() {
 }
 
 // 직무 체크리스트 (업무표에서 매일 자동으로 들어오는 항목)
+// 체크리스트 중 '원인'을 적으라는 줄은 메모 칸을 '원인 칸'으로 눈에 띄게 보여준다
+function isCauseLine(it) { return !!(it && it.tpl_key && /원인/.test(it.title || '')); }
 function tplText(it) { return (LANG === 'mn' && it.tpl_mn) ? it.tpl_mn : (it.title || ''); }
 function tplWhen(it) { return (LANG === 'mn' && it.tpl_when_mn) ? it.tpl_when_mn : (it.tpl_when || ''); }
 function chkHead(items) {
@@ -1697,7 +1701,9 @@ function renderTplItem(it) {
     <input type="checkbox" ${it.done ? 'checked' : ''} ${(past || (pic && !state.isBoss)) ? 'disabled' : ''}>
     <span class="tx"${past ? '' : tplTapAttr(it)}><span class="tag tpl">${escapeHtml(tplWhen(it))}</span>${escapeHtml(tplText(it))}${exBtn(it.tpl_ex)}</span>
     ${past ? '' : tplEditBtn(it)}${(state.isBoss && !past) ? '<button class="del">×</button>' : ''}
-    <input class="memo" value="${escapeHtml(it.memo || '')}" placeholder="${t('memo')}" ${past ? 'readonly' : ''}>
+    ${isCauseLine(it)
+      ? `<input class="memo cause" value="${escapeHtml(it.memo || '')}" placeholder="${t('causePh')}" ${past ? 'readonly' : ''}>`
+      : `<input class="memo" value="${escapeHtml(it.memo || '')}" placeholder="${t('memo')}" ${past ? 'readonly' : ''}>`}
     ${photoBlock(it, past)}
   </div>`;
 }
