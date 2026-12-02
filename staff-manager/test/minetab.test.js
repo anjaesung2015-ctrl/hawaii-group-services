@@ -38,3 +38,21 @@ test('직원은 영향 없음', () => {
   assert.strictEqual(ctx.mineOnFreeTab(), false);
   assert.strictEqual(ctx.state.targetStaff, 53);
 });
+
+test('자동으로 내 업무가 됐으면 오늘 탭으로 나갈 때 직원 현황으로 복귀', () => {
+  const ctx = loadApp();
+  boss(ctx, 'week');
+  ctx.mineOnFreeTab();
+  ctx.state.period = 'year'; ctx.mineOnFreeTab();
+  assert.strictEqual(ctx.state.targetStaff, 6);
+  ctx.state.period = 'today'; ctx.mineOnFreeTab();
+  assert.strictEqual(ctx.state.targetStaff, 'all');
+});
+
+test('대표가 직접 내 업무를 골랐으면 오늘 탭에서도 그대로', () => {
+  const ctx = loadApp();
+  boss(ctx, 'today', 6);
+  ctx.state.autoMine = false;
+  ctx.mineOnFreeTab();
+  assert.strictEqual(ctx.state.targetStaff, 6);
+});

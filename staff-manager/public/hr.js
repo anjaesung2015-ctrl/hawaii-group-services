@@ -76,7 +76,7 @@ async function renderHR() {
 }
 
 // ---------- 근무표 ----------
-function weekStart(off) {
+function hrWeekStart(off) {
   const [y, m, d] = kst(0).split('-').map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d + 7 * off));
   return dt.toISOString().slice(0, 10);
@@ -96,7 +96,7 @@ function shiftCell(r, d, today) {
   return `<td class="${d === today ? 'today' : ''}${r.editable ? ' ed' : ''}${sel ? ' sel' : ''}" ${r.editable ? `data-cell="${r.staff_id}|${d}"` : ''}>${main}${st}</td>`;
 }
 async function hrShift() {
-  const r = await hrCall(`/hr/shifts?week=${weekStart(hrState.weekOff)}`);
+  const r = await hrCall(`/hr/shifts?week=${hrWeekStart(hrState.weekOff)}`);
   if (r.status === 401) return null;
   SHIFTS = r.data;
   const w = SHIFTS;

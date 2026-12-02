@@ -131,6 +131,7 @@ function enterApp() {
     $('#staffBtn').style.display = state.managerSite ? 'inline-block' : 'none';
     state.targetStaff = state.staffId;
   }
+  restoreView();
   render();
 }
 
@@ -164,7 +165,31 @@ function bindDayBar() {
   });
 }
 
+// 새로고침해도 보던 탭·사람이 그대로 남게 한다. 창(탭)을 닫으면 잊으니 새로 열면 기본 화면.
+const VIEW_KEY = 'report_view';
+function saveView() {
+  try { sessionStorage.setItem(VIEW_KEY, JSON.stringify({ period: state.period, target: state.targetStaff, auto: !!state.autoMine })); } catch (e) { /* 저장 불가 — 무시 */ }
+}
+function restoreView() {
+  let v = null;
+  try { v = JSON.parse(sessionStorage.getItem(VIEW_KEY) || 'null'); } catch (e) { v = null; }
+  if (!v) return false;
+  const tab = v.period && $('#tabs').querySelector(`[data-p="${v.period}"]`);
+  if (tab && !tabHidden(v.period)) {
+    const act = $('#tabs').querySelector('.active');
+    if (act) act.classList.remove('active');
+    tab.classList.add('active');
+    state.period = v.period;
+  }
+  if (state.isBoss && v.target != null) {
+    const bsel = $('#bossStaffSel');
+    if (bsel.querySelector(`option[value="${v.target}"]`)) { bsel.value = String(v.target); state.targetStaff = selVal(bsel.value); state.autoMine = !!v.auto; }
+  }
+  return true;
+}
+
 async function render() {
+  saveView();
   const period = state.period;
   if (!state.isBoss && BOSS_TABS.includes(period)) { state.period = 'today'; applyTabVisibility(); }
   if (state.period === 'score') return renderScore();
@@ -1681,17 +1706,30 @@ $('#staffLoginBtn').onclick = () => {
   doLogin(n === BOSS_OPT ? { boss_pw: pw } : { name: n, password: pw }, $('#staffLoginBtn'));
 };
 $('#staffPw').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#staffLoginBtn').onclick(); });
-$('#logoutBtn').onclick = async () => { await api('/logout', { method: 'POST' }); location.reload(); };
-$('#bossStaffSel').onchange = (e) => { state.targetStaff = selVal(e.target.value); $('#pwPanel').style.display = 'none'; render(); };
+$('#logoutBtn').onclick = async () => {
+  try { sessionStorage.removeItem(VIEW_KEY); } catch (e) { /* 무시 */ }
+  await api('/logout', { method: 'POST' }); location.reload();
+};
+$('#bossStaffSel').onchange = (e) => { state.targetStaff = selVal(e.target.value); state.autoMine = false; $('#pwPanel').style.display = 'none'; render(); };
 // 주간·월간·연간은 대표가 직접 쓰는 칸이다 — 직원 현황 보기였으면 '내 업무'로 바꿔서 연다.
 // (탭을 누를 때만 바꾸니, 그 뒤 드롭다운에서 직원 현황을 다시 고르면 그대로 볼 수 있다)
 const MINE_TABS = ['week', 'month', 'year'];
+// 자동으로 바꾼 경우엔 다른 탭으로 나가면 다시 직원 현황으로 돌려놓는다 (드롭다운을 직접 고르면 그대로 둔다)
 function mineOnFreeTab() {
-  if (!state.isBoss || !state.myId || state.targetStaff !== ALL || !MINE_TABS.includes(state.period)) return false;
-  state.targetStaff = state.myId;
+  if (!state.isBoss || !state.myId) return false;
   const sel = $('#bossStaffSel');
-  if (sel) sel.value = String(state.myId);
-  return true;
+  if (MINE_TABS.includes(state.period)) {
+    if (state.targetStaff !== ALL) return false;
+    state.targetStaff = state.myId; state.autoMine = true;
+    if (sel) sel.value = String(state.myId);
+    return true;
+  }
+  if (state.autoMine && state.targetStaff === state.myId) {
+    state.targetStaff = ALL;
+    if (sel) sel.value = ALL;
+  }
+  state.autoMine = false;
+  return false;
 }
 $('#tabs').querySelectorAll('button').forEach(b => b.onclick = () => {
   $('#tabs').querySelector('.active').classList.remove('active');
@@ -2082,10 +2120,12 @@ document.querySelectorAll('.langBtn').forEach(b => {
 
 async function boot() {
   applyI18n();
-  await loadStaffList();
+  let inApp = false;
   try {
+    await loadStaffList();
     const r = await api('/me');
-    if (r.ok) applySession(await r.json());
-  } catch (e) { /* 오프라인 등 — 로그인 화면 유지 */ }
+    if (r.ok) { applySession(await r.json()); inApp = true; }
+  } catch (e) { /* 오프라인 등 — 로그인 화면 */ }
+  if (!inApp) $('#loginView').style.display = '';
 }
 boot();
