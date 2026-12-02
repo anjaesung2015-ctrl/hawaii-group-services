@@ -185,6 +185,11 @@ function restoreView() {
     const bsel = $('#bossStaffSel');
     if (bsel.querySelector(`option[value="${v.target}"]`)) { bsel.value = String(v.target); state.targetStaff = selVal(bsel.value); state.autoMine = !!v.auto; }
   }
+  // 오늘·내일 등은 새로고침하면 늘 직원 현황으로 연다 (내 업무로 남아 있으면 직원 체크리스트가 안 보여 사라진 줄 안다)
+  if (state.isBoss && state.targetStaff === state.myId && !MINE_TABS.includes(state.period)) {
+    state.targetStaff = ALL; state.autoMine = false;
+    $('#bossStaffSel').value = ALL;
+  }
   return true;
 }
 
