@@ -34,6 +34,8 @@ module.exports = function createReminders(db, { notify, bossRowId, chk, daily, m
     sent_at TEXT DEFAULT (datetime('now','localtime')),
     PRIMARY KEY (kind, rdate)
   )`);
+  // 아침 지시 한국어본 — 대표의 '나의 비서' 앱이 읽어서 보여 준다
+  db.exec(`CREATE TABLE IF NOT EXISTS report_brief (rdate TEXT PRIMARY KEY, text TEXT NOT NULL, sent_at TEXT DEFAULT (datetime('now','localtime')))`);
 
   const leaders = () => {
     const ids = [bossRowId(), ...db.prepare("SELECT id FROM report_users WHERE role='admin' AND is_active=1").all().map(r => r.id)];
@@ -170,7 +172,9 @@ module.exports = function createReminders(db, { notify, bossRowId, chk, daily, m
       if (diff < 0 || diff > 120 || sent.get(kind, date)) continue;
       mark.run(kind, date);   // 먼저 표시 — 보내다 실패해도 같은 날 두 번 울리지 않게
       if (kind === 'morning') {
-        n += await send(leaders(), morning(date), '오늘 매니저 지시');
+        const brief = morning(date);
+        db.prepare("INSERT OR REPLACE INTO report_brief (rdate, text) VALUES (?,?)").run(date, brief);
+        n += await send(leaders(), brief, '오늘 매니저 지시');
         const title = `오늘 매니저 지시 ${date.slice(5).replace('-', '/')} / Өнөөдрийн ажил`;
         const put = (id, memo) => {
           if (db.prepare("SELECT 1 FROM report_items WHERE staff_id=? AND item_date=? AND title=?").get(id, date, title)) return;

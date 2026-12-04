@@ -184,6 +184,7 @@ test('매일 자동 지시: 어제 숫자로 챙길 것(미보고·매출 미달
     assert.ok(b.includes('어제(11/30) 일일보고 미제출'));
     assert.ok(b.includes('구엔: 안 끝낸 대표 지시 1건'));
     assert.ok(b.includes('총괄(미가)'));
+    assert.strictEqual(db.prepare('SELECT text FROM report_brief WHERE rdate=?').get(TUE).text, b);   // 나의 비서가 읽는 한국어본
     // 앱 '오늘'에 📌 지시로 들어갔다 — 매니저 2 + 총매니저 1, 두 번 돌려도 하나
     const items = () => db.prepare("SELECT staff_id FROM report_items WHERE item_date=? AND from_boss=1 AND title LIKE '오늘 매니저 지시%'").all(TUE).map(r => r.staff_id).sort();
     assert.deepStrictEqual(items(), [id('구엔'), id('톨가'), id('미가')].sort());
