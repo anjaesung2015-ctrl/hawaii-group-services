@@ -212,6 +212,46 @@ const hasTable = (s, n) => !!s.prepare("SELECT 1 FROM sqlite_master WHERE type='
 const pct = (d, t) => t ? Math.round(d / t * 100) : null;
 const SITE_LABEL = { '센터': '하와이클럽', '피트니스': '하와이피트니스', '전체': '전체' };
 
+// 오늘 직원 지시 + 대표가 확인할 것 (업무보고 앱에서 읽기만)
+//   brief  : 09:40 자동 매니저 지시 한국어본 (report_brief)
+//   orders : 오늘 날짜 📌 대표 지시와 완료 여부, open: 지난 날짜 안 끝낸 지시 수(사람별)
+//   checks : 제출된 KPI 점수표(대표 확인 전), 결정 필요 항목, 주간 KPI 승인 대기, 어제 일일보고 대표 확인 전
+function prevBiz(d) {
+  const t = new Date(d + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() - 1);
+  if (t.getUTCDay() === 0) t.setUTCDate(t.getUTCDate() - 1);
+  return t.toISOString().slice(0, 10);
+}
+const ROLE_KO = { center: '센터 매니저', fitness: '피트니스 매니저', gm: '총괄 매니저' };
+function bossDesk(d = todayStr()) {
+  return withStaff(s => {
+    const out = { brief: null, orders: [], open: [], checks: [] };
+    if (hasTable(s, 'report_brief')) out.brief = s.prepare('SELECT text FROM report_brief WHERE rdate=?').get(d)?.text || null;
+    const cols = hasTable(s, 'report_items') ? s.prepare('PRAGMA table_info(report_items)').all().map(c => c.name) : [];
+    if (cols.includes('from_boss')) try {
+      out.orders = s.prepare(`SELECT i.id, u.name, i.title, i.done FROM report_items i JOIN report_users u ON u.id=i.staff_id
+        WHERE i.from_boss=1 AND i.item_date=? ORDER BY i.done, u.name, i.id`).all(d).map(r => ({ ...r, done: !!r.done }));
+      out.open = s.prepare(`SELECT u.name, COUNT(*) n FROM report_items i JOIN report_users u ON u.id=i.staff_id
+        WHERE i.from_boss=1 AND i.done=0 AND i.item_date<? AND u.is_active=1 GROUP BY u.id ORDER BY n DESC`).all(d);
+    } catch (e) { /* 표 모양이 다르면 그 칸만 건너뛴다 */ }
+    if (hasTable(s, 'report_mscore_meta')) try {
+      for (const r of s.prepare('SELECT role, month FROM report_mscore_meta WHERE submitted_at IS NOT NULL AND boss_ok=0 ORDER BY month').all())
+        out.checks.push(`📊 ${ROLE_KO[r.role] || r.role} ${r.month} KPI 점수표 제출됨 — 확인·코멘트`);
+    } catch (e) { /* 표 모양이 다르면 그 칸만 건너뛴다 */ }
+    if (hasTable(s, 'report_daily')) try {
+      const y = prevBiz(d);
+      for (const r of s.prepare("SELECT site, rdate, decision, boss_ok FROM report_daily WHERE rdate IN (?,?) ORDER BY rdate, site").all(y, d)) {
+        if (r.decision && String(r.decision).trim() && !r.boss_ok) out.checks.push(`👉 ${SITE_LABEL[r.site] || r.site} ${r.rdate.slice(5)} 결정 필요: ${String(r.decision).trim().slice(0, 80)}`);
+        else if (r.rdate === y && !r.boss_ok) out.checks.push(`📝 ${SITE_LABEL[r.site] || r.site} 어제 일일보고 — 대표 확인 안 함`);
+      }
+    } catch (e) { /* 표 모양이 다르면 그 칸만 건너뛴다 */ }
+    if (hasTable(s, 'report_weekly')) try {
+      for (const r of s.prepare('SELECT site FROM report_weekly WHERE week_start=? AND boss_ok=0').all(mondayOf(d)))
+        out.checks.push(`📈 ${SITE_LABEL[r.site] || r.site} 이번 주 KPI·과제 3개 — 승인 대기`);
+    } catch (e) { /* 표 모양이 다르면 그 칸만 건너뛴다 */ }
+    return out;
+  }, { brief: null, orders: [], open: [], checks: [] });
+}
+
 // 매니저 점검표 — 지난 7일(오늘 제외) 기준
 function managerCards(t = todayStr()) {
   return withStaff(s => {
@@ -359,7 +399,7 @@ app.get('/api/today', (req, res) => {
   const learnMonth = db.prepare('SELECT COUNT(*) n FROM learn WHERE date LIKE ?').get(month + '-%').n;
   const goals = db.prepare('SELECT COUNT(*) n FROM mygoal WHERE done=0').get().n;
   const reflected = !!db.prepare('SELECT 1 FROM reflect WHERE week=?').get('W' + mondayOf(d));
-  res.json({ date: d, wday: wd, plans: out, tasks, no1on1, managers: mgr, me: { goals, reflected },
+  res.json({ date: d, wday: wd, plans: out, tasks, no1on1, managers: mgr, me: { goals, reflected }, desk: bossDesk(d),
     learn: { month, count: learnMonth, target: Number(getSetting('learn_target')) || 4 } });
 });
 

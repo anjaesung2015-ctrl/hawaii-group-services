@@ -210,3 +210,28 @@ test('나의 성장 목표와 주간 회고', async () => {
   await call(`mygoals/${id}`, 'DELETE');
   assert.strictEqual((await call('mygoals')).body.length, 0);
 });
+
+test('오늘 직원 지시 + 대표 확인할 것: 아침 지시 한국어본·지시 완료 여부·밀린 지시·KPI 제출·결정 필요·주간 승인', async () => {
+  const s = new Database(path.join(tmp, 'staff.db'));
+  s.exec(`ALTER TABLE report_items ADD COLUMN title TEXT; ALTER TABLE report_items ADD COLUMN from_boss INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE report_daily ADD COLUMN decision TEXT; ALTER TABLE report_daily ADD COLUMN boss_ok INTEGER NOT NULL DEFAULT 0;
+    CREATE TABLE report_brief (rdate TEXT PRIMARY KEY, text TEXT);
+    CREATE TABLE report_mscore_meta (role TEXT, month TEXT, submitted_at TEXT, boss_ok INTEGER DEFAULT 0);
+    CREATE TABLE report_weekly (site TEXT, week_start TEXT, boss_ok INTEGER DEFAULT 0);`);
+  s.prepare("INSERT INTO report_brief VALUES ('2026-12-02', '🌅 12/02(수) 오늘 매니저 지시')").run();
+  const it = s.prepare('INSERT INTO report_items (staff_id, item_date, done, title, from_boss) VALUES (?,?,?,?,1)');
+  it.run(3, '2026-12-02', 1, '오늘 매니저 지시'); it.run(6, '2026-12-02', 0, '오늘 매니저 지시'); it.run(6, '2026-11-28', 0, '옛 지시'); it.run(4, '2026-11-28', 0, '퇴사자 지시');
+  s.prepare("INSERT INTO report_mscore_meta VALUES ('center','2026-11','2026-12-01 10:00',0),('fitness','2026-11','2026-12-01 10:00',1)").run();
+  s.prepare("INSERT INTO report_daily (site, rdate, decision, boss_ok) VALUES ('피트니스','2026-12-01','할인 15%?',0)").run();
+  s.prepare("INSERT INTO report_weekly VALUES ('센터','2026-11-30',0),('피트니스','2026-11-30',1)").run();
+  s.close();
+  const D = (await call('today')).body.desk;
+  assert.strictEqual(D.brief, '🌅 12/02(수) 오늘 매니저 지시');
+  assert.deepStrictEqual(D.orders.map(o => [o.name, o.done]), [['톨가', false], ['구엔', true]]);
+  assert.deepStrictEqual(D.open, [{ name: '톨가', n: 1 }]);   // 퇴사자 제외
+  assert.ok(D.checks.some(c => c.includes('센터 매니저 2026-11 KPI 점수표 제출됨')));
+  assert.ok(!D.checks.some(c => c.includes('피트니스 매니저 2026-11')));
+  assert.ok(D.checks.some(c => c.includes('결정 필요: 할인 15%?')));
+  assert.ok(D.checks.some(c => c.includes('하와이클럽 이번 주 KPI')));
+  assert.ok(D.checks.some(c => c.includes('하와이클럽 어제 일일보고 — 대표 확인 안 함')));
+});
