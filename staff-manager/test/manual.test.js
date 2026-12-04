@@ -153,3 +153,42 @@ test('리마인드: 일요일·너무 늦은 시각엔 안 보냄, 월요일엔 
     assert.strictEqual(sent.length, 0);
   } finally { server.close(); }
 });
+
+test('매일 자동 지시: 어제 숫자로 챙길 것(미보고·매출 미달·POS 차이·체크리스트 누락·KPI 빈칸·안 끝낸 지시), 📌 지시로 앱에 넣고 총매니저는 합쳐서', async () => {
+  const { db, server, sent, id, router } = makeServer();
+  try {
+    db.prepare("INSERT INTO report_users (name, pin_hash, role, job) VALUES ('미가','!','staff','총매니저')").run();
+    const rm = router.reminders;
+    assert.strictEqual(rm.prevBizDay('2026-12-07'), '2026-12-05');   // 월요일 → 토요일
+    assert.strictEqual(rm.prevBizDay(TUE), MON);
+    // 어제(월) 피트니스: 매출 50% + POS 차이, 센터: 미보고
+    db.prepare("INSERT INTO report_daily (site, rdate, cash, target, pos_diff) VALUES ('피트니스', ?, 100000, 200000, 5000)").run(MON);
+    // 바트 체크리스트 1/3
+    db.prepare("INSERT INTO report_items (staff_id, period, item_date, title, tpl_key, done) VALUES (?,'today',?,'a','k1',1),(?,'today',?,'b','k2',0),(?,'today',?,'c','k3',0)")
+      .run(id('바트'), MON, id('바트'), MON, id('바트'), MON);
+    // 구엔의 안 끝낸 지시 1건
+    db.prepare("INSERT INTO report_items (staff_id, period, item_date, title, from_boss, done) VALUES (?,'today',?,'old',1,0)").run(id('구엔'), MON);
+    await rm.tick(TUE, '09:40');
+    const g = sent.find(s => s.id === id('구엔')).text;
+    assert.ok(g.includes('зорилтын 50%'), g);
+    assert.ok(g.includes('POS зөрүү'));
+    assert.ok(g.includes('바트 1/3'));
+    assert.ok(g.includes('Дуусгаагүй даалгавар 1'));
+    assert.ok(g.includes('KPI 0 оноо'));
+    const t = sent.find(s => s.id === id('톨가')).text;
+    assert.ok(t.includes('тайлан ирээгүй'));
+    const m = sent.find(s => s.id === id('미가')).text;
+    assert.ok(m.includes('Ерөнхий менежер') && m.includes('тайлан ирээгүй') && m.includes('POS зөрүү'));
+    const b = sent.find(s => s.title === '오늘 매니저 지시').text;
+    assert.ok(b.includes('어제(12/30) 일일보고 미제출') === false);   // 날짜 형식 확인
+    assert.ok(b.includes('어제(11/30) 일일보고 미제출'));
+    assert.ok(b.includes('구엔: 안 끝낸 대표 지시 1건'));
+    assert.ok(b.includes('총괄(미가)'));
+    // 앱 '오늘'에 📌 지시로 들어갔다 — 매니저 2 + 총매니저 1, 두 번 돌려도 하나
+    const items = () => db.prepare("SELECT staff_id FROM report_items WHERE item_date=? AND from_boss=1 AND title LIKE '오늘 매니저 지시%'").all(TUE).map(r => r.staff_id).sort();
+    assert.deepStrictEqual(items(), [id('구엔'), id('톨가'), id('미가')].sort());
+    db.prepare("DELETE FROM report_remind").run();
+    await rm.tick(TUE, '09:41');
+    assert.strictEqual(items().length, 3);
+  } finally { server.close(); }
+});

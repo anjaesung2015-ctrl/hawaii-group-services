@@ -836,7 +836,7 @@ module.exports = function createReportRoutes(db, opts = {}) {
   const kpiIn = mountKpiInput(router, db, { bizToday, chk });
   mountMonthKpi(router, db, { bizToday, daily, chk, kpiIn });
   // 매니저 KPI 점수 (가중치 100점·등급·인센티브) + 대표 체크 7개
-  mountMgrScore(router, db, { bizToday, daily, notify: opts.notify, bossRowId });
+  const mgrScore = mountMgrScore(router, db, { bizToday, daily, notify: opts.notify, bossRowId });
   // 팀 코칭 — 매니저가 팀원 면담·칭찬·피드백·성장 목표 기록
   mountCoach(router, db, { bizToday, chk });
   // 대표 리마인드 09:40 / 21:30 (server.js 가 cron 으로 부른다)
@@ -846,7 +846,7 @@ module.exports = function createReportRoutes(db, opts = {}) {
     ensureToday(ids, date);
     return ids.length;
   };
-  router.reminders = createReminders(db, { bizToday, notify: opts.notify, bossRowId, chk, daily });
+  router.reminders = createReminders(db, { bizToday, notify: opts.notify, bossRowId, chk, daily, mscore: mgrScore.view });
 
   return router;
 };
