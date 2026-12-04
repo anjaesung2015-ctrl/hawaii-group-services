@@ -68,6 +68,11 @@
   .mkrow{border:1px solid #e5e7eb;border-left:4px solid #e5e7eb;border-radius:8px;padding:8px 10px;margin:8px 0}
   .mkrow.ok{border-left-color:#16a34a}
   .mkrow.good{border-left-color:#16a34a}
+  /* .rep .ok(일일보고 확인줄)가 KPI 줄·뱃지에 걸리지 않게 */
+  .rep .mkrow.ok{display:block;margin:8px 0;font-size:inherit}
+  .rep .mkrow.ok input{width:100%;height:auto}
+  .rep .st.ok{display:inline-block;margin:0;font-size:12px}
+  .rep .mksum .st{font-size:14px}
   .st.good{background:#dcfce7;color:#15803d}
   .mkrow.warn{border-left-color:#f59e0b}
   .mkrow.bad{border-left-color:#dc2626}
@@ -393,8 +398,8 @@
     </div>
     <main id="content"></main>
   </div>
-  <script src="i18n.js?v=20261204a"></script>
-<script src="app.js?v=20261204a"></script>
-<script src="hr.js?v=20261204a"></script>
-<script src="score.js?v=20261204a"></script>
+  <script src="i18n.js?v=20261204b"></script>
+<script src="app.js?v=20261204b"></script>
+<script src="hr.js?v=20261204b"></script>
+<script src="score.js?v=20261204b"></script>
 </body></html>
