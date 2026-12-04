@@ -3,7 +3,7 @@ const assert = require('node:assert');
 const Database = require('better-sqlite3');
 const { ROLES, rateOf, gradeOf } = require('../mgrscore');
 
-// 매니저 KPI 점수 — 가중치·달성률(최대 120%)·낮을수록 좋은 KPI·건수 KPI·등급·인센티브·권한·대표 체크
+// 매니저 KPI 점수 — 가중치·달성률(최대 120%)·낮을수록 좋은 KPI·건수 KPI·등급·권한·대표 체크
 test('가중치 합계가 세 매니저 모두 100점, 이름·몽골어·설명 다 있다', () => {
   for (const [role, R] of Object.entries(ROLES)) {
     assert.strictEqual(R.kpis.reduce((a, k) => a + k.w, 0), 100, role);
@@ -64,7 +64,7 @@ test('권한: 대표=세 장 다 편집, 총매니저=세 장 보기·총괄만 
   });
 });
 
-test('피트니스 점수: 문서 예시대로 계산, 총점·등급·인센티브(매출 1%), 매니저는 목표를 못 바꾼다', async () => {
+test('피트니스 점수: 문서 예시대로 계산, 총점·등급, 인센티브 칸은 없다, 매니저는 목표를 못 바꾼다', async () => {
   await withServer(async ({ call, ck, ids }) => {
     const B = ck(0, '', true), G = ck(ids.guen, '구엔');
     // 대표가 목표
@@ -86,14 +86,13 @@ test('피트니스 점수: 문서 예시대로 계산, 총점·등급·인센티
     assert.strictEqual(g('sales').target, 30000000);
     assert.deepStrictEqual(['sales', 'renew', 'new', 'care', 'labor', 'diff'].map(k => g(k).pts), [22.5, 20, 15, 10.7, 13.1, 5]);
     assert.strictEqual(c.total, 96.3);
-    assert.deepStrictEqual([c.grade, c.practice, c.base, c.base_auto, c.pay], ['S', false, 270000, true, 270000]);
-    // 지출 미기록 1건 → 인센티브 0 (점수는 그대로 계산)
+    assert.strictEqual(c.grade, 'S');
+    for (const k of ['pay', 'base', 'pay_ratio', 'gate_fail', 'practice']) assert.ok(!(k in c), k);
+    // 지출 미기록 1건 → 건수 KPI 절반 (5 → 2.5)
     r = await call('PUT', '/mscore', G, { role: 'fitness', month: '2027-01', items: [{ key: 'noexp', actual: 1 }] });
     const c2 = (await r.json()).card;
-    assert.deepStrictEqual([c2.total, c2.gate_fail, c2.pay], [93.8, true, 0]);
-    // 12월은 연습
+    assert.strictEqual(c2.total, 93.8);
     const d = await (await call('GET', '/mscore?month=2026-12', G)).json();
-    assert.strictEqual(d.cards[0].practice, true);
     // 실적 없음 → 0점 (missing 8)
     assert.deepStrictEqual([d.cards[0].total, d.cards[0].missing], [0, 8]);
     // 잘못된 숫자
@@ -102,22 +101,22 @@ test('피트니스 점수: 문서 예시대로 계산, 총점·등급·인센티
   });
 });
 
-test('총점은 100점에서 자른다, 등급별 인센티브 B=50%·C=0%, 기준액은 대표가 넣는다', async () => {
+test('총점은 100점에서 자른다, 등급 S/A/B/C 경계', async () => {
   await withServer(async ({ call, ck }) => {
     const B = ck(0, '', true);
     const items = ROLES.center.kpis.map(k => ({ key: k.key, target: k.kind === 'cnt' ? 0 : 10, actual: k.kind === 'cnt' ? 0 : 20 }));
-    let c = (await (await call('PUT', '/mscore', B, { role: 'center', month: '2027-01', items, base: 500000 })).json()).card;
-    assert.deepStrictEqual([c.total, c.grade, c.pay], [100, 'S', 500000]);
+    let c = (await (await call('PUT', '/mscore', B, { role: 'center', month: '2027-01', items })).json()).card;
+    assert.deepStrictEqual([c.total, c.grade], [100, 'S']);
     // 68점 만들기: 매출 0, 가동률 실적 = 목표의 ...
     const half = ROLES.center.kpis.map(k => ({ key: k.key, target: k.kind === 'cnt' ? 0 : 10, actual: k.kind === 'cnt' ? 0 : (k.key === 'sales' ? 0 : 10) }));
     c = (await (await call('PUT', '/mscore', B, { role: 'center', month: '2027-01', items: half })).json()).card;
-    assert.deepStrictEqual([c.total, c.grade, c.pay], [75, 'A', 500000]);
+    assert.deepStrictEqual([c.total, c.grade], [75, 'A']);
     half.find(i => i.key === 'wd_util').actual = 0;
     c = (await (await call('PUT', '/mscore', B, { role: 'center', month: '2027-01', items: half })).json()).card;
-    assert.deepStrictEqual([c.total, c.grade, c.pay], [55, 'C', 0]);
+    assert.deepStrictEqual([c.total, c.grade], [55, 'C']);
     half.find(i => i.key === 'wd_util').actual = 5;   // 20 × 50% = 10 → 65
     c = (await (await call('PUT', '/mscore', B, { role: 'center', month: '2027-01', items: half })).json()).card;
-    assert.deepStrictEqual([c.total, c.grade, c.pay], [65, 'B', 250000]);
+    assert.deepStrictEqual([c.total, c.grade], [65, 'B']);
   });
 });
 

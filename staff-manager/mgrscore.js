@@ -5,9 +5,7 @@
 //         down : 목표 ÷ 실적 (인건비 비율처럼 낮을수록 좋은 것)
 //         cnt  : 건수 — 목표 이하 100%, 목표+1 이면 50%, 그 이상 0%  (오차 0건 같은 목표는 나눌 수 없다)
 //   실적이 없으면 0점 (문서: 기록이 없으면 0점)
-//   등급 S 90+ / A 75+ / B 60+ / C — 인센티브 100% / 100% / 50% / 0%
-//   앱에 안 적은 지출이 1건이라도 있으면 점수와 상관없이 인센티브 0
-//   2026-12 은 연습 달 (점수만, 인센티브 연동 안 함)
+//   등급 S 90+ / A 75+ / B 60+ / C (60 미만은 대표 면담) — 인센티브는 연동하지 않는다 (2026-12-04 대표 요청으로 뺌)
 //
 //   대표 체크 KPI 7개 — 경고 기준을 넘으면 빨간색
 
@@ -25,8 +23,8 @@ const ROLES = {
       method: '대관비 받은 대회·행사 건수', method_mn: 'Түрээсийн төлбөр авсан тэмцээн, арга хэмжээ' },
     { key: 'diff', kind: 'cnt', w: 5, unit: '건', target: 0, auto: 'diff', name: '매출 대조 오차', name_mn: 'Орлогын тулгалтын зөрүү',
       method: 'POS·현금·은행 차이 난 날 (일일보고 정산 차이)', method_mn: 'POS, бэлэн, банкны зөрүүтэй өдөр (өдрийн тайлан)' },
-    { key: 'noexp', kind: 'cnt', w: 5, unit: '건', target: 0, gate: true, name: '앱 미기록 지출', name_mn: 'Апп-д бичээгүй зарлага',
-      method: '앱에 안 적은 지출 건수 — 1건이라도 있으면 인센티브 0', method_mn: 'Апп-д бичээгүй зарлага — 1 ч байвал урамшуулал 0' },
+    { key: 'noexp', kind: 'cnt', w: 5, unit: '건', target: 0, name: '앱 미기록 지출', name_mn: 'Апп-д бичээгүй зарлага',
+      method: '앱에 안 적은 지출 건수', method_mn: 'Апп-д бичээгүй зарлагын тоо' },
     { key: 'complaint', kind: 'up', w: 5, unit: '%', target: 100, name: '고객 불만 24시간 처리', name_mn: 'Гомдлыг 24 цагт шийдсэн',
       method: '불만 접수 후 24시간 내 처리·보고 비율', method_mn: 'Гомдол ирснээс 24 цагийн дотор шийдэж тайлагнасан хувь' },
   ] },
@@ -43,8 +41,8 @@ const ROLES = {
       method: '피트니스 전체 인건비 ÷ 월 매출 (낮을수록 좋음: 목표 ÷ 실적)', method_mn: 'Фитнесийн нийт цалин ÷ сарын орлого (бага байх тусам сайн)' },
     { key: 'diff', kind: 'cnt', w: 5, unit: '건', target: 0, auto: 'diff', name: '매출 대조 오차', name_mn: 'Орлогын тулгалтын зөрүү',
       method: 'POS·현금·은행 차이 난 날 (일일보고 정산 차이)', method_mn: 'POS, бэлэн, банкны зөрүүтэй өдөр (өдрийн тайлан)' },
-    { key: 'noexp', kind: 'cnt', w: 5, unit: '건', target: 0, gate: true, name: '앱 미기록 지출', name_mn: 'Апп-д бичээгүй зарлага',
-      method: '앱에 안 적은 지출 건수 — 1건이라도 있으면 인센티브 0', method_mn: 'Апп-д бичээгүй зарлага — 1 ч байвал урамшуулал 0' },
+    { key: 'noexp', kind: 'cnt', w: 5, unit: '건', target: 0, name: '앱 미기록 지출', name_mn: 'Апп-д бичээгүй зарлага',
+      method: '앱에 안 적은 지출 건수', method_mn: 'Апп-д бичээгүй зарлагын тоо' },
     { key: 'facility', kind: 'up', w: 5, unit: '%', target: 100, name: '시설 상태', name_mn: 'Тоног төхөөрөмжийн байдал',
       method: '주 1회 점검표 제출 + 고장 기구 48시간 내 조치 비율', method_mn: '7 хоногт 1 шалгах хуудас + эвдрэлийг 48 цагт засах хувь' },
   ] },
@@ -83,8 +81,6 @@ function rateOf(kind, target, actual) {
   return Math.min(CAP, Math.max(0, actual / target));
 }
 function gradeOf(total) { return total >= 90 ? 'S' : total >= 75 ? 'A' : total >= 60 ? 'B' : 'C'; }
-const PAY = { S: 1, A: 1, B: 0.5, C: 0 };
-const PRACTICE_UNTIL = '2026-12';   // 이 달까지는 연습 (인센티브 연동 안 함)
 
 const isMonth = s => /^\d{4}-(0[1-9]|1[0-2])$/.test(String(s || ''));
 function prevMonth(m) {
@@ -232,7 +228,7 @@ module.exports = function mountMgrScore(router, db, { bizToday, daily, notify, b
   function view(role, month) {
     const R = ROLES[role];
     const saved = new Map(db.prepare("SELECT kpi, target, actual FROM report_mscore WHERE role=? AND month=?").all(role, month).map(r => [r.kpi, r]));
-    let total = 0, gateFail = false, missing = 0;
+    let total = 0, missing = 0;
     const items = R.kpis.map(k => {
       const s = saved.get(k.key);
       const def = defTarget(role, k, month);
@@ -243,7 +239,6 @@ module.exports = function mountMgrScore(router, db, { bizToday, daily, notify, b
       const rate = rateOf(k.kind, target, actual);
       const pts = rate == null ? 0 : r1(k.w * rate);
       if (actual == null) missing++;
-      if (k.gate && actual != null && actual > 0) gateFail = true;
       total += pts;
       return { ...k, target, def_target: def, manual, actual, auto_val: a ? a.value : null, auto_note: a ? (a.note ?? null) : null,
         rate: rate == null ? null : Math.round(rate * 1000) / 10, pts };
@@ -251,16 +246,7 @@ module.exports = function mountMgrScore(router, db, { bizToday, daily, notify, b
     total = Math.min(100, r1(total));
     const grade = gradeOf(total);
     const meta = db.prepare("SELECT * FROM report_mscore_meta WHERE role=? AND month=?").get(role, month) || {};
-    // 인센티브 기준액 — 대표가 넣은 값, 피트니스는 비어 있으면 매출의 1%
-    let base = meta.base ?? null, base_auto = false;
-    if (base == null && role === 'fitness') {
-      const s = items.find(i => i.key === 'sales').actual;
-      if (s != null) { base = Math.round(s * 0.01); base_auto = true; }
-    }
-    const ratio = gateFail ? 0 : PAY[grade];
     return { role, site: R.site, label: R.label, label_mn: R.label_mn, month, items, total, grade, missing,
-      gate_fail: gateFail, practice: month <= PRACTICE_UNTIL, base, base_auto, pay_ratio: ratio,
-      pay: base == null ? null : Math.round(base * ratio),
       submitted_at: meta.submitted_at || null, boss_ok: !!meta.boss_ok, boss_comment: meta.boss_comment || '' };
   }
 
@@ -318,7 +304,7 @@ module.exports = function mountMgrScore(router, db, { bizToday, daily, notify, b
     res.json({ month, current: bizToday().slice(0, 7), boss: ac.boss, editable: ac.edit, cards: ac.see.map(r => view(r, month)) });
   });
 
-  // 저장: 매니저는 실적만, 대표는 목표·실적·기준액
+  // 저장: 매니저는 실적만, 대표는 목표·실적
   router.put('/mscore', (req, res) => {
     const b = req.body || {};
     const month = String(b.month || '');
@@ -333,8 +319,6 @@ module.exports = function mountMgrScore(router, db, { bizToday, daily, notify, b
       if (actual === undefined || target === undefined) return res.status(400).json({ error: 'bad_number', key: k.key });
       vals.push([k.key, target, actual]);
     }
-    let base;
-    if (ac.boss && 'base' in b) { base = toNum(b.base); if (base === undefined) return res.status(400).json({ error: 'bad_number', key: 'base' }); }
     const sid = req.rsess.isBoss ? null : Number(req.rsess.staff_id);
     db.transaction(() => {
       for (const [kpi, target, actual] of vals) {
@@ -348,8 +332,6 @@ module.exports = function mountMgrScore(router, db, { bizToday, daily, notify, b
             .run(b.role, month, kpi, actual, sid);
         }
       }
-      if (base !== undefined) db.prepare(`INSERT INTO report_mscore_meta (role, month, base) VALUES (?,?,?)
-        ON CONFLICT(role, month) DO UPDATE SET base=excluded.base`).run(b.role, month, base);
     })();
     res.json({ ok: true, card: view(b.role, month) });
   });

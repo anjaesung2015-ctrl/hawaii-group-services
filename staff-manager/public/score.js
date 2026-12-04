@@ -1,4 +1,4 @@
-// ---- KPI 점수 탭 (매니저 KPI 100점 · 등급 · 인센티브 + 대표 체크) ----
+// ---- KPI 점수 탭 (매니저 KPI 100점 · 등급 + 대표 체크) ----
 // app.js 의 api/t/escapeHtml/mkFmt/mkMonthOf/flashSaved/render/state 를 쓴다. 함수 이름은 ms 로 시작 (전역 충돌 방지)
 const MS_CHECK = '__check__';
 
@@ -27,7 +27,7 @@ function msRowHtml(it, edit, boss) {
     : t('msAutoNone')}${it.manual != null ? ' · ' + t('mkManualWins') : ''}</div>` : '';
   const kind = it.kind === 'down' ? `<span class="tag dn">${t('mkDown')}</span>` : it.kind === 'cnt' ? `<span class="tag dn">${t('msCnt')}</span>` : '';
   return `<div class="mkrow ${st}" data-key="${escapeHtml(it.key)}">
-    <div class="mkhead"><b>${escapeHtml(name)}</b> <span class="m">(${escapeHtml(it.unit)})</span> <span class="tag">${t('msWeight', { w: it.w })}</span>${kind}${it.gate ? ` <span class="tag" style="background:#fee2e2;color:#b91c1c">${t('msGateTag')}</span>` : ''}</div>
+    <div class="mkhead"><b>${escapeHtml(name)}</b> <span class="m">(${escapeHtml(it.unit)})</span> <span class="tag">${t('msWeight', { w: it.w })}</span>${kind}</div>
     <div class="mkmeta">${escapeHtml(method)}</div>
     <div class="mkvals"><label>${t('mkTarget')}${tgt}</label><label>${t('mkActual')}${act}</label>
       <div class="mkres"><span class="mkrate">${msPts(it.pts)}<span class="m">/${it.w}</span></span><span class="m">${it.actual == null ? t('msNoActual') : (it.rate == null ? t('msNoTarget') : it.rate + '%')}</span></div></div>
@@ -38,14 +38,7 @@ function msRowHtml(it, edit, boss) {
 function msCardHtml(c, edit, boss) {
   const L = LANG === 'mn';
   const gc = { S: '#7c3aed', A: '#16a34a', B: '#f59e0b', C: '#dc2626' }[c.grade];
-  const pay = c.practice ? `<div class="hint">${t('msPractice')}</div>` : '';
-  const gate = c.gate_fail ? `<div class="hint" style="color:#b91c1c;font-weight:600">⛔ ${t('msGateFail')}</div>` : '';
   const miss = c.missing ? `<div class="hint">${t('msMissing', { n: c.missing })}</div>` : '';
-  const baseIn = boss
-    ? `<input inputmode="decimal" data-msbase value="${escapeHtml(c.base_auto ? '' : mkFmt(c.base, '₮'))}" placeholder="${escapeHtml(c.base_auto ? mkFmt(c.base, '₮') : '')}" style="width:130px;padding:6px;border:1px solid #d1d5db;border-radius:6px">`
-    : `<b>${msMoney(c.base)}</b>`;
-  const inc = `<div class="mkmeta" style="margin:6px 0">${t('msBase')} ${baseIn}${c.base_auto ? ` <span class="m">${t('msBaseAuto')}</span>` : ''}
-    → ${t('msPay')} <b>${msMoney(c.pay)}</b> <span class="m">(${Math.round(c.pay_ratio * 100)}%)</span></div>`;
   const sub = c.submitted_at ? `✅ ${t('msSubmitted', { at: escapeHtml(c.submitted_at.slice(5, 16)) })}` : t('msNotSubmitted');
   const bossBox = boss
     ? `<div class="mkmeta" style="margin-top:8px"><label style="display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:6px;font-size:14px;color:#111"><input type="checkbox" style="width:20px;height:20px;margin:0" data-msok ${c.boss_ok ? 'checked' : ''}> ${t('msBossOk')}</label>
@@ -54,7 +47,7 @@ function msCardHtml(c, edit, boss) {
   return `<div class="card rep mk ms"><h3>🏅 ${escapeHtml(L ? c.label_mn : c.label)}</h3>
     <div style="display:flex;align-items:baseline;gap:10px;margin:4px 0"><span style="font-size:30px;font-weight:800">${msPts(c.total)}</span><span class="m">/100</span>
       <span style="font-size:18px;font-weight:800;color:${gc}">${t('msGrade', { g: c.grade })}</span></div>
-    ${pay}${gate}${miss}${inc}<div class="m">${sub}</div>${bossBox}
+    ${miss}<div class="m">${sub}</div>${bossBox}
     ${c.items.map(it => msRowHtml(it, edit, boss)).join('')}
     ${edit ? `<button class="save" data-mssave>${t('mkSave')}</button>` : ''}
     ${edit && !boss ? `<button class="save" data-mssubmit style="background:#16a34a;margin-top:6px">${t('msSubmit')}</button>` : ''}
@@ -139,8 +132,6 @@ async function renderMScore() {
       return o;
     });
     const body = { role, month, items };
-    const bi = card.querySelector('[data-msbase]');
-    if (bi) body.base = bi.value;
     const res = await api('/mscore', json('PUT', body));
     if (!res.ok) { say(res.status === 400 ? 'repBadNum' : 'loginFail', true); return false; }
     return true;
