@@ -90,7 +90,7 @@ const BOSS_OPT = '__boss__';
 function tabHidden(p) {
   if (p === 'att' || p === 'hr') return true;   // 업무보고에서 뺐다 (기록·직원 근태 페이지는 그대로)
   if (state.isBoss) return p === 'coach';   // 대표는 '나의 비서' 앱에서 본다
-  if (p === 'rep' || p === 'kpi' || p === 'mkpi' || p === 'coach') return !state.managerSite;
+  if (p === 'rep' || p === 'kpi' || p === 'mkpi' || p === 'mscore' || p === 'coach') return !state.managerSite;
   return BOSS_TABS.includes(p);
 }
 function applyTabVisibility() {
@@ -203,6 +203,7 @@ async function render() {
   if (state.period === 'rep') return renderDaily();
   if (state.period === 'kpi') return renderWeekly();
   if (state.period === 'mkpi') return renderMonthKpi();
+  if (state.period === 'mscore' && typeof renderMScore === 'function') return renderMScore();
   if (state.period === 'coach') return renderCoach();
   if (state.period === 'table') return renderJobTable();
   if (state.period === 'hr' && typeof renderHR === 'function') return renderHR();

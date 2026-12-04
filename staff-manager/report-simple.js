@@ -10,6 +10,7 @@ const createChecklist = require('./checklist');
 const mountDailyReport = require('./dailyreport');
 const mountWeekly = require('./weekly');
 const mountMonthKpi = require('./monthkpi');
+const mountMgrScore = require('./mgrscore');
 const mountKpiInput = require('./kpiinput');
 const mountCoach = require('./coach');
 const createReminders = require('./reminders');
@@ -834,6 +835,8 @@ module.exports = function createReportRoutes(db, opts = {}) {
   // 직원 '오늘 숫자' → 월간 KPI 자동 계산
   const kpiIn = mountKpiInput(router, db, { bizToday, chk });
   mountMonthKpi(router, db, { bizToday, daily, chk, kpiIn });
+  // 매니저 KPI 점수 (가중치 100점·등급·인센티브) + 대표 체크 7개
+  mountMgrScore(router, db, { bizToday, daily, notify: opts.notify, bossRowId });
   // 팀 코칭 — 매니저가 팀원 면담·칭찬·피드백·성장 목표 기록
   mountCoach(router, db, { bizToday, chk });
   // 대표 리마인드 09:40 / 21:30 (server.js 가 cron 으로 부른다)
