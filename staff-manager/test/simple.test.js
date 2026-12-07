@@ -86,3 +86,35 @@ test('내가 보낸 지시: 대표는 대표 지시, 매니저는 자기가 보�
     assert.strictEqual((await call('GET', '/assigned', ck(ids.rec, '가나'))).status, 403);
   });
 });
+
+test('업데이트 소식: 직원·매니저 저장은 기록되고 대표에게 알림(같은 화면 30분에 한 번), 대표 저장은 기록 안 함', async () => {
+  const express = require('express');
+  const cookieParser = require('cookie-parser');
+  const jwt = require('jsonwebtoken');
+  const db = new Database(':memory:');
+  db.exec(`CREATE TABLE report_users (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE NOT NULL, pin_hash TEXT NOT NULL, is_active INTEGER DEFAULT 1)`);
+  const sent = [];
+  const app = express(); app.use(express.json()); app.use(cookieParser());
+  app.use('/api/report', require('../report-simple')(db, { secret: 's', bossPw: 'b', today: () => '2026-12-07', notify: async (id, text) => { sent.push(text); } }));
+  const add = (n, job) => db.prepare("INSERT INTO report_users (name, pin_hash, role, job) VALUES (?,?,'staff',?)").run(n, 'x', job).lastInsertRowid;
+  const guen = add('구엔', '피트-매니저');
+  const server = app.listen(0);
+  const base = `http://127.0.0.1:${server.address().port}/api/report`;
+  const ck = (p) => 'report_sess=' + jwt.sign(p, 's');
+  const call = (m, q, c, b) => fetch(base + q, { method: m, headers: { 'Content-Type': 'application/json', cookie: c }, body: b ? JSON.stringify(b) : undefined });
+  try {
+    const G = ck({ staff_id: guen, name: '구엔', isBoss: false }), B = ck({ isBoss: true, staff_id: 6 });
+    await call('PUT', '/kpi-month', G, { site: '피트니스', month: '2026-12', items: [{ key: 'sales', target: 1000 }] });
+    await call('PUT', '/kpi-month', G, { site: '피트니스', month: '2026-12', items: [{ key: 'sales', target: 2000 }] });
+    await call('PUT', '/kpi-month', B, { site: '피트니스', month: '2026-12', items: [{ key: 'sales', target: 3000 }] });
+    assert.strictEqual((await call('PUT', '/kpi-month', G, { site: '피트니스', month: 'bad' })).status, 400);
+    await new Promise(r => setTimeout(r, 50));
+    const acts = await (await call('GET', '/activity?date=' + new Date().toISOString().slice(0, 10), B)).json();
+    const all = await (await call('GET', '/activity', B)).json();
+    assert.strictEqual(all.length, 2);                       // 구엔 성공 2번만 (대표·실패는 기록 안 함)
+    assert.ok(all.every(a => a.name === '구엔' && a.kind === 'month'));
+    assert.strictEqual(sent.filter(x => x.includes('월간KPI')).length, 1);   // 알림은 30분에 한 번
+    assert.strictEqual((await call('GET', '/activity', G)).status, 403);
+    void acts;
+  } finally { server.close(); }
+});

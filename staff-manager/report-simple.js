@@ -264,6 +264,8 @@ module.exports = function createReportRoutes(db, opts = {}) {
   }
 
   router.use(requireSess);
+  // 업데이트 소식 — 직원·매니저가 보고·KPI를 저장하면 기록 + 대표 알림 (activity.js)
+  require('./activity')(router, db, { notify: opts.notify, bossRowId });
 
   // 세션 복원 — 앱을 벗어났다 돌아와도 다시 로그인하지 않도록
   router.get('/me', (req, res) => {
@@ -888,6 +890,8 @@ module.exports = function createReportRoutes(db, opts = {}) {
   mountWeekly(router, db, { bizToday, notify: opts.notify, bossRowId, chk, daily, monthKpi });
   // 연간 KPI — 월간 KPI를 1년치로 모음 (연간 목표·누적 실적·월별)
   mountYearKpi(router, db, { bizToday, daily, monthKpi });
+  // 💡 마케팅 아이디어 · 총매니저 매달 새 수익사업 (2026-12-07)
+  require('./ideas')(router, db, { bizToday, staffScope, chk, notify: opts.notify, bossRowId });
   // 매니저 KPI 점수 (가중치 100점·등급·인센티브) + 대표 체크 7개
   const mgrScore = mountMgrScore(router, db, { bizToday, daily, notify: opts.notify, bossRowId });
   // 트레이너 KPI — 트레이너 본인 입력, 대표·총매니저·피트니스 매니저 보기

@@ -18,8 +18,8 @@ async function renderHome() {
   const month = date.slice(0, 7);
   el.innerHTML = `<div class="empty">…</div>`;
   const get = p => api(p).then(r => r.status === 401 ? (location.reload(), null) : (r.ok ? r.json() : null)).catch(() => null);
-  const [rows, daily, mk, who] = await Promise.all([
-    get(`/overview?period=today&date=${date}`), get(`/daily?date=${date}`), get(`/kpi-month?month=${month}`), get('/push/who')]);
+  const [rows, daily, mk, who, acts] = await Promise.all([
+    get(`/overview?period=today&date=${date}`), get(`/daily?date=${date}`), get(`/kpi-month?month=${month}`), get('/push/who'), get(`/activity?date=${date}`)]);
   if (!rows) { el.innerHTML = `<div class="empty">${t('svErrNet')}</div>`; return; }
   const L = LANG === 'mn';
   const [y, m, d] = date.split('-').map(Number);
@@ -49,6 +49,17 @@ async function renderHome() {
   let h = `<div class="card"><b style="font-size:17px">📅 ${t('dayFmt', { m, d, w: dow })}</b>
     <div style="margin-top:6px">${t('hmAllPct', { p: allPct, a: all[0], b: all[1] })}</div>
     <div class="bar" style="margin-top:6px"><i style="width:${allPct}%"></i></div></div>`;
+  // 🔔 오늘 업데이트 — 누가 언제 무엇을 저장했나 (알림을 놓쳐도 여기 남는다)
+  {
+    const list = acts || [];
+    const seen = new Set(), uniq = [];
+    for (const a of list) { const k = a.name + '|' + a.kind; if (seen.has(k)) continue; seen.add(k); uniq.push(a); }   // 같은 사람·같은 화면은 마지막 것만
+    h += `<div class="card" style="border:2px solid #a7f3d0"><h3>🔔 ${t('hmActTitle')} <span class="cnt">${uniq.length}</span></h3>` +
+      (uniq.length ? uniq.slice(0, 20).map(a => `<div class="mtd ok" style="color:#111827"><span><b>${escapeHtml(a.at.slice(11, 16))}</b> ${escapeHtml(a.name)} — ${escapeHtml(t('act_' + a.kind) || a.label)}${a.detail ? ` <span class="m">(${escapeHtml(a.detail)})</span>` : ''}</span>` +
+        `${['daily', 'weekly', 'month', 'year', 'score', 'trainer'].includes(a.kind) ? `<button data-hmgo="${{ daily: 'rep', weekly: 'kpi', month: 'mkpi', year: 'ykpi', score: 'mscore', trainer: 'tkpi' }[a.kind]}">${t('bcSee')}</button>` : ''}</div>`).join('')
+        : `<div class="m">${t('hmActNone')}</div>`) + `</div>`;
+  }
+
   // ① 사업장별 일일보고 (맨 위 — 2026-12-07 "일일보고는 위에 보이게")
   for (const s of sites) {
     const r = s.report;
@@ -75,6 +86,9 @@ async function renderHome() {
       <button class="add" data-hmgo="rep" style="margin-top:8px">${t('hmOpenDaily')}</button></div>`;
   }
 
+  // 💡 마케팅 아이디어
+  if (typeof idaCardHtml === 'function') h += await idaCardHtml();
+
   // ② 안 한 것
   h += alerts.length
     ? `<div class="card hm-alert"><b>🔴 ${t('hmTodo')}</b><ul style="margin:6px 0 0 18px;padding:0;line-height:1.7">${alerts.map(a => `<li>${escapeHtml(a)}</li>`).join('')}</ul></div>`
@@ -93,6 +107,7 @@ async function renderHome() {
     `</tbody></table><div class="m" style="margin-top:6px">⭐ ${t('hmMgr')} · 📌 ${t('hmBossLegend')} · 🔕 ${t('pushOffBadge')}</div></div>`;
   h += `<button class="add" data-hmgo="kpis">📊 ${t('hmOpenKpi')}</button>`;
   el.innerHTML = h;
+  if (typeof idaBind === 'function') idaBind(el);
 
   el.querySelectorAll('[data-hmgo]').forEach(b => b.onclick = () => { state.period = b.dataset.hmgo; render(); });
   el.querySelectorAll('[data-hmp]').forEach(tr => tr.onclick = () => {

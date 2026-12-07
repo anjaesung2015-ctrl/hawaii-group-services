@@ -275,7 +275,7 @@ async function render() {
   // 대표가 매니저 이름을 고르면 그 사업장 일일보고를 할 일 위에 같이 보여 준다
   const bossRepOn = period === 'today' && state.isBoss && state.targetStaff !== ALL && state.targetStaff !== state.myId;
   const myAsgOn = period === 'today' && state.isBoss && state.targetStaff === state.myId;
-  const [r, kr, gr, mgrCard, bossRep] = await Promise.all([api('/items' + qs(period)), kinOn ? api('/kpi-input?date=' + itemDateFor('today')) : null, kinOn ? api('/coach/mine') : null, mgrOn ? mgrTodoCard() : '', bossRepOn ? bossMgrDailyHtml(state.targetStaff, itemDateFor('today')) : (myAsgOn ? myAssignedHtml() : ''), loadGuide(), ensureJobTable()]);
+  const [r, kr, gr, mgrCard, bossRep] = await Promise.all([api('/items' + qs(period)), kinOn ? api('/kpi-input?date=' + itemDateFor('today')) : null, kinOn ? api('/coach/mine') : null, mgrOn ? Promise.all([typeof idaCardHtml === 'function' ? idaCardHtml() : '', mgrTodoCard()]).then(a => a.join('')) : '', bossRepOn ? bossMgrDailyHtml(state.targetStaff, itemDateFor('today')) : (myAsgOn ? Promise.all([bossCheckHtml(), myAssignedHtml()]).then(x => x.join('')) : ''), loadGuide(), ensureJobTable()]);
   if (r.status === 401) { location.reload(); return; }
   const items = await r.json();
   const kin = (kr && kr.ok) ? await kr.json().catch(() => null) : null;
@@ -286,12 +286,19 @@ async function render() {
     el.innerHTML = dayBarHtml() + (period === 'today' ? '<div id="pushBanner"></div>' : '') + (mgrCard || '') + (bossRep || '') + growCardHtml(grow) + kinCardHtml(kin) + chkHead(items) + items.map(renderCheckItem).join('') +
       (locked ? `<div class="hint">🔒 ${t('pastLocked')}</div>`
               : `<button class="add" id="addBtn">${t('addItem')}</button>` +
-                (period === 'today' && !(state.isBoss && state.targetStaff === state.myId) ? `<div class="repadd"><input id="repIn" maxlength="200" placeholder="${t('repeatAddPh')}"><button id="repBtn">${t('repeatAddBtn')}</button></div><div class="hint">${t('repeatHint')}</div>` : ''));
+                (period === 'today' ? `<div class="repadd"><input id="repIn" maxlength="200" placeholder="${t('repeatAddPh')}"><button id="repBtn">${t('repeatAddBtn')}</button></div><div class="hint">${t('repeatHint')}</div>` : ''));
     bindDayBar();
     if (!locked) $('#addBtn').onclick = addCheckItem;
     bindRepeat(el);
     el.querySelectorAll('[data-brgo]').forEach(b => b.onclick = () => { state.repOffset = state.dayOffset || 0; state.period = 'rep'; render(); });
     bindMyAssigned(el);
+    el.querySelectorAll('[data-bcgo]').forEach(b => b.onclick = () => {
+      const g = b.dataset.bcgo;
+      if (g === 'asg') { const x = el.querySelector('#maList'); if (x) x.scrollIntoView({ behavior: 'smooth' }); return; }
+      if (g === 'people') { $('#bossStaffSel').value = ALL; state.targetStaff = ALL; }
+      state.period = g === 'people' ? 'today' : g; render();
+    });
+    if (typeof idaBind === 'function') idaBind(el);
     el.querySelectorAll('[data-mtgo]').forEach(b => b.onclick = () => { state.period = b.dataset.mtgo; render(); });
     el.querySelectorAll('.item').forEach(bindCheckItem);
     bindExBtns(el);
@@ -2011,6 +2018,35 @@ async function goKAll(from) {
   await render();
   return true;
 }
+// 대표 「내 업무」 맨 위: 내가 체크해야 할 것 — 기록을 보고 자동으로 ✅/⬜ (2026-12-07 "내가 체크해야 할 사항")
+async function bossCheckHtml() {
+  const date = kst(), month = date.slice(0, 7);
+  const get = p => api(p).then(r => r.ok ? r.json() : null).catch(() => null);
+  const [d, wk, sc, asg, ov] = await Promise.all([get(`/daily?date=${date}`), get(`/weekly?week=${weekStart()}`), get(`/mscore?month=${month}`),
+    get('/assigned?days=30'), get(`/overview?period=today&date=${date}`)]);
+  const rows = [];
+  const line = (ok, text, go, wait) => rows.push(`<div class="mtd ${ok ? 'ok' : 'no'}"><span>${ok ? '✅' : (wait ? '⏳' : '⬜')} ${escapeHtml(text)}</span>${ok ? '' : `<button data-bcgo="${go}">${t(wait ? 'bcSee' : 'bcDo')}</button>`}</div>`);
+  const sn = s => t(SITE_KEY[s] || 'siteFit');
+  for (const s of (d && d.sites) || []) {
+    if (!s.report) line(false, t('bcDailyWait', { s: sn(s.site) }), 'rep', true);
+    else line(!!s.report.boss_ok, t(s.report.boss_ok ? 'bcDailyOk' : 'bcDaily', { s: sn(s.site) }), 'rep');
+  }
+  for (const s of (wk && wk.sites) || []) {
+    if (!s.kpi) line(false, t('bcWeekWait', { s: sn(s.site) }), 'kpi', true);
+    else line(!!s.kpi.boss_ok, t(s.kpi.boss_ok ? 'bcWeekOk' : 'bcWeek', { s: sn(s.site) }), 'kpi');
+  }
+  for (const c of (sc && sc.cards) || []) {
+    const nm = LANG === 'mn' ? c.label_mn : c.label;
+    if (!c.submitted_at) line(false, t('bcScoreWait', { s: nm }), 'mscore', true);
+    else line(!!c.boss_ok, t(c.boss_ok ? 'bcScoreOk' : 'bcScore', { s: nm }), 'mscore');
+  }
+  const open = asg ? asg.items.filter(i => !i.done).length : 0;
+  line(!open, open ? t('bcAsg', { n: open }) : t('bcAsgOk'), 'asg');
+  const zero = (ov || []).filter(r => r.staff_id !== state.myId && (r.items || []).length && !(r.items || []).some(i => i.done)).length;
+  line(!zero, zero ? t('bcZero', { n: zero }) : t('bcZeroOk'), 'people');
+  const todo = rows.filter(r => r.includes('class="mtd no"')).length;
+  return `<div class="card mtodo"><h3>☑️ ${t('bcTitle')} <span class="cnt">${t('bcLeft', { n: todo })}</span></h3><div class="m" style="margin-bottom:6px">${t('bcHint')}</div>${rows.join('')}</div>`;
+}
 // 대표 「내 업무」: 내가 보낸 지시 전부 — 안 끝난 것 먼저, 사람·날짜·내용·완료 (2026-12-07)
 async function myAssignedHtml() {
   const r = await api('/assigned?days=30').catch(() => null);
@@ -2032,7 +2068,7 @@ async function myAssignedHtml() {
       (i.memo ? `<details class="bmemo-d"><summary>${t('bossMemoOpen')}</summary><div class="bmemo">${escapeHtml(i.memo)}</div></details>` : '') +
       `</div></div>`;
   }).join('');
-  return `<div class="card" style="border:2px solid #fbbf24"><h3>📌 ${t('maTitle')}</h3>` +
+  return `<div class="card" id="maList" style="border:2px solid #fbbf24"><h3>📌 ${t('maTitle')}</h3>` +
     `<div class="m">${t('maHint')}</div>` +
     (ppl ? `<div style="margin:6px 0;line-height:2">${t('maOpenBy')} ${ppl}</div>` : '') +
     `<div class="subnav" style="padding:6px 0">` +
