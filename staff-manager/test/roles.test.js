@@ -58,7 +58,7 @@ test('사장님(관리자)은 이름 목록 맨 앞, 자기 비번으로 로그�
     assert.strictEqual(d.my_id, id('전아름'));
     const c = cookieOf(r);
     const me = await (await req(base, 'GET', '/me', c)).json();
-    assert.deepStrictEqual(me, { isBoss: true, my_id: id('전아름'), name: '전아름' });
+    assert.deepStrictEqual(me, { isBoss: true, my_id: id('전아름'), name: '전아름', tkpi: 'view' });
     // 대표 전용이던 화면들
     assert.strictEqual((await req(base, 'GET', '/staff', c)).status, 200);
     assert.strictEqual((await req(base, 'GET', `/overview?period=today&date=${TODAY}`, c)).status, 200);

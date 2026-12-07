@@ -89,6 +89,7 @@ const BOSS_OPT = '__boss__';
 // 일일보고 탭은 사장님과 매니저만
 function tabHidden(p) {
   if (p === 'att' || p === 'hr') return true;   // 업무보고에서 뺐다 (기록·직원 근태 페이지는 그대로)
+  if (p === 'tkpi') return !state.tkpi;   // 트레이너 KPI: 트레이너 본인·대표·총매니저·피트니스 매니저
   if (state.isBoss) return p === 'coach';   // 대표는 '나의 비서' 앱에서 본다
   if (p === 'rep' || p === 'kpi' || p === 'mkpi' || p === 'mscore' || p === 'coach') return !state.managerSite;
   return BOSS_TABS.includes(p);
@@ -204,6 +205,7 @@ async function render() {
   if (state.period === 'kpi') return renderWeekly();
   if (state.period === 'mkpi') return renderMonthKpi();
   if (state.period === 'mscore' && typeof renderMScore === 'function') return renderMScore();
+  if (state.period === 'tkpi' && typeof renderTKpi === 'function') return renderTKpi();
   if (state.period === 'coach') return renderCoach();
   if (state.period === 'table') return renderJobTable();
   if (state.period === 'hr' && typeof renderHR === 'function') return renderHR();
@@ -2330,6 +2332,7 @@ function applySession(d) {
   state.name = d.name || '사장님';
   state.managerSite = d.manager_site || null;
   state.myJob = d.job || null;
+  state.tkpi = d.tkpi || null;
   enterApp();
 }
 document.querySelectorAll('.langBtn').forEach(b => {

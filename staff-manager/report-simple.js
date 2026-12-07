@@ -11,6 +11,7 @@ const mountDailyReport = require('./dailyreport');
 const mountWeekly = require('./weekly');
 const mountMonthKpi = require('./monthkpi');
 const mountMgrScore = require('./mgrscore');
+const mountTrainerKpi = require('./trainerkpi');
 const mountKpiInput = require('./kpiinput');
 const mountCoach = require('./coach');
 const createReminders = require('./reminders');
@@ -209,7 +210,7 @@ module.exports = function createReportRoutes(db, opts = {}) {
       const myId = bossRowId();
       const token = jwt.sign({ isBoss: true, staff_id: myId }, secret, { expiresIn: '30d' });
       res.cookie('report_sess', token, COOKIE);
-      return res.json({ ok: true, isBoss: true, my_id: myId, name: '사장님' });
+      return res.json({ ok: true, isBoss: true, my_id: myId, name: '사장님', tkpi: 'view' });
     }
     const u = db.prepare("SELECT id, name, pin_hash, role FROM report_users WHERE name=? AND is_active=1 AND role IN ('admin','staff') ").get(name);
     if (!u) {   // 없는 이름 / 퇴사(비활성) / 사장님 계정으로 시도
@@ -223,11 +224,13 @@ module.exports = function createReportRoutes(db, opts = {}) {
     if (u.role === 'admin') {   // 관리자 — 대표와 같은 화면·권한, 본인 업무공간은 자기 행
       const token = jwt.sign({ isBoss: true, admin: true, staff_id: u.id, name: u.name }, secret, { expiresIn: '30d' });
       res.cookie('report_sess', token, COOKIE);
-      return res.json({ ok: true, isBoss: true, my_id: u.id, name: u.name });
+      return res.json({ ok: true, isBoss: true, my_id: u.id, name: u.name, tkpi: 'view' });
     }
     const token = jwt.sign({ staff_id: u.id, name: u.name, isBoss: false }, secret, { expiresIn: '30d' });
     res.cookie('report_sess', token, COOKIE);
-    res.json({ ok: true, isBoss: false, staff_id: u.id, name: u.name, manager_site: daily.managerSite(u.id) });
+    const ujob = db.prepare("SELECT job FROM report_users WHERE id=?").get(u.id);
+    res.json({ ok: true, isBoss: false, staff_id: u.id, name: u.name, manager_site: daily.managerSite(u.id), job: ujob?.job || null,
+      tkpi: trainerKpi.accessOf({ staff_id: u.id, isBoss: false }) });
   });
 
   router.post('/logout', (req, res) => {
@@ -260,10 +263,11 @@ module.exports = function createReportRoutes(db, opts = {}) {
 
   // 세션 복원 — 앱을 벗어났다 돌아와도 다시 로그인하지 않도록
   router.get('/me', (req, res) => {
-    if (req.rsess.isBoss && req.rsess.admin) return res.json({ isBoss: true, my_id: Number(req.rsess.staff_id), name: req.rsess.name || '' });
-    if (req.rsess.isBoss) return res.json({ isBoss: true, my_id: bossRowId(), name: '대표' });
+    if (req.rsess.isBoss && req.rsess.admin) return res.json({ isBoss: true, my_id: Number(req.rsess.staff_id), name: req.rsess.name || '', tkpi: 'view' });
+    if (req.rsess.isBoss) return res.json({ isBoss: true, my_id: bossRowId(), name: '대표', tkpi: 'view' });
     const me = db.prepare("SELECT job FROM report_users WHERE id=?").get(Number(req.rsess.staff_id));
-    res.json({ isBoss: false, staff_id: Number(req.rsess.staff_id), name: req.rsess.name || '', manager_site: daily.managerSite(Number(req.rsess.staff_id)), job: me?.job || null });
+    res.json({ isBoss: false, staff_id: Number(req.rsess.staff_id), name: req.rsess.name || '', manager_site: daily.managerSite(Number(req.rsess.staff_id)), job: me?.job || null,
+      tkpi: trainerKpi.accessOf(req.rsess) });
   });
 
   // 사장님 전용 직원 현황판 — 활성 직원 전원을 항목과 함께 한 번에 반환
@@ -837,6 +841,8 @@ module.exports = function createReportRoutes(db, opts = {}) {
   mountMonthKpi(router, db, { bizToday, daily, chk, kpiIn });
   // 매니저 KPI 점수 (가중치 100점·등급·인센티브) + 대표 체크 7개
   const mgrScore = mountMgrScore(router, db, { bizToday, daily, notify: opts.notify, bossRowId });
+  // 트레이너 KPI — 트레이너 본인 입력, 대표·총매니저·피트니스 매니저 보기
+  const trainerKpi = mountTrainerKpi(router, db, { bizToday, chk, daily });
   // 팀 코칭 — 매니저가 팀원 면담·칭찬·피드백·성장 목표 기록
   mountCoach(router, db, { bizToday, chk });
   // 대표 리마인드 09:40 / 21:30 (server.js 가 cron 으로 부른다)
