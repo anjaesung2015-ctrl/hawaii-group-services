@@ -3,6 +3,7 @@
 const express = require('express');
 const jwt = require('jsonwebtoken');
 
+const PUSH_MAX = 3000;   // 바이트
 module.exports = function createPush(db, opts = {}) {
   const secret = opts.secret || 'staff-mgr-2026-secret';
   const publicKey = opts.publicKey || process.env.VAPID_PUBLIC_KEY || '';
@@ -28,12 +29,29 @@ module.exports = function createPush(db, opts = {}) {
   const rows = db.prepare("SELECT id, endpoint, p256dh, auth FROM report_push WHERE staff_id=?");
   const drop = db.prepare("DELETE FROM report_push WHERE id=?");
 
+  // 폰 알림은 암호화 전 약 4KB까지만 받는다 — 넘으면 푸시 서버가 413 으로 거절 (2026-12-08 수정).
+  //   한글·몽골어는 글자당 3바이트라 긴 지시문은 넘기 쉽다. 넉넉히 3000바이트 안으로 본문을 자르고 '…(앱에서 전체 보기)'를 붙인다.
+  //   텔레그램 알림과 앱 안의 글은 그대로 전체가 남는다.
+  function fitPayload({ title, body, url }, max = PUSH_MAX) {
+    const t = String(title || '').slice(0, 80);
+    let b = String(body || '');
+    const make = x => JSON.stringify({ title: t, body: x, url });
+    if (Buffer.byteLength(make(b)) <= max) return make(b);
+    const tail = '…\n(앱에서 전체 보기 / Апп-д бүтнээр)';
+    let lo = 0, hi = b.length;
+    while (lo < hi) {   // 들어가는 가장 긴 앞부분
+      const mid = Math.ceil((lo + hi) / 2);
+      if (Buffer.byteLength(make(b.slice(0, mid) + tail)) <= max) lo = mid; else hi = mid - 1;
+    }
+    return make(b.slice(0, lo) + tail);
+  }
+
   // 그 사람의 모든 기기로 보낸다. 죽은 구독(404/410)은 지운다. 보낸 개수를 돌려준다.
   async function sendTo(staffId, { title, body, url }) {
     if (!send) return 0;
     const list = rows.all(Number(staffId));
     if (!list.length) return 0;
-    const payload = JSON.stringify({ title, body, url: url || '/staff-manager/' });
+    const payload = fitPayload({ title, body, url: url || '/staff-manager/' });
     let ok = 0;
     await Promise.all(list.map(async (r) => {
       const sub = { endpoint: r.endpoint, keys: { p256dh: r.p256dh, auth: r.auth } };
@@ -97,5 +115,5 @@ module.exports = function createPush(db, opts = {}) {
     res.json({ ok: true, sent: n });
   });
 
-  return { router, sendTo, publicKey };
+  return { router, sendTo, publicKey, fitPayload };
 };
