@@ -1251,11 +1251,11 @@ function wkAddHtml(site) {
 function kpiForm(site, k, week) {
   const v = key => (k && k[key] != null) ? k[key] : '';
   const num = key => `<label>${t('kpi_' + key)}<input inputmode="numeric" data-k="${key}" value="${escapeHtml(fmtNum(v(key)))}"></label>`;
-  const txt = key => `<label class="full">${t('kpi_' + key)}<textarea data-k="${key}">${escapeHtml(String(v(key)))}</textarea></label>`;
+  const txt = key => `<label class="full">${t('kpi_' + key)}<textarea data-k="${key}" placeholder="${t('wkTextPh')}"></textarea></label>`;   // 늘 빈 칸 — 저장하면 아래에 쌓임 (2026-12-07)
   return kpiTaskRows(k && k.tasks, true) +
     `<div class="grid">${KPI_TEXT.map(txt).join('')}</div>` +
     (k && k.boss_comment ? `<div class="kv"><span>${t('repBossComment')}</span>${escapeHtml(k.boss_comment)}</div>` : '') +
-    `<button class="save" data-wsave="${escapeHtml(site)}" data-week="${week}">${k ? t('repUpdate') : t('kpiSubmit')}</button>` +
+    `<button class="save" data-wsave="${escapeHtml(site)}" data-week="${week}">${k ? '💾 ' + t('repAppendSave') : t('kpiSubmit')}</button>` +
     `<div class="m svmsg" id="kpiMsg"></div>`;
 }
 function kpiView(site, k) {
@@ -1265,6 +1265,24 @@ function kpiView(site, k) {
     (k.by ? `<div class="hint">✍ ${escapeHtml(k.by)}</div>` : '') +
     (state.isBoss ? bossBox('w', site, k)
       : (k.boss_comment ? `<div class="kv"><span>${t('repBossComment')}</span>${escapeHtml(k.boss_comment)}</div>` : ''));
+}
+// 주간 KPI 「저장된 것」 — 저장할 때마다 한 건 (최신 위): 바뀐 KPI 숫자 · 적은 글 · 과제 (2026-12-07)
+function wkLogHtml(s) {
+  const log = s.log || [];
+  if (!log.length) return '';
+  const L = LANG === 'mn';
+  const names = {};
+  for (const it of s.items || []) names[it.key] = { n: L ? (it.name_mn || it.name) : it.name, u: it.unit };
+  for (const c of s.customs || []) names[c.key] = { n: c.name, u: c.unit };
+  const fmt = (v, u) => v == null ? '-' : (u === '₮' ? Number(v).toLocaleString('ko-KR') + '₮' : v + (u === '%' ? '%' : (u ? ' ' + u : '')));
+  const kline = o => Object.entries(o || {}).map(([k, v]) => { const nm = names[k] || { n: k, u: '' };
+    return `<div style="margin-top:3px">📈 <b>${escapeHtml(nm.n)}</b> ${t('mkTarget')} ${escapeHtml(fmt(v.target, nm.u))} · ${t('mkActual')} ${escapeHtml(fmt(v.actual, nm.u))}</div>`; }).join('');
+  const rows = log.map(l => `<div class="ma"><div class="mabody"><div class="m">${escapeHtml(l.at.replace('-', '/'))}${l.by ? ' · ' + escapeHtml(l.by) : ''}</div>` +
+    kline(l.data.kpis) + kline(l.data.custom) +
+    Object.entries(l.data.text || {}).map(([k, v]) => `<div style="margin-top:3px"><b>${t('kpi_' + k)}</b> <span style="white-space:pre-wrap;word-break:break-word">${escapeHtml(v)}</span></div>`).join('') +
+    ((l.data.tasks || []).length ? `<div style="margin-top:3px"><b>${t('kpiTasks')}</b> ${l.data.tasks.map((x, i) => `${'①②③'[i]} ${escapeHtml(x.t)}${x.progress ? ' — ' + escapeHtml(x.progress) : ''}${x.done ? ' ✓' : ''}`).join(' ')}</div>` : '') +
+    `</div></div>`).join('');
+  return `<div class="card" style="margin-top:12px"><h3>📋 ${t('freeSavedList')} <span class="cnt">${log.length}</span></h3>${rows}</div>`;
 }
 async function renderWeekly() {
   const el = $('#content');
@@ -1285,7 +1303,7 @@ async function renderWeekly() {
       (s.kpi ? '' : `<div class="hint">${t('wkFromMonth')}</div>`) + s.items.map(it => mkRowHtml(it, numEdit, true)).join('') +
       (numEdit ? `<button class="save" data-wnsave="${escapeHtml(s.site)}" data-week="${w.week}">💾 ${t('wkNumSave')}</button><div class="m svmsg" data-wnmsg>${t('wkNumHint')}</div>` : '') +
       wkCustomRows(s.customs, edit) +
-      (edit ? kpiForm(s.site, k, w.week) : kpiView(s.site, k)) + wkAddHtml(s.site) + `</div>`;
+      (edit ? kpiForm(s.site, k, w.week) : kpiView(s.site, k)) + wkLogHtml(s) + wkAddHtml(s.site) + `</div>`;
   }).join('');
 
   el.querySelectorAll('[data-wk]').forEach(b => b.onclick = () => {
@@ -1295,7 +1313,7 @@ async function renderWeekly() {
   });
   const save = el.querySelector('[data-wsave]');
   const wkBody = (box) => {
-    const body = { week: save.dataset.week, ...collect(box) };
+    const body = { week: save.dataset.week, mode: 'append', ...collect(box) };
     body.kpis = {};
     box.querySelectorAll('.mkrow[data-key]').forEach(row => {
       const o = {}; row.querySelectorAll('[data-mk]').forEach(i => { o[i.dataset.mk] = i.value; });
@@ -1315,11 +1333,11 @@ async function renderWeekly() {
   };
   if (save) {
     const box = save.closest('.card');
-    const put = () => { saveSay($('#kpiMsg'), 'busy'); return saveReq('/weekly', 'PUT', wkBody(box)); };
+    const put = (auto) => { saveSay($('#kpiMsg'), 'busy'); const b = wkBody(box); if (auto) KPI_TEXT.forEach(k => { delete b[k]; }); return saveReq('/weekly', 'PUT', b); };
     box.querySelectorAll('[data-mk]').forEach(i => i.addEventListener('input', () => { mkRecalc(box); saveSay($('#kpiMsg'), 'dirty'); }));
     // 이미 올린 주는 칸에서 나가면 자동 저장 (처음 올리기는 대표 알림이 가니 버튼으로)
     if (w.sites.find(x => x.site === save.dataset.wsave)?.kpi) {
-      box.querySelectorAll('[data-mk], [data-k], [data-cf], [data-tf]').forEach(i => i.addEventListener('change', async () => saveSay($('#kpiMsg'), await put())));
+      box.querySelectorAll('[data-mk], [data-cf], [data-tf]').forEach(i => i.addEventListener('change', async () => saveSay($('#kpiMsg'), await put(true))));
     }
     save.onclick = async () => {
       save.disabled = true;

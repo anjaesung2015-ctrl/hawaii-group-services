@@ -35,6 +35,37 @@ module.exports = function mountWeekly(router, db, { bizToday, notify, bossRowId,
   )`);
 
   const isDate = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
+  // 저장할 때마다 한 건씩 쌓이는 기록 (2026-12-07 대표 요청 "주간 KPI도 저장된 거 아래로 쌓이게")
+  //   data = { kpis: {키:{target,actual}} 바뀐 것만, text: {칸: 그때 적은 글}, tasks: [그때 과제] (바뀌었을 때만) }
+  db.exec(`CREATE TABLE IF NOT EXISTS report_weekly_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    site TEXT NOT NULL,
+    week_start TEXT NOT NULL,
+    staff_id INTEGER,
+    at TEXT DEFAULT (datetime('now','localtime')),
+    data TEXT NOT NULL
+  )`);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_weekly_log ON report_weekly_log(site, week_start)`);
+  const wlogOf = (site, week) => db.prepare("SELECT l.id, l.at, l.data, l.staff_id, u.name FROM report_weekly_log l LEFT JOIN report_users u ON u.id=l.staff_id WHERE l.site=? AND l.week_start=? ORDER BY l.id DESC")
+    .all(site, week).map(l => { let d = {}; try { d = JSON.parse(l.data) || {}; } catch (e) { /* 깨진 값 */ } return { id: l.id, at: String(l.at || '').slice(5, 16), by: l.name || (l.staff_id ? null : '대표'), data: d }; });
+  // 바뀐 KPI만 골라낸다
+  function kpiDiff(oldK, newK) {
+    const out = {};
+    for (const [k, v] of Object.entries(newK || {})) {
+      const o = (oldK || {})[k] || {};
+      if ((v.target ?? null) !== (o.target ?? null) || (v.actual ?? null) !== (o.actual ?? null)) {
+        if (v.target != null || v.actual != null || o.target != null || o.actual != null) out[k] = { target: v.target ?? null, actual: v.actual ?? null };
+      }
+    }
+    return out;
+  }
+  function addLog(site, week, sid, data) {
+    const d = {};
+    for (const [k, v] of Object.entries(data)) if (v && (Array.isArray(v) ? v.length : Object.keys(v).length)) d[k] = v;
+    if (!Object.keys(d).length) return false;
+    db.prepare("INSERT INTO report_weekly_log (site, week_start, staff_id, data) VALUES (?,?,?,?)").run(site, week, sid ?? null, JSON.stringify(d));
+    return true;
+  }
 
   // 대표가 추가한 주간 KPI — 값은 report_weekly.custom(JSON {키:{target,actual}})에 둔다. 키는 'w'+id
   if (!db.prepare("PRAGMA table_info(report_weekly)").all().some(c => c.name === 'custom')) db.exec("ALTER TABLE report_weekly ADD COLUMN custom TEXT");
@@ -117,7 +148,7 @@ module.exports = function mountWeekly(router, db, { bizToday, notify, bossRowId,
       editable: canWrite(week) ? daily.writable(req) : [],
       // KPI 숫자만 고칠 수 있는 사업장 — 대표·사장님(모든 주)·총매니저·사업장 매니저(이번 주·지난주) (2026-12-07)
       num_editable: (req.rsess.isBoss || canWrite(week)) ? daily.whoSees(req) : [],
-      sites: sites.map(site => ({ site, ...view(site, week) })),
+      sites: sites.map(site => ({ site, ...view(site, week), log: wlogOf(site, week) })),
     });
   });
 
@@ -142,7 +173,19 @@ module.exports = function mountWeekly(router, db, { bizToday, notify, bossRowId,
       if (n === undefined) return res.status(400).json({ error: 'bad_number', field: k });
       vals[k] = n;
     }
-    for (const k of TEXT) vals[k] = String(b[k] ?? '').trim().slice(0, 3000);
+    const append = b.mode === 'append';
+    const hm = db.prepare("SELECT strftime('%m/%d %H:%M','now','localtime') t").get().t;
+    const text = {};
+    for (const k of TEXT) {
+      if (append) {   // 적은 칸만 — 그 주 글 뒤에 이어 붙인다 (안 적은 칸은 그대로)
+        const v = String(b[k] ?? '').trim().slice(0, 3000);
+        const o = String((before && before[k]) || '').trim();
+        vals[k] = v ? (o ? `${o}\n\n— ${hm} —\n${v}` : v).slice(0, 12000) : (before ? before[k] : '');
+        if (v) text[k] = v;
+        continue;
+      }
+      vals[k] = String(b[k] ?? '').trim().slice(0, 3000);
+    }
     const tasks = (Array.isArray(b.tasks) ? b.tasks : []).slice(0, 3).map(t => ({
       t: String(t?.t || '').trim().slice(0, 300), goal: String(t?.goal || '').trim().slice(0, 100),
       due: String(t?.due || '').trim().slice(0, 40), progress: String(t?.progress || '').trim().slice(0, 500),
@@ -167,6 +210,9 @@ module.exports = function mountWeekly(router, db, { bizToday, notify, bossRowId,
     const kc = monthKpi.weekClean(site, week, (b.kpis && typeof b.kpis === 'object') ? b.kpis : {});
     if (kc.error) return res.status(400).json({ error: kc.error, field: kc.key });
     vals.kpis = JSON.stringify(kc.kpis);
+    const oldTasks = before && before.tasks != null ? before.tasks : '[]';
+    const logData = { kpis: kpiDiff(savedOf(site, before) || {}, kc.kpis), custom: kpiDiff(parseCustom(before && before.custom), custom), text,
+      tasks: (vals.tasks !== oldTasks && tasks.some(t => t.t)) ? tasks.filter(t => t.t) : [] };
     const cols = [...NUM, ...TEXT, 'tasks', 'custom', 'kpis'];
     if (prev) {
       db.prepare("UPDATE report_weekly SET " + cols.map(c => c + '=?').join(', ') + ", staff_id=?, updated_at=datetime('now','localtime') WHERE id=?")
@@ -176,6 +222,7 @@ module.exports = function mountWeekly(router, db, { bizToday, notify, bossRowId,
         .run(site, week, sid, ...cols.map(c => vals[c]));
     }
 
+    addLog(site, week, sid, logData);
     monthKpi.syncFromWeeks(site, week.slice(0, 7), sid);
     let notified = false;
     if (first && notify) {
@@ -201,6 +248,7 @@ module.exports = function mountWeekly(router, db, { bizToday, notify, bossRowId,
     const prev = db.prepare("SELECT id, kpis FROM report_weekly WHERE site=? AND week_start=?").get(site, week);
     const merged = { ...parseCustom(prev && prev.kpis), ...kc.kpis };
     const sid = req.rsess.isBoss ? null : Number(req.rsess.staff_id);
+    addLog(site, week, sid, { kpis: kpiDiff(parseCustom(prev && prev.kpis), kc.kpis) });
     if (prev) db.prepare("UPDATE report_weekly SET kpis=?, updated_at=datetime('now','localtime') WHERE id=?").run(JSON.stringify(merged), prev.id);
     else db.prepare("INSERT INTO report_weekly (site, week_start, staff_id, kpis) VALUES (?,?,?,?)").run(site, week, sid, JSON.stringify(merged));
     const synced = monthKpi.syncFromWeeks(site, week.slice(0, 7), sid);
