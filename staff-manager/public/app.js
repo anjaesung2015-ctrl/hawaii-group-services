@@ -306,11 +306,31 @@ async function render() {
     bindKin(el, kin);
     fillPushBanner();
   } else {
-    const memo = items[0]?.memo || '';
-    const id = items[0]?.id || '';
+    // 주간·연간: 위 칸에 적고 「저장」 → 칸은 비우고 아래 「저장된 것」 목록에 한 건씩 쌓인다 (2026-12-07 대표 요청)
+    //   한 번 저장할 때마다 새 줄(report_items 한 줄). 예전처럼 한 줄에 계속 고쳐 쓴 기록도 목록에 그대로 나온다.
+    //   쓰는 중인 글은 폰에 임시로 남겨 둔다(앱을 닫아도 안 사라지게). 저장하면 지운다.
+    const saved = items.filter(i => String(i.memo || i.title || '').trim()).sort((a, b) => b.id - a.id);
+    const dk = freeDraftKey();
     el.innerHTML = `<div class="hint">${t('freeHint_' + period)}</div>
-      <textarea class="free" id="freeMemo" data-id="${id}" placeholder="${t('freeWrite')}">${escapeHtml(memo)}</textarea>`;
-    $('#freeMemo').onblur = saveFree;
+      <textarea class="free" id="freeMemo" style="min-height:120px" placeholder="${t('freeWrite')}">${escapeHtml(localStorage.getItem(dk) || '')}</textarea>
+      <button class="add" id="freeSave" style="margin-top:8px">💾 ${t('freeSave')}</button>
+      <div id="freeMsg" class="m" style="margin-top:6px;font-size:14px">${state.freeFlash ? '✅ ' + escapeHtml(state.freeFlash) : ''}</div>
+      <div class="card" style="margin-top:12px"><h3>📋 ${t('freeSavedList')} <span class="cnt">${saved.length}</span></h3>` +
+      (saved.length ? saved.map(i => `<div class="ma"><div class="mabody"><div class="m">${escapeHtml(String(i.updated_at || i.created_at || '').slice(5, 16).replace('-', '/'))}</div>` +
+        `<div style="white-space:pre-wrap;word-break:break-word;font-size:15px;line-height:1.5">${escapeHtml([i.title, i.memo].filter(x => String(x || '').trim()).join(String.fromCharCode(10)))}</div></div>` +
+        `<button class="mk" data-freedel="${i.id}" title="${t('freeDelHint')}">×</button></div>`).join('')
+        : `<div class="m">${t('freeNone')}</div>`) + `</div>`;
+    state.freeFlash = null;
+    const fm = $('#freeMemo');
+    fm.oninput = () => { localStorage.setItem(dk, fm.value); $('#freeMsg').textContent = fm.value.trim() ? '✏️ ' + t('freeDirty') : ''; };
+    $('#freeSave').onclick = () => saveFree({ target: fm });
+    // × 는 실수 방지로 두 번 눌러야 지운다
+    el.querySelectorAll('[data-freedel]').forEach(b => b.onclick = async () => {
+      if (b.dataset.arm !== '1') { b.dataset.arm = '1'; b.textContent = t('freeDelAgain'); setTimeout(() => { b.dataset.arm = ''; b.textContent = '×'; }, 3000); return; }
+      const r = await api(`/items/${b.dataset.freedel}`, { method: 'DELETE' }).catch(() => null);
+      if (!r || !r.ok) { $('#freeMsg').textContent = '❌ ' + t('svErrNet'); return; }
+      render();
+    });
   }
 }
 
@@ -847,18 +867,39 @@ async function renderMonth() {
   if (state.calDay) await renderDay(state.calDay);
 }
 
-// 달력 아래 '이번 달 방향/목표' — 기존 월간 메모를 그대로 이어서 쓴다
+// 달력 아래 월간 메모 — 주간·연간과 같게: 적고 「저장」 → 칸은 비우고 아래 「저장된 것」 목록에 쌓인다 (2026-12-07 대표 요청)
+//   저장 = report_items 한 줄 (period='month', item_date=보고 있는 달 1일). 예전 한 칸짜리 메모도 목록에 같이 나온다.
 async function renderMonthMemo(ym) {
   const box = $('#monthMemo');
   if (!box) return;
   const sid = state.isBoss ? state.targetStaff : null;
-  const r = await api(`/items?period=month&date=${ym}-01` + (sid ? `&staff_id=${sid}` : ''));
-  if (!r.ok) return;
-  const items = await r.json();
-  const memo = items[0]?.memo || '';
-  const id = items[0]?.id || '';
-  box.innerHTML = `<textarea class="free" id="freeMemo" data-id="${id}" data-date="${ym}-01" placeholder="${t('freeWrite')}">${escapeHtml(memo)}</textarea>`;
-  $('#freeMemo').onblur = saveFree;
+  const r = await api(`/items?period=month&date=${ym}-01` + (sid ? `&staff_id=${sid}` : '')).catch(() => null);
+  if (!r || !r.ok) { box.innerHTML = `<div class="m">${t('svErrNet')}</div>`; return; }
+  const saved = (await r.json()).filter(i => String(i.memo || i.title || '').trim()).sort((a, b) => b.id - a.id);
+  const dk = `freeDraft|${state.isBoss ? (state.targetStaff || 'me') : 'me'}|month|${ym}-01`;
+  box.innerHTML = `<textarea class="free" id="freeMemo" data-date="${ym}-01" style="min-height:120px" placeholder="${t('freeWrite')}">${escapeHtml(localStorage.getItem(dk) || '')}</textarea>
+    <button class="add" id="freeSave" style="margin-top:8px">💾 ${t('freeSave')}</button>
+    <div id="freeMsg" class="m" style="margin-top:6px;font-size:14px">${state.freeFlash ? '✅ ' + escapeHtml(state.freeFlash) : ''}</div>
+    <div class="card" style="margin-top:12px"><h3>📋 ${t('freeSavedList')} <span class="cnt">${saved.length}</span></h3>` +
+    (saved.length ? saved.map(i => `<div class="ma"><div class="mabody"><div class="m">${escapeHtml(String(i.updated_at || i.created_at || '').slice(5, 16).replace('-', '/'))}</div>` +
+      `<div style="white-space:pre-wrap;word-break:break-word;font-size:15px;line-height:1.5">${escapeHtml([i.title, i.memo].filter(x => String(x || '').trim()).join(String.fromCharCode(10)))}</div></div>` +
+      `<button class="mk" data-freedel="${i.id}" title="${t('freeDelHint')}">×</button></div>`).join('')
+      : `<div class="m">${t('freeNone')}</div>`) + `</div>`;
+  state.freeFlash = null;
+  const fm = $('#freeMemo');
+  fm.oninput = () => { localStorage.setItem(dk, fm.value); $('#freeMsg').textContent = fm.value.trim() ? '✏️ ' + t('freeDirty') : ''; };
+  // 저장은 주간·연간과 같은 saveFree — 저장되면 render()로 달력·목록을 다시 그린다. 임시글은 이 달 키로 지운다.
+  $('#freeSave').onclick = async () => {
+    state.freeFlash = null;
+    await saveFree({ target: fm });
+    if (state.freeFlash) localStorage.removeItem(dk);   // saveFree는 성공했을 때만 freeFlash를 채운다
+  };
+  box.querySelectorAll('[data-freedel]').forEach(b => b.onclick = async () => {
+    if (b.dataset.arm !== '1') { b.dataset.arm = '1'; b.textContent = t('freeDelAgain'); setTimeout(() => { b.dataset.arm = ''; b.textContent = '×'; }, 3000); return; }
+    const res = await api(`/items/${b.dataset.freedel}`, { method: 'DELETE' }).catch(() => null);
+    if (!res || !res.ok) { $('#freeMsg').textContent = '❌ ' + t('svErrNet'); return; }
+    renderMonthMemo(ym);
+  });
 }
 
 // 날짜를 누르면 그날 업무가 달력 아래에 읽기 전용으로 펼쳐진다
@@ -2135,17 +2176,28 @@ async function addCheckItem() {
     body: JSON.stringify(bodyWithStaff({ period: state.period, item_date: itemDateFor(state.period), title: '', memo: '' })) });
   render();
 }
+function freeDraftKey() { return `freeDraft|${state.isBoss ? (state.targetStaff || 'me') : 'me'}|${state.period}|${itemDateFor(state.period)}`; }
 async function saveFree(e) {
-  const id = e.target.dataset.id;
-  const memo = e.target.value;
-  const itemDate = e.target.dataset.date || itemDateFor(state.period);
-  if (id) { await patch(id, { memo }); }
-  else {
+  const el = e.target;
+  const msg = $('#freeMsg');
+  const memo = el.value.trim();
+  if (!memo) { if (msg) msg.textContent = '✏️ ' + t('freeEmpty'); return; }
+  if (el.dataset.saving) return;
+  el.dataset.saving = '1';
+  if (msg) msg.textContent = '⏳ ' + t('freeSaving');
+  try {
     const r = await api('/items', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(bodyWithStaff({ period: state.period, item_date: itemDate, memo })) });
-    const d = await r.json(); e.target.dataset.id = d.id;
-  }
-  flashSaved();
+      body: JSON.stringify(bodyWithStaff({ period: state.period, item_date: el.dataset.date || itemDateFor(state.period), memo })) });
+    if (r.status === 401) { if (msg) msg.textContent = '❌ ' + t('svErrLogin'); return; }
+    if (!r.ok) { if (msg) msg.textContent = '❌ ' + t('svErrServer', { s: r.status }); return; }
+    localStorage.removeItem(freeDraftKey());
+    const now = new Date(Date.now() + 8 * 3600000).toISOString().slice(11, 16);
+    state.freeFlash = t('freeSavedNow', { at: now });
+    flashSaved();
+    render();   // 칸은 비우고 아래 목록에 나온다
+  } catch (err) {
+    if (msg) msg.textContent = '❌ ' + t('svErrNet');   // 실패하면 적은 글은 칸에 그대로 둔다
+  } finally { delete el.dataset.saving; }
 }
 function patch(id, body) {
   return api(`/items/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(flashSaved);
