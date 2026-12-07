@@ -1278,7 +1278,10 @@ function wkLogHtml(s) {
   const kline = o => Object.entries(o || {}).map(([k, v]) => { const nm = names[k] || { n: k, u: '' };
     return `<div style="margin-top:3px">📈 <b>${escapeHtml(nm.n)}</b> ${t('mkTarget')} ${escapeHtml(v.target == null && !('actual' in v) ? t('ylSuggest') : fmt(v.target, nm.u))}${'actual' in v ? ` · ${t('mkActual')} ${escapeHtml(fmt(v.actual, nm.u))}` : ''}</div>`; }).join('');
   const rows = log.map(l => `<div class="ma"><div class="mabody"><div class="m">${escapeHtml(l.at.replace('-', '/'))}${l.by ? ' · ' + escapeHtml(l.by) : ''}${l.data.from ? ' · ' + t(l.data.from === 'copy' ? 'mlFromCopy' : 'mlFromWeek') : ''}</div>` +
+    (l.data.ev === 'submit' ? `<div style="margin-top:3px">📤 <b>${t('msLogSubmit')}</b></div>` : '') +
+    (l.data.ev === 'boss' ? `<div style="margin-top:3px">👍 <b>${t(l.data.ok ? 'msBossOk' : 'msLogBossUn')}</b>${l.data.comment ? ' · ' + escapeHtml(l.data.comment) : ''}</div>` : '') +
     kline(l.data.kpis) + kline(l.data.custom) +
+    (l.data.total != null ? `<div style="margin-top:3px">🏅 ${t('msLogScore', { p: l.data.total, g: l.data.grade || '' })}</div>` : '') +
     Object.entries(l.data.text || {}).map(([k, v]) => `<div style="margin-top:3px"><b>${t('kpi_' + k)}</b> <span style="white-space:pre-wrap;word-break:break-word">${escapeHtml(v)}</span></div>`).join('') +
     ((l.data.tasks || []).length ? `<div style="margin-top:3px"><b>${t('kpiTasks')}</b> ${l.data.tasks.map((x, i) => `${'①②③'[i]} ${escapeHtml(x.t)}${x.progress ? ' — ' + escapeHtml(x.progress) : ''}${x.done ? ' ✓' : ''}`).join(' ')}</div>` : '') +
     `</div></div>`).join('');

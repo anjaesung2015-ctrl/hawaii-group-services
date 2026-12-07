@@ -114,6 +114,22 @@ module.exports = function mountMgrScore(router, db, { bizToday, daily, notify, b
     PRIMARY KEY (month, k)
   )`);
 
+  // 저장할 때마다 한 건씩 쌓이는 기록 (2026-12-07 대표 요청 "KPI 점수도 저장된 거 아래로 쌓이게")
+  //   data = { kpis: {키:{target,actual}} 바뀐 것만, total·grade: 저장 뒤 점수, ev: 'submit' | 'boss', ok, comment }
+  db.exec(`CREATE TABLE IF NOT EXISTS report_mscore_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    role TEXT NOT NULL,
+    month TEXT NOT NULL,
+    staff_id INTEGER,
+    at TEXT DEFAULT (datetime('now','localtime')),
+    data TEXT NOT NULL
+  )`);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_mscore_log ON report_mscore_log(role, month)`);
+  const slogOf = (role, month) => db.prepare("SELECT l.id, l.at, l.data, l.staff_id, u.name FROM report_mscore_log l LEFT JOIN report_users u ON u.id=l.staff_id WHERE l.role=? AND l.month=? ORDER BY l.id DESC")
+    .all(role, month).map(l => { let d = {}; try { d = JSON.parse(l.data) || {}; } catch (e) { /* 깨진 값 */ } return { id: l.id, at: String(l.at || '').slice(5, 16), by: l.name || (l.staff_id ? null : '대표'), data: d }; });
+  const savedOf = (role, month) => new Map(db.prepare("SELECT kpi, target, actual FROM report_mscore WHERE role=? AND month=?").all(role, month).map(r => [r.kpi, r]));
+  const slog = (role, month, sid, data) => db.prepare("INSERT INTO report_mscore_log (role, month, staff_id, data) VALUES (?,?,?,?)").run(role, month, sid ?? null, JSON.stringify(data));
+
   // ---- 업무보고 기록으로 계산하는 값 ----
   const dailyRows = (site, month) => {
     try { return db.prepare("SELECT * FROM report_daily WHERE site=? AND rdate LIKE ?").all(site, month + '-%'); } catch (e) { return []; }
@@ -301,7 +317,7 @@ module.exports = function mountMgrScore(router, db, { bizToday, daily, notify, b
     if (!isMonth(month)) return res.status(400).json({ error: 'bad_month' });
     const ac = access(req);
     if (!ac.see.length) return res.status(403).json({ error: 'manager_only' });
-    res.json({ month, current: bizToday().slice(0, 7), boss: ac.boss, editable: ac.edit, cards: ac.see.map(r => view(r, month)) });
+    res.json({ month, current: bizToday().slice(0, 7), boss: ac.boss, editable: ac.edit, cards: ac.see.map(r => ({ ...view(r, month), log: slogOf(r, month) })) });
   });
 
   // 저장: 매니저는 실적만, 대표는 목표·실적
@@ -320,6 +336,7 @@ module.exports = function mountMgrScore(router, db, { bizToday, daily, notify, b
       vals.push([k.key, target, actual]);
     }
     const sid = req.rsess.isBoss ? null : Number(req.rsess.staff_id);
+    const before = savedOf(b.role, month);
     db.transaction(() => {
       for (const [kpi, target, actual] of vals) {
         if (ac.boss) {
@@ -333,7 +350,15 @@ module.exports = function mountMgrScore(router, db, { bizToday, daily, notify, b
         }
       }
     })();
-    res.json({ ok: true, card: view(b.role, month) });
+    const after = savedOf(b.role, month);
+    const kpis = {};
+    for (const [k, r] of after) {
+      const o = before.get(k) || {};
+      if ((r.target ?? null) !== (o.target ?? null) || (r.actual ?? null) !== (o.actual ?? null)) kpis[k] = { target: r.target ?? null, actual: r.actual ?? null };
+    }
+    const card = view(b.role, month);
+    if (Object.keys(kpis).length) slog(b.role, month, sid, { kpis, total: card.total, grade: card.grade });
+    res.json({ ok: true, card: { ...card, log: slogOf(b.role, month) } });
   });
 
   // 매니저 제출 → 대표에게 알림
@@ -346,6 +371,7 @@ module.exports = function mountMgrScore(router, db, { bizToday, daily, notify, b
     db.prepare(`INSERT INTO report_mscore_meta (role, month, submitted_at) VALUES (?,?,datetime('now','localtime'))
       ON CONFLICT(role, month) DO UPDATE SET submitted_at=excluded.submitted_at`).run(b.role, month);
     const v = view(b.role, month);
+    slog(b.role, month, Number(req.rsess.staff_id), { ev: 'submit', total: v.total, grade: v.grade });
     let notified = false;
     if (notify) {
       try { await notify(bossRowId(), `📊 ${req.rsess.name || ''} — ${v.label} ${month} KPI ${v.total}점 (${v.grade})`, 'KPI 점수'); notified = true; } catch (e) { /* 알림 실패해도 제출은 된다 */ }
@@ -362,6 +388,7 @@ module.exports = function mountMgrScore(router, db, { bizToday, daily, notify, b
     db.prepare(`INSERT INTO report_mscore_meta (role, month, boss_ok, boss_comment) VALUES (?,?,?,?)
       ON CONFLICT(role, month) DO UPDATE SET boss_ok=excluded.boss_ok, boss_comment=excluded.boss_comment`)
       .run(b.role, month, b.boss_ok ? 1 : 0, String(b.boss_comment || '').slice(0, 500));
+    slog(b.role, month, null, { ev: 'boss', ok: b.boss_ok ? 1 : 0, comment: String(b.boss_comment || '').slice(0, 500) });
     res.json({ ok: true, card: view(b.role, month) });
   });
 

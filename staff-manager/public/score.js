@@ -51,7 +51,7 @@ function msCardHtml(c, edit, boss) {
     ${c.items.map(it => msRowHtml(it, edit, boss)).join('')}
     ${edit ? `<button class="save" data-mssave>${t('mkSave')}</button>` : ''}
     ${edit && !boss ? `<button class="save" data-mssubmit style="background:#16a34a;margin-top:6px">${t('msSubmit')}</button>` : ''}
-    <span class="m" id="msMsg"></span></div>`;
+    <span class="m" id="msMsg"></span>${wkLogHtml(c)}</div>`;   // 저장된 것 (2026-12-07)
 }
 
 function msCheckHtml(d) {
