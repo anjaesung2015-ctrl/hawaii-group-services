@@ -85,6 +85,32 @@ module.exports = function mountMonthKpi(router, db, { bizToday, daily, chk, kpiI
   )`);
   // 대표가 추가한 것은 매니저가 못 뺀다
   if (!db.prepare("PRAGMA table_info(report_kpi_custom)").all().some(c => c.name === 'by_boss')) db.exec("ALTER TABLE report_kpi_custom ADD COLUMN by_boss INTEGER NOT NULL DEFAULT 0");
+  // 저장할 때마다 한 건씩 쌓이는 기록 (2026-12-07 대표 요청 "월간 KPI도 저장된 거 아래로 쌓이게")
+  //   data = { kpis: {키:{target,actual}} 바뀐 것만, from: 'copy'(지난달 복사) | 'week'(주간 반영) }
+  db.exec(`CREATE TABLE IF NOT EXISTS report_kpi_month_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    site TEXT NOT NULL,
+    month TEXT NOT NULL,
+    staff_id INTEGER,
+    at TEXT DEFAULT (datetime('now','localtime')),
+    data TEXT NOT NULL
+  )`);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_kpi_month_log ON report_kpi_month_log(site, month)`);
+  const mlogOf = (site, month) => db.prepare("SELECT l.id, l.at, l.data, l.staff_id, u.name FROM report_kpi_month_log l LEFT JOIN report_users u ON u.id=l.staff_id WHERE l.site=? AND l.month=? ORDER BY l.id DESC")
+    .all(site, month).map(l => { let d = {}; try { d = JSON.parse(l.data) || {}; } catch (e) { /* 깨진 값 */ } return { id: l.id, at: String(l.at || '').slice(5, 16), by: l.name || (l.staff_id ? null : '대표'), data: d }; });
+  // 저장 전 값(before: rowsOf 결과)과 비교해서 바뀐 것만 기록
+  function mlog(site, month, sid, before, from) {
+    const after = rowsOf(site, month);
+    const kpis = {};
+    for (const [k, r] of after) {
+      const o = before.get(k) || {};
+      if ((r.target ?? null) !== (o.target ?? null) || (r.actual ?? null) !== (o.actual ?? null)) {
+        if (r.target != null || r.actual != null || o.target != null || o.actual != null) kpis[k] = { target: r.target ?? null, actual: r.actual ?? null };
+      }
+    }
+    if (!Object.keys(kpis).length) return;
+    db.prepare("INSERT INTO report_kpi_month_log (site, month, staff_id, data) VALUES (?,?,?,?)").run(site, month, sid ?? null, JSON.stringify(from ? { kpis, from } : { kpis }));
+  }
   const AREAS = ['sales', 'ops', 'customer', 'staff'];
   function customOf(site, month) {
     const saved = new Set(db.prepare("SELECT kpi FROM report_kpi_month WHERE site=? AND month=?").all(site, month).map(r => r.kpi));
@@ -213,7 +239,7 @@ module.exports = function mountMonthKpi(router, db, { bizToday, daily, chk, kpiI
     if (!isMonth(month)) return res.status(400).json({ error: 'bad_month' });
     const sites = sitesFor(req);
     if (!sites.length) return res.status(403).json({ error: 'manager_only' });
-    res.json({ month, current: bizToday().slice(0, 7), editable: sites, sites: sites.map(s => view(s, month)) });
+    res.json({ month, current: bizToday().slice(0, 7), editable: sites, sites: sites.map(s => ({ ...view(s, month), log: mlogOf(s, month) })) });
   });
 
   // 목표·실적 저장 — 보내 온 항목만 바꾼다. 자동 계산 항목의 실적은 받지 않는다.
@@ -233,6 +259,7 @@ module.exports = function mountMonthKpi(router, db, { bizToday, daily, chk, kpiI
       vals.push([k.key, target, actual]);
     }
     const sid = req.rsess.isBoss ? null : Number(req.rsess.staff_id);
+    const before = rowsOf(b.site, month);
     const up = db.prepare(`INSERT INTO report_kpi_month (site, month, kpi, target, actual, staff_id) VALUES (?,?,?,?,?,?)
       ON CONFLICT(site, month, kpi) DO UPDATE SET target=excluded.target, actual=excluded.actual, staff_id=excluded.staff_id, updated_at=datetime('now','localtime')`);
     db.transaction(() => {
@@ -241,7 +268,8 @@ module.exports = function mountMonthKpi(router, db, { bizToday, daily, chk, kpiI
       if (fresh) for (const k of kpis) if (!vals.some(v => v[0] === k.key)) vals.push([k.key, k.target ?? null, null]);
       for (const [kpi, target, actual] of vals) up.run(b.site, month, kpi, target, actual, sid);
     })();
-    res.json({ ok: true, ...view(b.site, month) });
+    mlog(b.site, month, sid, before);
+    res.json({ ok: true, ...view(b.site, month), log: mlogOf(b.site, month) });
   });
 
   // 지난달 목표 복사 — 목표만 가져오고 실적은 그대로(새 달이면 빈칸). 지난달이 없으면 기본 목표.
@@ -254,6 +282,7 @@ module.exports = function mountMonthKpi(router, db, { bizToday, daily, chk, kpiI
     const prev = rowsOf(b.site, from);
     const cur = rowsOf(b.site, month);
     const sid = req.rsess.isBoss ? null : Number(req.rsess.staff_id);
+    const before = rowsOf(b.site, month);
     const up = db.prepare(`INSERT INTO report_kpi_month (site, month, kpi, target, actual, staff_id) VALUES (?,?,?,?,?,?)
       ON CONFLICT(site, month, kpi) DO UPDATE SET target=excluded.target, staff_id=excluded.staff_id, updated_at=datetime('now','localtime')`);
     db.transaction(() => {
@@ -262,7 +291,8 @@ module.exports = function mountMonthKpi(router, db, { bizToday, daily, chk, kpiI
         up.run(b.site, month, k.key, target, cur.get(k.key)?.actual ?? null, sid);
       }
     })();
-    res.json({ ok: true, from, had_prev: prev.size > 0, ...view(b.site, month) });
+    mlog(b.site, month, sid, before, 'copy');
+    res.json({ ok: true, from, had_prev: prev.size > 0, ...view(b.site, month), log: mlogOf(b.site, month) });
   });
 
   // KPI 추가 — 대표·사장님, 그 사업장 매니저
@@ -452,6 +482,7 @@ module.exports = function mountMonthKpi(router, db, { bizToday, daily, chk, kpiI
       if (Object.keys(upd).length) changes.push([k, upd]);
     }
     if (!changes.length) return [];
+    const before = rowsOf(site, month);
     db.transaction(() => {
       // 처음 저장하는 달이면 다른 항목도 기본 목표로 채워 둔다 (월간 PUT과 같게)
       if (cur.size === 0) {
@@ -464,6 +495,7 @@ module.exports = function mountMonthKpi(router, db, { bizToday, daily, chk, kpiI
           .run(...f.map(x => u[x]), sid ?? null, site, month, k.key);
       }
     })();
+    mlog(site, month, sid, before, 'week');
     return changes.map(([k]) => k.key);
   }
 

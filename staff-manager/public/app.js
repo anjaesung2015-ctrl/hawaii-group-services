@@ -1277,7 +1277,7 @@ function wkLogHtml(s) {
   const fmt = (v, u) => v == null ? '-' : (u === '₮' ? Number(v).toLocaleString('ko-KR') + '₮' : v + (u === '%' ? '%' : (u ? ' ' + u : '')));
   const kline = o => Object.entries(o || {}).map(([k, v]) => { const nm = names[k] || { n: k, u: '' };
     return `<div style="margin-top:3px">📈 <b>${escapeHtml(nm.n)}</b> ${t('mkTarget')} ${escapeHtml(fmt(v.target, nm.u))} · ${t('mkActual')} ${escapeHtml(fmt(v.actual, nm.u))}</div>`; }).join('');
-  const rows = log.map(l => `<div class="ma"><div class="mabody"><div class="m">${escapeHtml(l.at.replace('-', '/'))}${l.by ? ' · ' + escapeHtml(l.by) : ''}</div>` +
+  const rows = log.map(l => `<div class="ma"><div class="mabody"><div class="m">${escapeHtml(l.at.replace('-', '/'))}${l.by ? ' · ' + escapeHtml(l.by) : ''}${l.data.from ? ' · ' + t(l.data.from === 'copy' ? 'mlFromCopy' : 'mlFromWeek') : ''}</div>` +
     kline(l.data.kpis) + kline(l.data.custom) +
     Object.entries(l.data.text || {}).map(([k, v]) => `<div style="margin-top:3px"><b>${t('kpi_' + k)}</b> <span style="white-space:pre-wrap;word-break:break-word">${escapeHtml(v)}</span></div>`).join('') +
     ((l.data.tasks || []).length ? `<div style="margin-top:3px"><b>${t('kpiTasks')}</b> ${l.data.tasks.map((x, i) => `${'①②③'[i]} ${escapeHtml(x.t)}${x.progress ? ' — ' + escapeHtml(x.progress) : ''}${x.done ? ' ✓' : ''}`).join(' ')}</div>` : '') +
@@ -1666,7 +1666,7 @@ async function renderMonthKpi() {
     (!s.started ? `<div class="hint">${t('mkNotSaved')}</div>` : '') +
     `<div class="attbar">${edit ? `<button data-mkcopy>${t('mkCopy')}</button>` : ''}<a class="go" style="text-decoration:none;padding:8px 10px;border-radius:8px" href="${API}/kpi-month/export?month=${month}&site=${encodeURIComponent(s.site)}">${t('mkExport')}</a><span class="m" id="mkMsg"></span></div>` +
     s.items.map(it => mkRowHtml(it, edit)).join('') +
-    (edit ? `<button class="save" data-mksave>${t('mkSave')}</button>` : '') + mkAddHtml() + `</div>` +
+    (edit ? `<button class="save" data-mksave>${t('mkSave')}</button>` : '') + mkAddHtml() + wkLogHtml(s) + `</div>` +
     `<details class="card kinlist" data-kinlist><summary><b>👥 ${t('kinListTitle', { y, m })}</b></summary><div class="hint">${t('kinListHint')}</div><div data-kinlistbox>…</div></details>`;
 
   el.querySelectorAll('[data-mkm]').forEach(b => b.onclick = () => {
