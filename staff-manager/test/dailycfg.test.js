@@ -74,7 +74,7 @@ test('화면: 매니저 입력칸·대표 보기·설정 칸은 대표만', () =
   const fields = [{ key: 'f1', id: 1, name: 'PT 상담', unit: '건', kind: 'num', value: 3 }, { key: 'f2', id: 2, name: '특이', unit: '', kind: 'text', value: null }];
   const form = vm.runInContext('repForm', ctx)('센터', null, TODAY, { fields, def_target: 1500000 });
   assert.ok(form.includes('data-dk="f1"') && form.includes('data-dk="f2"'));
-  assert.ok(form.includes('1,500,000'));   // 기본 목표 미리 채움
+  assert.ok(vm.runInContext('repFormFull', ctx)('센터', null, TODAY, { fields, def_target: 1500000 }).includes('1,500,000'));   // 예전 전체 칸 양식: 기본 목표 미리 채움
   const view = vm.runInContext('repFieldsHtml', ctx)(fields, false);
   assert.ok(view.includes('PT 상담') && !view.includes('특이'));
   const cfg = vm.runInContext('repCfgHtml', ctx);

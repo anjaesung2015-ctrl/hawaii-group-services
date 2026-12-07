@@ -7,9 +7,18 @@ const { loadApp } = require('./apphost');
 const REP = { cash: 300000, card: 500000, transfer: null, target: 1000000, sales: 800000, rate: 80,
   headcount: 4, new_members: 1, renewals: 2, decision: '수리 승인', settle_ok: 1, boss_ok: 0, by: '바트' };
 
-test('매니저 입력칸(피트니스): 숫자 12칸(가동률 없음) + 글 12칸 + 정산 체크 + 저장 버튼', () => {
+test('간단한 일일보고: 5칸(오늘 한 일 · 매출 3칸 · 신규 · 문제 · 내일)만', () => {
   const ctx = loadApp();
-  const html = vm.runInContext('repForm', ctx)('피트니스', REP, '2026-12-01');
+  const s = vm.runInContext('repForm', ctx)('센터', REP, '2026-12-01');
+  for (const k of ['main_work', 'cash', 'card', 'transfer', 'new_members', 'issues', 'tomorrow']) assert.ok(s.includes(`data-k="${k}"`), k);
+  for (const k of ['planned', 'headcount', 'expense', 'balance', 'pos_diff', 'court_util', 'repair', 'settle_ok']) assert.ok(!s.includes(`data-k="${k}"`), k);
+  assert.strictEqual((s.match(/<textarea/g) || []).length, 3);
+  assert.ok(s.includes('data-save="센터"'));
+});
+
+test('예전 전체 일일보고 양식(피트니스): 숫자 12칸(가동률 없음) + 글 12칸 + 정산 체크 + 저장 버튼', () => {
+  const ctx = loadApp();
+  const html = vm.runInContext('repFormFull', ctx)('피트니스', REP, '2026-12-01');
   assert.strictEqual((html.match(/data-k="(planned|headcount|cash|card|transfer|expense|balance|target|pos_diff|new_members|renewals|churn|court_util)"/g) || []).length, 12);
   assert.ok(!html.includes('court_util'));
   assert.strictEqual((html.match(/<textarea/g) || []).length, 12);

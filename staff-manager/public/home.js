@@ -1,0 +1,102 @@
+// ---- 대표 「한눈에」 — 업무보고를 열면 처음 보는 화면 (2026-12-07 대표 요청: "더 심플하게, 내가 한눈에") ----
+// 이미 있는 API만 쓴다 (보기만): /overview(오늘 할 일·지시) · /daily(일일보고) · /kpi-month(이번 달 KPI) · /push/who
+//   ① 안 한 것 (빨강)  ② 사업장별 오늘 매출·신규·일일보고 + 이번 달 KPI  ③ 사람별 오늘 할 일 %·지시
+// 사람을 누르면 '지시' 탭에서 그 사람 화면이 열린다. 함수 이름은 hm 으로 시작 (전역 충돌 방지)
+
+function hmMoney(v) { return v == null ? '-' : (typeof kaShort === 'function' ? kaShort(v) : Number(v).toLocaleString('ko-KR')) + '₮'; }
+function hmSiteOf(job) {
+  const j = String(job || '');
+  if (j.startsWith('센터')) return '센터';
+  if (j.startsWith('피트')) return '피트니스';
+  return '';
+}
+function hmIsMgr(job) { return /매니저/.test(String(job || '')); }
+
+async function renderHome() {
+  const el = $('#content');
+  const date = kst();
+  const month = date.slice(0, 7);
+  el.innerHTML = `<div class="empty">…</div>`;
+  const get = p => api(p).then(r => r.status === 401 ? (location.reload(), null) : (r.ok ? r.json() : null)).catch(() => null);
+  const [rows, daily, mk, who] = await Promise.all([
+    get(`/overview?period=today&date=${date}`), get(`/daily?date=${date}`), get(`/kpi-month?month=${month}`), get('/push/who')]);
+  if (!rows) { el.innerHTML = `<div class="empty">${t('svErrNet')}</div>`; return; }
+  const L = LANG === 'mn';
+  const [y, m, d] = date.split('-').map(Number);
+  const dow = t('dow' + new Date(Date.UTC(y, m - 1, d)).getUTCDay());
+
+  // 사람별 오늘
+  const ppl = rows.filter(r => r.staff_id !== state.myId).map(r => {
+    const its = r.items || [];
+    const done = its.filter(i => i.done).length;
+    const boss = its.filter(i => i.from_boss);
+    const bossDone = boss.filter(i => i.done).length;
+    return { id: r.staff_id, name: r.name, job: r.job, site: hmSiteOf(r.job), mgr: hmIsMgr(r.job), total: its.length, done,
+      pct: its.length ? Math.round(done / its.length * 100) : null, boss: boss.length, bossDone, pushOff: who && !who[r.staff_id] };
+  });
+  ppl.sort((a, b) => (b.mgr - a.mgr) || ((a.pct ?? 101) - (b.pct ?? 101)));
+  const all = ppl.reduce((a, p) => [a[0] + p.done, a[1] + p.total], [0, 0]);
+  const allPct = all[1] ? Math.round(all[0] / all[1] * 100) : 0;
+
+  // ① 안 한 것
+  const alerts = [];
+  const sites = daily && daily.sites ? daily.sites : [];
+  for (const s of sites) if (!s.report) alerts.push(t('hmNoDaily', { s: t(SITE_KEY[s.site] || 'siteFit') }));
+  for (const p of ppl) if (p.boss && p.bossDone < p.boss) alerts.push(t('hmBossOpen', { n: p.name, a: p.boss - p.bossDone, b: p.boss }));
+  const zero = ppl.filter(p => p.total && p.done === 0).map(p => p.name);
+  if (zero.length) alerts.push(t('hmZero', { names: zero.join(', ') }));
+
+  let h = `<div class="card"><b style="font-size:17px">📅 ${t('dayFmt', { m, d, w: dow })}</b>
+    <div style="margin-top:6px">${t('hmAllPct', { p: allPct, a: all[0], b: all[1] })}</div>
+    <div class="bar" style="margin-top:6px"><i style="width:${allPct}%"></i></div></div>`;
+  h += alerts.length
+    ? `<div class="card hm-alert"><b>🔴 ${t('hmTodo')}</b><ul style="margin:6px 0 0 18px;padding:0;line-height:1.7">${alerts.map(a => `<li>${escapeHtml(a)}</li>`).join('')}</ul></div>`
+    : `<div class="card hm-ok">✅ ${t('hmAllGood')}</div>`;
+
+  // ② 사업장
+  for (const s of sites) {
+    const r = s.report;
+    const sales = r && [r.cash, r.card, r.transfer].some(x => x != null) ? (r.cash || 0) + (r.card || 0) + (r.transfer || 0) : null;
+    const ms = mk && mk.sites ? mk.sites.find(x => x.site === s.site) : null;
+    const msales = ms && ms.items.find(i => i.key === 'sales');
+    const sum = ms ? ms.summary : null;
+    const chk = s.checklist && s.checklist.total ? `${s.checklist.done}/${s.checklist.total}` : '-';
+    const cut = x => { const v = String(x || '').trim(); return v.length > 220 ? v.slice(0, 220) + '…' : v; };
+    h += `<div class="card hm-site"><h3>🏢 ${t(SITE_KEY[s.site] || 'siteFit')} <span class="badge ${r ? 'on' : ''}">${r ? t('repSubmitted') : t('repMissing')}</span></h3>
+      <div class="row">
+        <div><div class="lbl">${t('hmTodaySales')}</div><div class="big">${hmMoney(sales)}</div></div>
+        <div><div class="lbl">${t('hmTodayNew')}</div><div class="big">${r && r.new_members != null ? r.new_members : '-'}</div></div>
+        <div><div class="lbl">${t('hmChecklist')}</div><div class="big">${chk}</div></div>
+      </div>
+      <div class="row">
+        <div><div class="lbl">${t('hmMonthSales')}</div><b>${msales ? `${hmMoney(msales.actual)} / ${hmMoney(msales.target)}${msales.rate != null ? ` · ${msales.rate}%` : ''}` : '-'}</b></div>
+        ${sum ? `<div><div class="lbl">${t('hmMonthKpi')}</div><span class="st ok">✅ ${sum.ok}</span> <span class="st warn">⚠ ${sum.warn}</span> <span class="st bad">❌ ${sum.bad}</span></div>` : ''}
+      </div>
+      ${r && r.main_work ? `<div class="lbl" style="margin-top:6px">${t('repS_main_work')}</div><div class="hm-txt">${escapeHtml(cut(r.main_work))}</div>` : ''}
+      ${r && r.issues ? `<div class="lbl" style="margin-top:6px">⚠ ${t('repS_issues')}</div><div class="hm-txt">${escapeHtml(cut(r.issues))}</div>` : ''}
+      <button class="add" data-hmgo="rep" style="margin-top:8px">${t('hmOpenDaily')}</button></div>`;
+  }
+
+  // ③ 사람별
+  const bar = p => {
+    if (p.pct == null) return `<span class="m">-</span>`;
+    const c = p.pct < 50 ? 'low' : (p.pct < 80 ? 'mid' : '');
+    return `<div class="pbar ${c}"><i style="width:${p.pct}%"></i></div><span class="m">${p.done}/${p.total} · ${p.pct}%</span>`;
+  };
+  h += `<div class="card"><h3>👥 ${t('hmPeople')}</h3><div class="m" style="margin-bottom:4px">${t('hmPeopleHint')}</div><table class="hm-ppl"><tbody>` +
+    ppl.map(p => `<tr data-hmp="${p.id}"><td><b>${escapeHtml(p.name)}</b>${p.mgr ? ' ⭐' : ''}<div class="m">${escapeHtml(p.job || '')}${p.pushOff ? ' · 🔕' : ''}</div></td>` +
+      `<td style="width:42%">${bar(p)}</td>` +
+      `<td style="text-align:right;white-space:nowrap">${p.boss ? `<span class="st ${p.bossDone < p.boss ? 'bad' : 'ok'}">📌 ${p.bossDone}/${p.boss}</span>` : ''}</td></tr>`).join('') +
+    `</tbody></table><div class="m" style="margin-top:6px">⭐ ${t('hmMgr')} · 📌 ${t('hmBossLegend')} · 🔕 ${t('pushOffBadge')}</div></div>`;
+  h += `<button class="add" data-hmgo="kpis">📊 ${t('hmOpenKpi')}</button>`;
+  el.innerHTML = h;
+
+  el.querySelectorAll('[data-hmgo]').forEach(b => b.onclick = () => { state.period = b.dataset.hmgo; render(); });
+  el.querySelectorAll('[data-hmp]').forEach(tr => tr.onclick = () => {
+    const sel = $('#bossStaffSel');
+    const id = tr.dataset.hmp;
+    if (sel && sel.querySelector(`option[value="${id}"]`)) { sel.value = id; state.targetStaff = Number(id); }
+    state.period = 'today'; state.dayOffset = 0;
+    render();
+  });
+}

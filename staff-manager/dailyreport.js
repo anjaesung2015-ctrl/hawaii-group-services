@@ -172,14 +172,17 @@ module.exports = function mountDailyReport(router, db, { bizToday, notify, bossR
     if (!isDate(date)) return res.status(400).json({ error: 'bad_date' });
     if (!canWrite(date)) return res.status(403).json({ error: 'past_locked' });
 
+    // 간단한 일일보고(2026-12-07)는 몇 칸만 보낸다 — 안 보낸 칸은 이미 적힌 값을 그대로 둔다
+    const old = db.prepare("SELECT * FROM report_daily WHERE site=? AND rdate=?").get(site, date) || {};
     const vals = {};
     for (const k of NUM) {
+      if (!(k in b)) { vals[k] = old[k] ?? null; continue; }
       const n = toNum(b[k], SIGNED.includes(k));
       if (n === undefined) return res.status(400).json({ error: 'bad_number', field: k });
       vals[k] = n;
     }
-    for (const k of TEXT) vals[k] = String(b[k] ?? '').trim().slice(0, 2000);
-    vals.settle_ok = b.settle_ok ? 1 : 0;
+    for (const k of TEXT) vals[k] = (k in b) ? String(b[k] ?? '').trim().slice(0, 2000) : (old[k] ?? '');
+    vals.settle_ok = ('settle_ok' in b) ? (b.settle_ok ? 1 : 0) : (old.settle_ok ? 1 : 0);
     if (vals.target == null) vals.target = defTarget(site);   // 목표 칸을 비우면 대표가 정한 기본 하루 목표
 
     const prev = db.prepare("SELECT id, custom FROM report_daily WHERE site=? AND rdate=?").get(site, date);

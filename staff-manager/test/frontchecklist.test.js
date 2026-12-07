@@ -35,16 +35,17 @@ test('완료율 머리줄은 체크리스트만 센다', () => {
   assert.strictEqual(chkHead([{ id: 11, title: '내 일' }]), '');
 });
 
-test('대표 직원 현황: 체크리스트 줄에도 지우기 버튼, 직원이 적은 줄엔 없음', () => {
+test('대표 직원 현황: 체크리스트 줄은 매일 반복이라 지우기 버튼 없음, 대표 지시만 지우기', () => {
   const { loadApp } = require('./apphost');
   const ctx = loadApp();
   ctx.state.isBoss = true;
   ctx.state.period = 'today';
   const html = ctx.overviewCards([{ staff_id: 1, name: '잉해', items: [
     { id: 11, title: '바닥 청소', tpl_key: '센터-청소|바닥 청소', tpl_when: '출근 15분 내', done: 0 },
-    { id: 12, title: '내가 적은 것', done: 0 }] }], true);
-  assert.ok(html.includes('data-del="11"'));
+    { id: 12, title: '내가 적은 것', done: 0 }, { id: 13, title: '지시', from_boss: 1, done: 0 }] }], true);
+  assert.ok(!html.includes('data-del="11"'));
   assert.ok(!html.includes('data-del="12"'));
+  assert.ok(html.includes('data-del="13"'));
 });
 
 test('기록 탭: 대표는 완료 바꾸기·지우기 버튼, 직원은 보기만', () => {

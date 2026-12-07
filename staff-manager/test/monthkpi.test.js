@@ -149,7 +149,7 @@ test('업무보고 자동 실적: 일일보고(매출 합·가동률 평균·신
 
 test('일일보고에 고객 불만 건수 칸', () => {
   const ctx = loadApp();
-  const html = vm.runInContext('repForm', ctx)('센터', null, '2026-12-01');
+  const html = vm.runInContext('repFormFull', ctx)('센터', null, '2026-12-01');
   assert.ok(html.includes('data-k="complaints"'));
   assert.ok(html.includes('고객 불만 건수'));
 });

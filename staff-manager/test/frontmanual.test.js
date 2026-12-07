@@ -70,7 +70,7 @@ test('주간KPI 탭은 매니저·대표만, 일일보고 센터엔 가동률 �
   assert.strictEqual(hidden('kpi'), true);
   ctx.state.managerSite = '피트니스';
   assert.strictEqual(hidden('kpi'), false);
-  assert.ok(run(ctx, 'repForm')('센터', null, '2026-12-01').includes('data-k="court_util"'));
+  assert.ok(run(ctx, 'repFormFull')('센터', null, '2026-12-01').includes('data-k="court_util"'));
   assert.ok(run(ctx, 'repTasks')([{ ko: '대관 영업', mn: 'Түрээс', out: '연락처', ex: '예시 13' }]).includes('대관 영업'));
 });
 

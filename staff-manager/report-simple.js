@@ -166,8 +166,9 @@ module.exports = function createReportRoutes(db, opts = {}) {
   // 오늘 날짜를 볼 때만 채운다. 지난 날짜·미래 날짜를 넘겨볼 때 새로 만들지 않는다.
   function ensureToday(sids, date) {
     if (date !== bizToday()) return;
-    for (const sid of sids) chk.ensure(sid, date);
+    for (const sid of sids) { chk.ensure(sid, date); if (repeat) repeat.ensure(sid, date); }
   }
+  let repeat = null;   // 매일 반복 할 일 (repeat.js) — 아래 managesOwner 정의 뒤에 붙인다
 
   const COOKIE = { path: '/staff-manager', maxAge: 2592000000, sameSite: 'Lax', httpOnly: true, secure: true };
 
@@ -358,6 +359,13 @@ module.exports = function createReportRoutes(db, opts = {}) {
     if (scope.all) return true;
     return u.role === 'staff' && jobAllowed(scope, u.job);
   }
+  // 할 일 보기·지시·완료 체크 범위 (계정 관리보다 넓다): 총매니저는 두 사업장 매니저까지 (2026-12-07 "미가는 다 보이게, 미가도 지시")
+  function teamAllowed(scope, u) {
+    if (userAllowed(scope, u)) return true;
+    if (!scope || !scope.gm || !u || u.role !== 'staff') return false;
+    const j = chk.job(u.job);
+    return !!j && j.role === '매니저';
+  }
 
   router.get('/staff', (req, res) => {
     const scope = staffScope(req);
@@ -530,7 +538,7 @@ module.exports = function createReportRoutes(db, opts = {}) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ error: 'bad_date' });
     const who = db.prepare("SELECT id, name, role, job FROM report_users WHERE id=? AND is_active=1").get(Number(staff_id));
     if (!who) return res.status(404).json({ error: 'staff_not_found' });
-    if (!scope.all && !userAllowed(scope, who)) return res.status(403).json({ error: 'not_your_staff' });
+    if (!scope.all && !teamAllowed(scope, who)) return res.status(403).json({ error: 'not_your_staff' });
 
     const r = db.prepare(
       "INSERT INTO report_items (staff_id, period, item_date, title, memo, from_boss) VALUES (?,'today',?,?,?,1)"
@@ -779,8 +787,28 @@ module.exports = function createReportRoutes(db, opts = {}) {
 
   function managesOwner(req, staffId) {
     const s = staffScope(req);
-    return !!s && userAllowed(s, db.prepare("SELECT id, role, job FROM report_users WHERE id=?").get(staffId));
+    return !!s && teamAllowed(s, db.prepare("SELECT id, role, job FROM report_users WHERE id=?").get(staffId));
   }
+  // 매니저·총매니저: 맡은 사람들의 오늘 할 일 (체크리스트·지시) — 「직원」 탭
+  //   매니저 = 자기 사업장 직원, 총매니저 = 두 사업장 직원 + 매니저
+  router.get('/team/today', (req, res) => {
+    const scope = staffScope(req);
+    if (!scope || scope.all) return res.status(403).json({ error: 'manager_only' });
+    const date = bizToday();
+    const me = Number(req.rsess.staff_id);
+    const staff = db.prepare("SELECT id, name, job, role FROM report_users WHERE is_active=1 AND role='staff' ORDER BY id").all()
+      .filter(u => u.id !== me && teamAllowed(scope, u));
+    ensureToday(staff.map(s => s.id), date);
+    const byStaff = new Map(staff.map(s => [s.id, []]));
+    for (const it of carryOver(staff.map(s => s.id), date)) byStaff.get(it.staff_id).push(it);
+    if (staff.length) {
+      const items = db.prepare("SELECT id, staff_id, item_date, title, memo, done, from_boss, tpl_key FROM report_items WHERE period IN ('today','tomorrow') AND item_date=? AND staff_id IN (" +
+        staff.map(() => '?').join(',') + ") ORDER BY id").all(date, ...staff.map(s => s.id));
+      for (const it of items) byStaff.get(it.staff_id).push(it);
+    }
+    res.json(staff.map(s => ({ staff_id: s.id, name: s.name, job: s.job || null, items: deco(byStaff.get(s.id)) })));
+  });
+  repeat = require('./repeat')(router, db, { bizToday, managesOwner });
   // 매니저·대표: 맡은 직원의 오늘 체크리스트·지시 보기 (직원 화면에서 지우기용)
   router.get('/staff/:id/today', (req, res) => {
     const scope = staffScope(req);
@@ -801,6 +829,7 @@ module.exports = function createReportRoutes(db, opts = {}) {
     if (!req.rsess.isBoss && !mgrDel && item.from_boss) return res.status(403).json({ error: 'assigned_by_boss' });
     if (!req.rsess.isBoss && !mgrDel && item.tpl_key) return res.status(403).json({ error: 'checklist_locked' });
     if (!mgrDel && pastLocked(req, item.period, item.item_date)) return res.status(403).json({ error: 'past_locked' });
+    if (item.tpl_key && String(item.tpl_key).startsWith('my|')) return res.status(403).json({ error: 'repeat_use_off' });   // 매일 반복은 '반복 끄기'로
     db.prepare("DELETE FROM report_items WHERE id=?").run(req.params.id);
     res.json({ ok: true });
   });
