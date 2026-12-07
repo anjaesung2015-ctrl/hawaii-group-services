@@ -25,6 +25,20 @@ module.exports = function mountYearKpi(router, db, { bizToday, daily, monthKpi }
     updated_at TEXT DEFAULT (datetime('now','localtime')),
     PRIMARY KEY (site, year, kpi)
   )`);
+  // 저장할 때마다 한 건씩 쌓이는 기록 (2026-12-07 대표 요청 "연간 KPI도 저장된 거 아래로 쌓이게")
+  //   data = { kpis: {키:{target}} 바뀐 연간 목표만 — 비우면 target null(추천값으로 돌아감) }
+  db.exec(`CREATE TABLE IF NOT EXISTS report_kpi_year_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    site TEXT NOT NULL,
+    year TEXT NOT NULL,
+    staff_id INTEGER,
+    at TEXT DEFAULT (datetime('now','localtime')),
+    data TEXT NOT NULL
+  )`);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_kpi_year_log ON report_kpi_year_log(site, year)`);
+  const savedTargets = (site, year) => new Map(db.prepare("SELECT kpi, target FROM report_kpi_year WHERE site=? AND year=?").all(site, year).map(r => [r.kpi, r.target]));
+  const ylogOf = (site, year) => db.prepare("SELECT l.id, l.at, l.data, l.staff_id, u.name FROM report_kpi_year_log l LEFT JOIN report_users u ON u.id=l.staff_id WHERE l.site=? AND l.year=? ORDER BY l.id DESC")
+    .all(site, year).map(l => { let d = {}; try { d = JSON.parse(l.data) || {}; } catch (e) { /* 깨진 값 */ } return { id: l.id, at: String(l.at || '').slice(5, 16), by: l.name || (l.staff_id ? null : '대표'), data: d }; });
   const SITES = Object.keys(monthKpi.CATALOG).filter(s => daily.SITES.includes(s));
   const sitesFor = req => daily.whoSees(req).filter(s => SITES.includes(s));
   const isYear = s => /^\d{4}$/.test(String(s || ''));
@@ -70,7 +84,7 @@ module.exports = function mountYearKpi(router, db, { bizToday, daily, monthKpi }
     if (!isYear(year)) return res.status(400).json({ error: 'bad_year' });
     const sites = sitesFor(req);
     if (!sites.length) return res.status(403).json({ error: 'manager_only' });
-    res.json({ year, months: monthsOf(year), editable: sites, sites: sites.map(s => view(s, year)) });
+    res.json({ year, months: monthsOf(year), editable: sites, sites: sites.map(s => ({ ...view(s, year), log: ylogOf(s, year) })) });
   });
 
   // 연간 목표 저장 — 비우면 추천값(월 목표 기준)으로 돌아간다
@@ -91,8 +105,16 @@ module.exports = function mountYearKpi(router, db, { bizToday, daily, monthKpi }
     const up = db.prepare(`INSERT INTO report_kpi_year (site, year, kpi, target, staff_id) VALUES (?,?,?,?,?)
       ON CONFLICT(site, year, kpi) DO UPDATE SET target=excluded.target, staff_id=excluded.staff_id, updated_at=datetime('now','localtime')`);
     const del = db.prepare("DELETE FROM report_kpi_year WHERE site=? AND year=? AND kpi=?");
+    const before = savedTargets(b.site, year);
     db.transaction(() => { for (const [k, t] of vals) t == null ? del.run(b.site, year, k) : up.run(b.site, year, k, t, sid); })();
-    res.json({ ok: true, ...view(b.site, year) });
+    const after = savedTargets(b.site, year);
+    const kpis = {};
+    for (const k of new Set([...before.keys(), ...after.keys()])) {
+      const o = before.get(k) ?? null, n = after.get(k) ?? null;
+      if (o !== n) kpis[k] = { target: n };
+    }
+    if (Object.keys(kpis).length) db.prepare("INSERT INTO report_kpi_year_log (site, year, staff_id, data) VALUES (?,?,?,?)").run(b.site, year, sid, JSON.stringify({ kpis }));
+    res.json({ ok: true, ...view(b.site, year), log: ylogOf(b.site, year) });
   });
 
   return { view };

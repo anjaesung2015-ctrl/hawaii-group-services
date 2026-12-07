@@ -42,7 +42,7 @@ async function renderYKpi() {
     `<div class="card rep mk"><h3>📈 ${escapeHtml(L ? s.label_mn : s.label)} — ${year}</h3>` +
     `<div class="m">✅ ${sum.ok} · ⚠ ${sum.warn} · ❌ ${sum.bad}</div>` +
     s.items.map(it => ykRowHtml(it, edit)).join('') +
-    (edit ? `<button class="save" data-yksave>${t('mkSave')}</button>` : '') + `<div class="m svmsg" id="ykMsg"></div></div>`;
+    (edit ? `<button class="save" data-yksave>${t('mkSave')}</button>` : '') + `<div class="m svmsg" id="ykMsg"></div>` + wkLogHtml(s) + `</div>`;
 
   el.querySelectorAll('[data-ykm]').forEach(b => b.onclick = () => {
     const v = Number(b.dataset.ykm);

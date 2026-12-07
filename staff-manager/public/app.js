@@ -1276,7 +1276,7 @@ function wkLogHtml(s) {
   for (const c of s.customs || []) names[c.key] = { n: c.name, u: c.unit };
   const fmt = (v, u) => v == null ? '-' : (u === '₮' ? Number(v).toLocaleString('ko-KR') + '₮' : v + (u === '%' ? '%' : (u ? ' ' + u : '')));
   const kline = o => Object.entries(o || {}).map(([k, v]) => { const nm = names[k] || { n: k, u: '' };
-    return `<div style="margin-top:3px">📈 <b>${escapeHtml(nm.n)}</b> ${t('mkTarget')} ${escapeHtml(fmt(v.target, nm.u))} · ${t('mkActual')} ${escapeHtml(fmt(v.actual, nm.u))}</div>`; }).join('');
+    return `<div style="margin-top:3px">📈 <b>${escapeHtml(nm.n)}</b> ${t('mkTarget')} ${escapeHtml(v.target == null && !('actual' in v) ? t('ylSuggest') : fmt(v.target, nm.u))}${'actual' in v ? ` · ${t('mkActual')} ${escapeHtml(fmt(v.actual, nm.u))}` : ''}</div>`; }).join('');
   const rows = log.map(l => `<div class="ma"><div class="mabody"><div class="m">${escapeHtml(l.at.replace('-', '/'))}${l.by ? ' · ' + escapeHtml(l.by) : ''}${l.data.from ? ' · ' + t(l.data.from === 'copy' ? 'mlFromCopy' : 'mlFromWeek') : ''}</div>` +
     kline(l.data.kpis) + kline(l.data.custom) +
     Object.entries(l.data.text || {}).map(([k, v]) => `<div style="margin-top:3px"><b>${t('kpi_' + k)}</b> <span style="white-space:pre-wrap;word-break:break-word">${escapeHtml(v)}</span></div>`).join('') +
