@@ -72,3 +72,17 @@ test('간단한 일일보고: 안 보낸 칸은 이미 적힌 값을 지우지 �
     assert.strictEqual(r.main_work, '상담 3건'); assert.strictEqual(r.new_members, 2);
   });
 });
+
+test('내가 보낸 지시: 대표는 대표 지시, 매니저는 자기가 보낸 것만, 직원은 못 봄', async () => {
+  await withServer('2026-12-07', async ({ call, ck, ids }) => {
+    const B = ck(0, '', true), G = ck(ids.guen, '구엔');
+    await call('POST', '/assign', B, { staff_id: ids.guen, title: '대표가 구엔에게' });
+    await call('POST', '/assign', G, { staff_id: ids.rec, title: '구엔이 가나에게' });
+    const b = await (await call('GET', '/assigned', B)).json();
+    assert.deepStrictEqual(b.items.map(i => i.title), ['대표가 구엔에게']);
+    assert.strictEqual(b.items[0].name, '구엔');
+    const g = await (await call('GET', '/assigned', G)).json();
+    assert.deepStrictEqual(g.items.map(i => i.title), ['구엔이 가나에게']);
+    assert.strictEqual((await call('GET', '/assigned', ck(ids.rec, '가나'))).status, 403);
+  });
+});

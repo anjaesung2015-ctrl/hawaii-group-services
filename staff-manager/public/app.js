@@ -91,7 +91,7 @@ const BOSS_TABS = ['att', 'score', 'home'];   // home = 대표 한눈에 (대표
 const KPI_SUBS = ['kall', 'kpi', 'mkpi', 'ykpi', 'mscore', 'tkpi'];
 const MORE_LIST = ['rep', 'tomorrow', 'week', 'month', 'hist', 'coach', 'table', 'score'];
 function navList() {
-  if (state.isBoss) return ['home', 'today', 'kpis', 'hist', 'more'];
+  if (state.isBoss) return ['home', 'rep', 'today', 'kpis', 'hist', 'more'];   // 일일보고는 한눈에 옆 (2026-12-07)
   if (state.managerSite) return ['today', 'rep', 'kpis', 'team', 'more'];   // 해야 할 일 · 일일보고 · KPI · 직원 (2026-12-07: 오늘/내일/주간/월간 나누지 않음)
   if (state.tkpi) return ['today', 'kpis'];
   return ['today'];
@@ -142,6 +142,7 @@ function applyTabVisibility() {
   const nav = navList();
   $('#tabs').querySelectorAll('button').forEach(b => {
     b.style.display = nav.includes(b.dataset.p) ? '' : 'none';
+    b.style.order = nav.indexOf(b.dataset.p);   // 탭 순서는 navList 순서대로
   });
   // 대표의 '오늘'은 직원 현황·지시 화면이라 이름을 '지시'로
   const tb = $('#tabs').querySelector('[data-p="today"]');
@@ -271,7 +272,10 @@ async function render() {
   const kinOn = period === 'today' && !state.isBoss;
   if (state.kinPending) await state.kinPending;   // 숫자 저장이 끝난 뒤에 다시 불러온다 (안 그러면 옛 값이 보임)
   const mgrOn = period === 'today' && !state.isBoss && !!state.managerSite && state.dayOffset === 0;
-  const [r, kr, gr, mgrCard] = await Promise.all([api('/items' + qs(period)), kinOn ? api('/kpi-input?date=' + itemDateFor('today')) : null, kinOn ? api('/coach/mine') : null, mgrOn ? mgrTodoCard() : '', loadGuide(), ensureJobTable()]);
+  // 대표가 매니저 이름을 고르면 그 사업장 일일보고를 할 일 위에 같이 보여 준다
+  const bossRepOn = period === 'today' && state.isBoss && state.targetStaff !== ALL && state.targetStaff !== state.myId;
+  const myAsgOn = period === 'today' && state.isBoss && state.targetStaff === state.myId;
+  const [r, kr, gr, mgrCard, bossRep] = await Promise.all([api('/items' + qs(period)), kinOn ? api('/kpi-input?date=' + itemDateFor('today')) : null, kinOn ? api('/coach/mine') : null, mgrOn ? mgrTodoCard() : '', bossRepOn ? bossMgrDailyHtml(state.targetStaff, itemDateFor('today')) : (myAsgOn ? myAssignedHtml() : ''), loadGuide(), ensureJobTable()]);
   if (r.status === 401) { location.reload(); return; }
   const items = await r.json();
   const kin = (kr && kr.ok) ? await kr.json().catch(() => null) : null;
@@ -279,13 +283,15 @@ async function render() {
   const el = $('#content');
   if (CHECK_PERIODS.includes(period)) {
     const locked = viewLocked();
-    el.innerHTML = dayBarHtml() + (period === 'today' ? '<div id="pushBanner"></div>' : '') + (mgrCard || '') + growCardHtml(grow) + kinCardHtml(kin) + chkHead(items) + items.map(renderCheckItem).join('') +
+    el.innerHTML = dayBarHtml() + (period === 'today' ? '<div id="pushBanner"></div>' : '') + (mgrCard || '') + (bossRep || '') + growCardHtml(grow) + kinCardHtml(kin) + chkHead(items) + items.map(renderCheckItem).join('') +
       (locked ? `<div class="hint">🔒 ${t('pastLocked')}</div>`
               : `<button class="add" id="addBtn">${t('addItem')}</button>` +
                 (period === 'today' && !(state.isBoss && state.targetStaff === state.myId) ? `<div class="repadd"><input id="repIn" maxlength="200" placeholder="${t('repeatAddPh')}"><button id="repBtn">${t('repeatAddBtn')}</button></div><div class="hint">${t('repeatHint')}</div>` : ''));
     bindDayBar();
     if (!locked) $('#addBtn').onclick = addCheckItem;
     bindRepeat(el);
+    el.querySelectorAll('[data-brgo]').forEach(b => b.onclick = () => { state.repOffset = state.dayOffset || 0; state.period = 'rep'; render(); });
+    bindMyAssigned(el);
     el.querySelectorAll('[data-mtgo]').forEach(b => b.onclick = () => { state.period = b.dataset.mtgo; render(); });
     el.querySelectorAll('.item').forEach(bindCheckItem);
     bindExBtns(el);
@@ -1911,7 +1917,7 @@ function renderCheckItem(it) {
     return `<div class="item boss bossx ${it.done ? 'done' : ''}${carried ? ' carry' : ''}" data-id="${it.id}">
     <input type="checkbox" ${it.done ? 'checked' : ''} ${past ? 'disabled' : ''}>
     <div class="bx">${carried ? `<span class="from">${dayTag(it.item_date)}</span>` : ''}<span class="tag">${t('boss1')}</span>
-      ${locked ? `<div class="btitle">${escapeHtml(it.title || '')}</div>` : `<input class="ti" value="${escapeHtml(it.title || '')}" placeholder="${t('todo')}">`}
+      ${locked ? `<div class="btitle">${escapeHtml(it.title || '')}</div>` : `<textarea class="ti" rows="2" placeholder="${t('todo')}">${escapeHtml(it.title || '')}</textarea>`}
       ${(locked || frozen) ? (it.memo ? `<div class="bmemo">${escapeHtml(it.memo)}</div>` : '')
         : `<textarea class="memo bmemo" placeholder="${t('memo')}">${escapeHtml(it.memo || '')}</textarea>`}
     </div>
@@ -2005,6 +2011,69 @@ async function goKAll(from) {
   await render();
   return true;
 }
+// 대표 「내 업무」: 내가 보낸 지시 전부 — 안 끝난 것 먼저, 사람·날짜·내용·완료 (2026-12-07)
+async function myAssignedHtml() {
+  const r = await api('/assigned?days=30').catch(() => null);
+  const d = r && r.ok ? await r.json() : null;
+  if (!d) return '';
+  const f = state.maF || 'open';
+  const all = d.items;
+  const open = all.filter(i => !i.done), done = all.filter(i => i.done);
+  const list = f === 'open' ? open : f === 'done' ? done : all;
+  const byPerson = {};
+  for (const i of open) byPerson[i.name] = (byPerson[i.name] || 0) + 1;
+  const ppl = Object.entries(byPerson).sort((a, b) => b[1] - a[1]).map(([n, c]) => `<span class="st bad">${escapeHtml(n)} ${c}</span>`).join(' ');
+  const rows = list.map(i => {
+    const [, m, dd] = i.item_date.split('-').map(Number);
+    return `<div class="ma ${i.done ? 'done' : ''}">` +
+      `<button class="mk hchk" data-odone="${i.id}" data-to="${i.done ? 0 : 1}">${i.done ? '✓' : '○'}</button>` +
+      `<div class="mabody"><div class="mahead"><b>${escapeHtml(i.name)}</b> <span class="m">${m}/${dd}${i.auto ? ' · ' + t('maAuto') : ''}</span></div>` +
+      `<div class="matitle">${escapeHtml(i.title || '')}</div>` +
+      (i.memo ? `<details class="bmemo-d"><summary>${t('bossMemoOpen')}</summary><div class="bmemo">${escapeHtml(i.memo)}</div></details>` : '') +
+      `</div></div>`;
+  }).join('');
+  return `<div class="card" style="border:2px solid #fbbf24"><h3>📌 ${t('maTitle')}</h3>` +
+    `<div class="m">${t('maHint')}</div>` +
+    (ppl ? `<div style="margin:6px 0;line-height:2">${t('maOpenBy')} ${ppl}</div>` : '') +
+    `<div class="subnav" style="padding:6px 0">` +
+    [['open', t('maOpen', { n: open.length })], ['done', t('maDone', { n: done.length })], ['all', t('maAll', { n: all.length })]]
+      .map(([k, l]) => `<button data-maf="${k}" class="${f === k ? 'on' : ''}">${l}</button>`).join('') + `</div>` +
+    (rows || `<div class="empty">${t('maNone')}</div>`) + `</div>`;
+}
+function bindMyAssigned(el) {
+  el.querySelectorAll('[data-maf]').forEach(b => b.onclick = () => { state.maF = b.dataset.maf; render(); });
+  el.querySelectorAll('.ma [data-odone]').forEach(b => b.onclick = async () => { await patch(b.dataset.odone, { done: b.dataset.to === '1' }); render(); });
+}
+// 대표: 매니저를 골랐을 때 보이는 그 사업장 일일보고 (보기만 — 확인·코멘트는 일일보고 탭에서)
+async function bossMgrDailyHtml(staffId, date) {
+  if (!state.staffJobs) {
+    const r = await api('/staff').catch(() => null);
+    const rows = r && r.ok ? await r.json() : [];
+    state.staffJobs = Object.fromEntries(rows.map(u => [u.id, u.job || '']));
+  }
+  const job = state.staffJobs[staffId] || '';
+  const sites = job === '총매니저' ? ['피트니스', '센터'] : job === '피트-매니저' ? ['피트니스'] : job === '센터-매니저' ? ['센터'] : [];
+  if (!sites.length) return '';
+  const r = await api(`/daily?date=${date}`).catch(() => null);
+  const d = r && r.ok ? await r.json() : null;
+  if (!d) return '';
+  return d.sites.filter(s => sites.includes(s.site)).map(s => {
+    const rep = s.report;
+    const badge = rep ? `<span class="badge ${rep.boss_ok ? 'on' : ''}">${rep.boss_ok ? t('repChecked') : t('repSubmitted')}</span>` : `<span class="badge">${t('repMissing')}</span>`;
+    let body;
+    if (!rep) body = `<div class="hm-txt" style="color:#b91c1c">${t('hmNoDailyYet')}</div>`;
+    else {
+      const total = [rep.cash, rep.card, rep.transfer].some(x => x != null) ? (rep.cash || 0) + (rep.card || 0) + (rep.transfer || 0) : null;
+      const blk = (k) => rep[k] ? `<div class="m" style="margin-top:6px">${t('repS_' + k)}</div><div class="hm-txt">${escapeHtml(rep[k])}</div>` : '';
+      body = `<div class="sum"><span>${t('repS_sales')} <b>${money(total)}</b></span><span>${t('repS_new')} <b>${rep.new_members ?? '-'}</b></span></div>` +
+        blk('main_work') + blk('issues') + blk('tomorrow') +
+        (rep.gm_comment ? `<div class="kv"><span>${t('repGmComment')}</span>${escapeHtml(rep.gm_comment)}</div>` : '') +
+        (rep.boss_comment ? `<div class="kv"><span>${t('repBossComment')}</span>${escapeHtml(rep.boss_comment)}</div>` : '');
+    }
+    return `<div class="card rep" style="border:2px solid #93c5fd"><h3>📊 ${t(SITE_KEY[s.site] || 'siteFit')} ${t('brTitle')}${badge}</h3>${body}` +
+      `<button class="add" data-brgo="1" style="margin-top:8px">${t('brGo')}</button></div>`;
+  }).join('');
+}
 async function addCheckItem() {
   await api('/items', { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(bodyWithStaff({ period: state.period, item_date: itemDateFor(state.period), title: '', memo: '' })) });
@@ -2072,7 +2141,12 @@ $('#logoutBtn').onclick = async () => {
   try { sessionStorage.removeItem(VIEW_KEY); } catch (e) { /* 무시 */ }
   await api('/logout', { method: 'POST' }); location.reload();
 };
-$('#bossStaffSel').onchange = (e) => { state.targetStaff = selVal(e.target.value); state.autoMine = false; $('#pwPanel').style.display = 'none'; render(); };
+$('#bossStaffSel').onchange = (e) => {
+  state.targetStaff = selVal(e.target.value); state.autoMine = false; $('#pwPanel').style.display = 'none';
+  // 사람을 고르면 그 사람 화면(지시 탭)으로 — 한눈에·일일보고·KPI 화면은 사람별이 아니라서 (2026-12-07)
+  if (state.targetStaff !== ALL && ['home', 'rep', 'more', ...KPI_SUBS].includes(state.period)) { state.period = 'today'; state.dayOffset = 0; }
+  render();
+};
 // 주간·월간·연간은 대표가 직접 쓰는 칸이다 — 직원 현황 보기였으면 '내 업무'로 바꿔서 연다.
 // (탭을 누를 때만 바꾸니, 그 뒤 드롭다운에서 직원 현황을 다시 고르면 그대로 볼 수 있다)
 const MINE_TABS = ['week', 'month', 'year'];

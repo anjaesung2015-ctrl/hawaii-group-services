@@ -157,6 +157,8 @@ module.exports = function createReportRoutes(db, opts = {}) {
 
   const icols = db.prepare("PRAGMA table_info(report_items)").all().map(c => c.name);
   if (!icols.includes('from_boss')) db.exec("ALTER TABLE report_items ADD COLUMN from_boss INTEGER NOT NULL DEFAULT 0");
+  // 누가 보낸 지시인지 (2026-12-07~): NULL = 대표(예전 기록 포함), 숫자 = 지시를 보낸 매니저·총매니저 id
+  if (!icols.includes('asg_by')) db.exec("ALTER TABLE report_items ADD COLUMN asg_by INTEGER");
 
   // 직무별 매일 체크리스트 (jobs.json)
   const chk = createChecklist(db, { jobs: opts.jobs, file: opts.jobsFile });
@@ -527,6 +529,20 @@ module.exports = function createReportRoutes(db, opts = {}) {
     res.send('\ufeff' + lines.join('\r\n'));
   });
 
+  // 내가 보낸 지시 모아 보기 (2026-12-07 "내 업무에 내가 지시한 모든 것") — 대표: 대표 지시 전부(아침 자동 지시 포함), 매니저: 내가 보낸 것
+  router.get('/assigned', (req, res) => {
+    const scope = staffScope(req);
+    if (!scope) return res.status(403).json({ error: 'manager_only' });
+    const days = Math.min(Math.max(Number(req.query.days) || 30, 1), 365);
+    const from = new Date(Date.parse(bizToday() + 'T00:00:00Z') - days * 86400000).toISOString().slice(0, 10);
+    const who = req.rsess.isBoss ? "i.asg_by IS NULL" : "i.asg_by = ?";
+    const args = req.rsess.isBoss ? [] : [Number(req.rsess.staff_id)];
+    const rows = db.prepare("SELECT i.id, i.staff_id, u.name, i.item_date, i.title, i.memo, i.done, i.updated_at FROM report_items i JOIN report_users u ON u.id=i.staff_id" +
+      " WHERE i.from_boss=1 AND " + who + " AND (i.item_date >= ? OR i.done=0) ORDER BY i.item_date DESC, i.id DESC LIMIT 500").all(...args, from);
+    for (const r of rows) r.auto = /^오늘 매니저 지시/.test(r.title || '');
+    res.json({ from, today: bizToday(), items: rows });
+  });
+
   // 사장님 지시 — 그 직원의 '오늘 할 일'로 바로 들어가고 텔레그램으로 알린다
   router.post('/assign', async (req, res) => {
     const scope = staffScope(req);
@@ -541,8 +557,8 @@ module.exports = function createReportRoutes(db, opts = {}) {
     if (!scope.all && !teamAllowed(scope, who)) return res.status(403).json({ error: 'not_your_staff' });
 
     const r = db.prepare(
-      "INSERT INTO report_items (staff_id, period, item_date, title, memo, from_boss) VALUES (?,'today',?,?,?,1)"
-    ).run(who.id, date, text, String(memo || '').trim());
+      "INSERT INTO report_items (staff_id, period, item_date, title, memo, from_boss, asg_by) VALUES (?,'today',?,?,?,1,?)"
+    ).run(who.id, date, text, String(memo || '').trim(), req.rsess.isBoss ? null : Number(req.rsess.staff_id));
 
     // 알림은 실패해도 지시는 남는다
     let notified = false;
