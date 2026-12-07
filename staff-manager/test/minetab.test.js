@@ -7,12 +7,12 @@ function boss(ctx, period, target = 'all') {
   Object.assign(ctx.state, { isBoss: true, myId: 6, targetStaff: target, period });
 }
 
-test('대표: 직원 현황에서 주간·연간 탭 → 내 업무로 전환', () => {
+test('대표: 직원 현황에서 주간·월간·연간 탭 → 직원 현황 그대로 (자동 전환 없음)', () => {
   const ctx = loadApp();
-  for (const p of ['week', 'year']) {
+  for (const p of ['week', 'month', 'year']) {
     boss(ctx, p);
-    assert.strictEqual(ctx.mineOnFreeTab(), true, p);
-    assert.strictEqual(ctx.state.targetStaff, 6, p);
+    assert.strictEqual(ctx.mineOnFreeTab(), false, p);
+    assert.strictEqual(ctx.state.targetStaff, 'all', p);
   }
 });
 
@@ -39,12 +39,10 @@ test('직원은 영향 없음', () => {
   assert.strictEqual(ctx.state.targetStaff, 53);
 });
 
-test('자동으로 내 업무가 됐으면 오늘 탭으로 나갈 때 직원 현황으로 복귀', () => {
+test('예전 자동 전환(autoMine)이 남아 있으면 다른 탭으로 갈 때 직원 현황으로 복귀', () => {
   const ctx = loadApp();
-  boss(ctx, 'week');
-  ctx.mineOnFreeTab();
-  ctx.state.period = 'year'; ctx.mineOnFreeTab();
-  assert.strictEqual(ctx.state.targetStaff, 6);
+  boss(ctx, 'week', 6);
+  ctx.state.autoMine = true;
   ctx.state.period = 'today'; ctx.mineOnFreeTab();
   assert.strictEqual(ctx.state.targetStaff, 'all');
 });
@@ -57,10 +55,10 @@ test('대표가 직접 내 업무를 골랐으면 오늘 탭에서도 그대로'
   assert.strictEqual(ctx.state.targetStaff, 6);
 });
 
-test('자동으로 내 업무가 된 뒤 월간으로 가면 직원 현황으로 돌아온다', () => {
+test('예전 자동 전환이 남은 채 월간으로 가도 직원 현황으로 돌아온다', () => {
   const ctx = loadApp();
-  boss(ctx, 'week');
-  ctx.mineOnFreeTab();
+  boss(ctx, 'week', 6);
+  ctx.state.autoMine = true;
   ctx.state.period = 'month'; ctx.mineOnFreeTab();
   assert.strictEqual(ctx.state.targetStaff, 'all');
 });

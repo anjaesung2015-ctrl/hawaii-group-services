@@ -236,7 +236,7 @@ function restoreView() {
     if (bsel.querySelector(`option[value="${v.target}"]`)) { bsel.value = String(v.target); state.targetStaff = selVal(bsel.value); state.autoMine = !!v.auto; }
   }
   // 오늘·내일 등은 새로고침하면 늘 직원 현황으로 연다 (내 업무로 남아 있으면 직원 체크리스트가 안 보여 사라진 줄 안다)
-  if (state.isBoss && state.targetStaff === state.myId && !MINE_TABS.includes(state.period)) {
+  if (state.isBoss && state.targetStaff === state.myId && (state.autoMine || !MINE_TABS.includes(state.period))) {
     state.targetStaff = ALL; state.autoMine = false;
     $('#bossStaffSel').value = ALL;
   }
@@ -2207,7 +2207,8 @@ $('#bossStaffSel').onchange = (e) => {
 // (탭을 누를 때만 바꾸니, 그 뒤 드롭다운에서 직원 현황을 다시 고르면 그대로 볼 수 있다)
 const MINE_TABS = ['week', 'month', 'year'];
 // 직원 현황에서 누르면 내 업무로 바꿔 여는 탭 — 월간은 빼고 직원 현황(달력) 그대로 (2026-12-07 대표 "월간으로 넘기니까 자꾸 내 업무로 넘어간다")
-const AUTO_MINE_TABS = ['week', 'year'];
+// 2026-12-07 대표 "주간·월간 누르면 자꾸 내 업무로 넘어간다, 직원 현황을 보고 싶다" → 자동 전환 없음. 내 업무는 드롭다운에서 직접 고른다.
+const AUTO_MINE_TABS = [];
 // 자동으로 바꾼 경우엔 다른 탭으로 나가면 다시 직원 현황으로 돌려놓는다 (드롭다운을 직접 고르면 그대로 둔다)
 function mineOnFreeTab() {
   if (!state.isBoss || !state.myId) return false;
