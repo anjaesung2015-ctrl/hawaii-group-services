@@ -2206,11 +2206,13 @@ $('#bossStaffSel').onchange = (e) => {
 // 주간·월간·연간은 대표가 직접 쓰는 칸이다 — 직원 현황 보기였으면 '내 업무'로 바꿔서 연다.
 // (탭을 누를 때만 바꾸니, 그 뒤 드롭다운에서 직원 현황을 다시 고르면 그대로 볼 수 있다)
 const MINE_TABS = ['week', 'month', 'year'];
+// 직원 현황에서 누르면 내 업무로 바꿔 여는 탭 — 월간은 빼고 직원 현황(달력) 그대로 (2026-12-07 대표 "월간으로 넘기니까 자꾸 내 업무로 넘어간다")
+const AUTO_MINE_TABS = ['week', 'year'];
 // 자동으로 바꾼 경우엔 다른 탭으로 나가면 다시 직원 현황으로 돌려놓는다 (드롭다운을 직접 고르면 그대로 둔다)
 function mineOnFreeTab() {
   if (!state.isBoss || !state.myId) return false;
   const sel = $('#bossStaffSel');
-  if (MINE_TABS.includes(state.period)) {
+  if (AUTO_MINE_TABS.includes(state.period)) {
     if (state.targetStaff !== ALL) return false;
     state.targetStaff = state.myId; state.autoMine = true;
     if (sel) sel.value = String(state.myId);
