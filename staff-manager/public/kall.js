@@ -68,6 +68,10 @@ async function renderKAll() {
   const past = off !== 0;
   let h = `<div class="daybar${past ? ' past' : ''}"><button data-kam="-1">‹</button><span>${t('kaTitleMonth', { m: Number(month.slice(5)), y: year })}</span><button data-kam="1">›</button>` +
     (past ? `<button class="back" data-kam="0">${t('kaThisMonth')}</button>` : '') + `</div>`;
+  if (state.kaSaved) {
+    h += `<div class="card hm-ok">✅ ${t('kaSavedMsg', { tab: t(state.kaSaved.from), at: state.kaSaved.at })}</div>`;
+    state.kaSaved = null;
+  }
   h += `<div class="card"><b>📊 ${t('kaTitle')}</b><div class="m" style="margin-top:4px">${t('kaHint', { w: week.slice(5).replace('-', '/') })}</div></div>`;
 
   // ---- 아직 비어 있는 것 ----

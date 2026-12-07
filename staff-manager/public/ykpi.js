@@ -66,7 +66,7 @@ async function renderYKpi() {
     save.disabled = true;
     const res = await put();
     save.disabled = false;
-    if (res.ok) await render();
+    if (res.ok) { if (await goKAll('ykpi')) return; await render(); }
     saveSay($('#ykMsg'), res);
   };
 }

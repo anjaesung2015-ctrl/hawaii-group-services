@@ -91,6 +91,6 @@ async function renderTKpi() {
     save.disabled = true;
     const res = await put();
     save.disabled = false;
-    if (res.ok) { await render(); saveSay($('#tkMsg'), res); }
+    if (res.ok) { if (await goKAll('tkpi')) return; await render(); saveSay($('#tkMsg'), res); }
   };
 }

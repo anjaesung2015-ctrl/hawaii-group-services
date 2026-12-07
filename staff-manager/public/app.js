@@ -83,7 +83,7 @@ async function doLogin(body, btn) {
 }
 
 // 기록은 직원도 자기 것만 본다 (서버가 본인으로 강제). 근태·종합은 사장님 화면에만.
-const BOSS_TABS = ['att', 'score', 'kall', 'home'];   // kall = KPI 한눈에, home = 대표 한눈에 (대표만)
+const BOSS_TABS = ['att', 'score', 'home'];   // home = 대표 한눈에 (대표만). KPI 한눈에(kall)는 대표·매니저·총매니저
 // ---- 간단한 탭 (2026-12-07 대표 요청: "업무보고가 너무 복잡하다, 더 심플하게, 한눈에") ----
 // 탭 줄에는 몇 개만 보이고, 나머지 화면은 그대로 둔 채 'KPI' 안 버튼과 '⋯ 더보기'로 간다 (기록·기능은 안 지움)
 //   대표: 한눈에 · 지시(=오늘 직원 현황) · KPI · 기록 · 더보기
@@ -130,6 +130,7 @@ const BOSS_OPT = '__boss__';
 // 일일보고 탭은 사장님과 매니저만
 function tabHidden(p) {
   if (p === 'home') return !state.isBoss;
+  if (p === 'kall') return !(state.isBoss || state.managerSite);
   if (p === 'team') return state.isBoss || !state.managerSite;
   if (p === 'att' || p === 'hr' || p === 'year') return true;   // 업무보고에서 뺐다 (기록은 그대로). 연간 메모 탭은 2026-12-07 연간KPI로 대체
   if (p === 'tkpi') return !state.tkpi;   // 트레이너 KPI: 트레이너 본인·대표·총매니저·피트니스 매니저
@@ -1248,7 +1249,7 @@ async function renderWeekly() {
       save.disabled = true;
       const res = await put();
       save.disabled = false;
-      if (res.ok) await render();
+      if (res.ok) { if (await goKAll('kpi')) return; await render(); }
       saveSay($('#kpiMsg'), res);
     };
   }
@@ -1582,7 +1583,7 @@ async function renderMonthKpi() {
       save.disabled = true;
       const res = await mkPut();
       save.disabled = false;
-      if (res.ok) { await render(); }
+      if (res.ok) { if (await goKAll('mkpi')) return; await render(); }
       saveSay($('#mkMsg'), res);
     };
   }
@@ -1993,6 +1994,16 @@ async function mgrTodoCard() {
   }
   if (!rows.length) return '';
   return `<div class="card mtodo"><b>🎯 ${t('mtTitle')}</b><div class="m" style="margin:2px 0 6px">${t('mtHint')}</div>${rows.join('')}</div>`;
+}
+// KPI 화면에서 「저장」 버튼을 누르면 저장한 내용이 들어간 「KPI 한눈에」로 간다 (2026-12-07 대표 요청)
+//   칸에서 나갈 때의 자동 저장은 화면을 그대로 둔다 (입력 중에 화면이 바뀌면 안 되니까)
+async function goKAll(from) {
+  if (tabHidden('kall')) return false;
+  state.kaSaved = { from, at: nowHM() };
+  state.kaOffset = 0;
+  state.period = 'kall';
+  await render();
+  return true;
 }
 async function addCheckItem() {
   await api('/items', { method: 'POST', headers: { 'Content-Type': 'application/json' },

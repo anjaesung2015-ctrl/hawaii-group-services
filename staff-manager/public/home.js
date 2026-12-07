@@ -38,7 +38,7 @@ async function renderHome() {
   const all = ppl.reduce((a, p) => [a[0] + p.done, a[1] + p.total], [0, 0]);
   const allPct = all[1] ? Math.round(all[0] / all[1] * 100) : 0;
 
-  // ① 안 한 것
+  // 안 한 것 목록 (화면에는 일일보고 다음에 나온다)
   const alerts = [];
   const sites = daily && daily.sites ? daily.sites : [];
   for (const s of sites) if (!s.report) alerts.push(t('hmNoDaily', { s: t(SITE_KEY[s.site] || 'siteFit') }));
@@ -49,11 +49,7 @@ async function renderHome() {
   let h = `<div class="card"><b style="font-size:17px">📅 ${t('dayFmt', { m, d, w: dow })}</b>
     <div style="margin-top:6px">${t('hmAllPct', { p: allPct, a: all[0], b: all[1] })}</div>
     <div class="bar" style="margin-top:6px"><i style="width:${allPct}%"></i></div></div>`;
-  h += alerts.length
-    ? `<div class="card hm-alert"><b>🔴 ${t('hmTodo')}</b><ul style="margin:6px 0 0 18px;padding:0;line-height:1.7">${alerts.map(a => `<li>${escapeHtml(a)}</li>`).join('')}</ul></div>`
-    : `<div class="card hm-ok">✅ ${t('hmAllGood')}</div>`;
-
-  // ② 사업장
+  // ① 사업장별 일일보고 (맨 위 — 2026-12-07 "일일보고는 위에 보이게")
   for (const s of sites) {
     const r = s.report;
     const sales = r && [r.cash, r.card, r.transfer].some(x => x != null) ? (r.cash || 0) + (r.card || 0) + (r.transfer || 0) : null;
@@ -61,7 +57,7 @@ async function renderHome() {
     const msales = ms && ms.items.find(i => i.key === 'sales');
     const sum = ms ? ms.summary : null;
     const chk = s.checklist && s.checklist.total ? `${s.checklist.done}/${s.checklist.total}` : '-';
-    const cut = x => { const v = String(x || '').trim(); return v.length > 220 ? v.slice(0, 220) + '…' : v; };
+    const cut = x => { const v = String(x || '').trim(); return v.length > 600 ? v.slice(0, 600) + '…' : v; };
     h += `<div class="card hm-site"><h3>🏢 ${t(SITE_KEY[s.site] || 'siteFit')} <span class="badge ${r ? 'on' : ''}">${r ? t('repSubmitted') : t('repMissing')}</span></h3>
       <div class="row">
         <div><div class="lbl">${t('hmTodaySales')}</div><div class="big">${hmMoney(sales)}</div></div>
@@ -74,8 +70,15 @@ async function renderHome() {
       </div>
       ${r && r.main_work ? `<div class="lbl" style="margin-top:6px">${t('repS_main_work')}</div><div class="hm-txt">${escapeHtml(cut(r.main_work))}</div>` : ''}
       ${r && r.issues ? `<div class="lbl" style="margin-top:6px">⚠ ${t('repS_issues')}</div><div class="hm-txt">${escapeHtml(cut(r.issues))}</div>` : ''}
+      ${r && r.tomorrow ? `<div class="lbl" style="margin-top:6px">${t('repS_tomorrow')}</div><div class="hm-txt">${escapeHtml(cut(r.tomorrow))}</div>` : ''}
+      ${r ? '' : `<div class="hm-txt" style="color:#b91c1c">${t('hmNoDailyYet')}</div>`}
       <button class="add" data-hmgo="rep" style="margin-top:8px">${t('hmOpenDaily')}</button></div>`;
   }
+
+  // ② 안 한 것
+  h += alerts.length
+    ? `<div class="card hm-alert"><b>🔴 ${t('hmTodo')}</b><ul style="margin:6px 0 0 18px;padding:0;line-height:1.7">${alerts.map(a => `<li>${escapeHtml(a)}</li>`).join('')}</ul></div>`
+    : `<div class="card hm-ok">✅ ${t('hmAllGood')}</div>`;
 
   // ③ 사람별
   const bar = p => {

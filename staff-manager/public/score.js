@@ -144,7 +144,7 @@ async function renderMScore() {
       save.disabled = true;
       const res = await doSave();
       save.disabled = false;
-      if (res.ok) { await render(); saveSay($('#msMsg'), res); }
+      if (res.ok) { if (await goKAll('mscore')) return; await render(); saveSay($('#msMsg'), res); }
     };
   }
   const sub = el.querySelector('[data-mssubmit]');
