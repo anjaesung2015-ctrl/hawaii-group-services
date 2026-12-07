@@ -12,6 +12,7 @@ const mountWeekly = require('./weekly');
 const mountMonthKpi = require('./monthkpi');
 const mountMgrScore = require('./mgrscore');
 const mountTrainerKpi = require('./trainerkpi');
+const mountYearKpi = require('./yearkpi');
 const mountKpiInput = require('./kpiinput');
 const mountCoach = require('./coach');
 const createReminders = require('./reminders');
@@ -838,7 +839,9 @@ module.exports = function createReportRoutes(db, opts = {}) {
   // 월간 KPI (사업장별 KPI 8개 — 목표·실적 → 달성률·상태)
   // 직원 '오늘 숫자' → 월간 KPI 자동 계산
   const kpiIn = mountKpiInput(router, db, { bizToday, chk, staffScope });
-  mountMonthKpi(router, db, { bizToday, daily, chk, kpiIn });
+  const monthKpi = mountMonthKpi(router, db, { bizToday, daily, chk, kpiIn });
+  // 연간 KPI — 월간 KPI를 1년치로 모음 (연간 목표·누적 실적·월별)
+  mountYearKpi(router, db, { bizToday, daily, monthKpi });
   // 매니저 KPI 점수 (가중치 100점·등급·인센티브) + 대표 체크 7개
   const mgrScore = mountMgrScore(router, db, { bizToday, daily, notify: opts.notify, bossRowId });
   // 트레이너 KPI — 트레이너 본인 입력, 대표·총매니저·피트니스 매니저 보기
