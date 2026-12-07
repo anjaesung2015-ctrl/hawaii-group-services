@@ -78,6 +78,20 @@ module.exports = function mountDailyReport(router, db, { bizToday, notify, bossR
       .map(f => ({ key: 'f' + f.id, id: f.id, name: f.name, unit: f.unit, kind: f.kind, by_boss: !!f.by_boss, value: saved['f' + f.id] ?? null }));
   }
 
+  // 저장할 때마다 한 건씩 쌓이는 기록 (2026-12-07 대표 요청 "일일보고도 저장된 거 아래로 쌓이게")
+  //   그날 보고(report_daily)는 그대로 한 장 — 글은 이어 붙이고, 숫자는 마지막에 넣은 값. data = 그때 적은 칸만 {키: 값}
+  db.exec(`CREATE TABLE IF NOT EXISTS report_daily_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    site TEXT NOT NULL,
+    rdate TEXT NOT NULL,
+    staff_id INTEGER,
+    at TEXT DEFAULT (datetime('now','localtime')),
+    data TEXT NOT NULL
+  )`);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_daily_log ON report_daily_log(site, rdate)`);
+  const logOf = (site, date) => db.prepare("SELECT l.id, l.at, l.data, u.name FROM report_daily_log l LEFT JOIN report_users u ON u.id=l.staff_id WHERE l.site=? AND l.rdate=? ORDER BY l.id DESC")
+    .all(site, date).map(l => ({ id: l.id, at: String(l.at || '').slice(11, 16), by: l.name || null, data: parseObj(l.data) }));
+
   const SITES = chk.sites();
   const isDate = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
 
@@ -144,7 +158,7 @@ module.exports = function mountDailyReport(router, db, { bizToday, notify, bossR
       editable: canWrite(date) ? writable(req) : [],
       photoable: canWrite(date) ? photoSites(req) : [],
       sites: sites.map(site => { const rep = get.get(site, date); return { site, report: withCalc(rep), checklist: checklistOf(site, date), photos: photoList(site, date),
-        def_target: defTarget(site), fields: fieldsOf(site, rep ? parseObj(rep.custom) : {}),
+        def_target: defTarget(site), fields: fieldsOf(site, rep ? parseObj(rep.custom) : {}), log: logOf(site, date),
         tasks: chk.managerDayTasks(site, date).map(t => ({ ko: t.ko, mn: t.mn, out: t.out || '', ex: t.ex || null })) }; }),
     });
   });
@@ -175,29 +189,49 @@ module.exports = function mountDailyReport(router, db, { bizToday, notify, bossR
     // 간단한 일일보고(2026-12-07)는 몇 칸만 보낸다 — 안 보낸 칸은 이미 적힌 값을 그대로 둔다
     const old = db.prepare("SELECT * FROM report_daily WHERE site=? AND rdate=?").get(site, date) || {};
     const vals = {};
+    // mode 'append' (간단한 일일보고 화면): 적은 칸만 반영 — 글은 그날 보고 뒤에 이어 붙이고, 숫자는 바꾼다. 한 번 저장 = 기록 한 건.
+    const append = b.mode === 'append';
+    const entered = {};
+    const blank = v => v == null || String(v).trim() === '';
+    const hm = db.prepare("SELECT strftime('%H:%M','now','localtime') t").get().t;
     for (const k of NUM) {
+      if (append && blank(b[k])) { vals[k] = old[k] ?? null; continue; }
       if (!(k in b)) { vals[k] = old[k] ?? null; continue; }
       const n = toNum(b[k], SIGNED.includes(k));
       if (n === undefined) return res.status(400).json({ error: 'bad_number', field: k });
       vals[k] = n;
+      if (append) entered[k] = n;
     }
-    for (const k of TEXT) vals[k] = (k in b) ? String(b[k] ?? '').trim().slice(0, 2000) : (old[k] ?? '');
+    for (const k of TEXT) {
+      if (append) {
+        const v = String(b[k] ?? '').trim().slice(0, 2000);
+        const o = String(old[k] ?? '').trim();
+        vals[k] = v ? (o ? `${o}\n\n— ${hm} —\n${v}` : v).slice(0, 8000) : (old[k] ?? '');
+        if (v) entered[k] = v;
+        continue;
+      }
+      vals[k] = (k in b) ? String(b[k] ?? '').trim().slice(0, 2000) : (old[k] ?? '');
+    }
     vals.settle_ok = ('settle_ok' in b) ? (b.settle_ok ? 1 : 0) : (old.settle_ok ? 1 : 0);
     if (vals.target == null) vals.target = defTarget(site);   // 목표 칸을 비우면 대표가 정한 기본 하루 목표
 
     const prev = db.prepare("SELECT id, custom FROM report_daily WHERE site=? AND rdate=?").get(site, date);
     // 대표가 추가한 항목
     const bc = (b.custom && typeof b.custom === 'object') ? b.custom : {};
-    const custom = {};
-    for (const f of fieldsOf(site, prev ? parseObj(prev.custom) : {})) {
+    const prevCustom = prev ? parseObj(prev.custom) : {};
+    const custom = append ? { ...prevCustom } : {};
+    for (const f of fieldsOf(site, prevCustom)) {
       const v = bc[f.key];
-      if (f.kind === 'text') { const s = String(v ?? '').trim().slice(0, 1000); if (s) custom[f.key] = s; }
-      else {
+      if (f.kind === 'text') {
+        const s = String(v ?? '').trim().slice(0, 1000);
+        if (s) { custom[f.key] = (append && prevCustom[f.key]) ? `${prevCustom[f.key]}\n\n— ${hm} —\n${s}`.slice(0, 4000) : s; if (append) entered[f.key] = s; }
+      } else {
         const n = toNum(v, false);
         if (n === undefined) return res.status(400).json({ error: 'bad_number', field: f.key });
-        if (n != null) custom[f.key] = n;
+        if (n != null) { custom[f.key] = n; if (append) entered[f.key] = n; }
       }
     }
+    if (append && !Object.keys(entered).length) return res.status(400).json({ error: 'empty' });
     vals.custom = JSON.stringify(custom);
     const cols = [...NUM, ...TEXT, 'settle_ok', 'custom'];
     if (prev) {
@@ -207,6 +241,7 @@ module.exports = function mountDailyReport(router, db, { bizToday, notify, bossR
       db.prepare("INSERT INTO report_daily (site, rdate, staff_id, " + cols.join(', ') + ") VALUES (?,?,?," + cols.map(() => '?').join(',') + ")")
         .run(site, date, sid, ...cols.map(c => vals[c]));
     }
+    if (append) db.prepare("INSERT INTO report_daily_log (site, rdate, staff_id, data) VALUES (?,?,?,?)").run(site, date, sid, JSON.stringify(entered));
 
     // 처음 올라올 때만 사장님께 알린다 (고칠 때마다 울리면 시끄럽다). 알림 실패해도 보고는 저장된다.
     let notified = false;

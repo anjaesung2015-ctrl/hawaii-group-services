@@ -1003,17 +1003,34 @@ function repCfgHtml(s) {
 // 간단한 일일보고 — 칸 5개: 오늘 한 일 · 매출(현금·카드·계좌) · 신규 · 문제·필요한 것 · 내일 할 일 (나머지 칸은 숨김, 값은 그대로 남음)
 function repForm(site, r, date, extra) {
   extra = extra || {};
-  const v = k => (r && r[k] != null) ? r[k] : '';
+  const v = () => '';   // 적는 칸은 늘 비어 있다 — 저장한 것은 아래 「저장된 것」에 쌓인다 (2026-12-07)
   const num = k => `<label>${t('rep_' + k)}<input inputmode="numeric" data-k="${k}" value="${escapeHtml(fmtNum(v(k)))}"></label>`;
   const txt = (k, n, ph) => `<label class="full"><b>${n}. ${t('repS_' + k)}</b><textarea data-k="${k}" placeholder="${t(ph)}" style="min-height:${k === 'main_work' ? 140 : 70}px">${escapeHtml(String(v(k)))}</textarea></label>`;
   return `<div class="grid simple">` + txt('main_work', 1, 'repS_main_ph') +
     `<div class="full"><b>2. ${t('repS_sales')}</b></div>${['cash', 'card', 'transfer'].map(num).join('')}` +
     `<label><b>3. ${t('repS_new')}</b><input inputmode="numeric" data-k="new_members" value="${escapeHtml(fmtNum(v('new_members')))}"></label>` +
-    txt('issues', 4, 'repS_issues_ph') + txt('tomorrow', 5, 'repS_tom_ph') + `</div>` + repFieldsHtml(extra.fields, true) +
+    txt('issues', 4, 'repS_issues_ph') + txt('tomorrow', 5, 'repS_tom_ph') + `</div>` + repFieldsHtml((extra.fields || []).map(f => ({ ...f, value: null })), true) +
     (r && r.gm_comment ? `<div class="kv"><span>${t('repGmComment')}</span>${escapeHtml(r.gm_comment)}</div>` : '') +
     (r && r.boss_comment ? `<div class="kv"><span>${t('repBossComment')}</span>${escapeHtml(r.boss_comment)}</div>` : '') +
-    `<button class="save" data-save="${escapeHtml(site)}" data-date="${date}">${r ? t('repUpdate') : t('repSubmit')}</button>` +
-    `<div class="hint" id="repMsg"></div>`;
+    `<button class="save" data-save="${escapeHtml(site)}" data-date="${date}">💾 ${r ? t('repAppendSave') : t('repSubmit')}</button>` +
+    `<div class="hint" id="repMsg">${state.repFlash ? '✅ ' + escapeHtml(state.repFlash) : ''}</div>` + repLogHtml(r, extra);
+}
+// 저장된 것 — 저장할 때마다 한 건 (최신이 위). 맨 위에 그날 합계(매출·신규).
+function repLogHtml(r, extra) {
+  const log = (extra && extra.log) || [];
+  const fname = Object.fromEntries(((extra && extra.fields) || []).map(f => [f.key, f]));
+  const MAIN = ['main_work', 'issues', 'tomorrow'];
+  const label = k => fname[k] ? fname[k].name : t(MAIN.includes(k) ? 'repS_' + k : 'rep_' + k);
+  const val = (k, v) => typeof v === 'number' ? (['cash', 'card', 'transfer', 'expense', 'balance'].includes(k) ? money(v) : fmtNum(v) + (fname[k] && fname[k].unit ? ' ' + fname[k].unit : '')) : v;
+  const total = r ? `<div class="sum"><span>${t('repS_sales')} <b>${money(r.sales)}</b></span><span>${t('repS_new')} <b>${r.new_members ?? '-'}</b></span></div>` : '';
+  const rows = log.map(l => `<div class="ma"><div class="mabody"><div class="m">${escapeHtml(l.at)}${l.by ? ' · ' + escapeHtml(l.by) : ''}</div>` +
+    Object.entries(l.data || {}).map(([k, v]) => `<div style="margin-top:3px"><b>${escapeHtml(label(k))}</b> <span style="white-space:pre-wrap;word-break:break-word">${escapeHtml(String(val(k, v)))}</span></div>`).join('') +
+    `</div></div>`).join('');
+  // 예전 방식으로 올린 보고(기록 없음)는 그날 보고 내용을 한 건으로 보여 준다
+  const legacy = (!log.length && r) ? `<div class="ma"><div class="mabody"><div class="m">${escapeHtml(String(r.updated_at || r.submitted_at || '').slice(11, 16))}${r.by ? ' · ' + escapeHtml(r.by) : ''}</div>` +
+    MAIN.filter(k => r[k]).map(k => `<div style="margin-top:3px"><b>${escapeHtml(label(k))}</b> <span style="white-space:pre-wrap;word-break:break-word">${escapeHtml(r[k])}</span></div>`).join('') + `</div></div>` : '';
+  return `<div class="card" style="margin-top:12px"><h3>📋 ${t('freeSavedList')} <span class="cnt">${log.length || (r ? 1 : 0)}</span></h3>` +
+    `<div class="m" style="margin-bottom:6px">${t('repAppendHint')}</div>` + total + (rows || legacy || `<div class="m">${t('freeNone')}</div>`) + `</div>`;
 }
 function repFormFull(site, r, date, extra) {
   extra = extra || {};
@@ -1113,14 +1130,17 @@ async function renderDaily() {
   });
   const save = el.querySelector('[data-save]');
   if (save) save.onclick = async () => {
-    const body = { date: save.dataset.date, ...collect(save.closest('.card')), custom: {} };
+    const body = { date: save.dataset.date, mode: 'append', ...collect(save.closest('.card')), custom: {} };
     save.closest('.card').querySelectorAll('[data-dk]').forEach(i => { body.custom[i.dataset.dk] = i.value; });
     save.disabled = true;
     const res = await api('/daily', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     save.disabled = false;
     const msg = $('#repMsg');
-    if (res.ok) { render(); flashSaved(); }
-    else if (msg) { msg.style.color = '#dc2626'; msg.textContent = res.status === 400 ? t('repBadNum') : t('loginFail'); }
+    if (res.ok) { state.repFlash = t('freeSavedNow', { at: nowHM() }); await render(); state.repFlash = null; flashSaved(); }
+    else if (msg) {
+      const err = res.status === 400 ? (await res.json().catch(() => ({}))).error : null;
+      msg.style.color = '#dc2626'; msg.textContent = err === 'empty' ? t('freeEmpty') : res.status === 400 ? t('repBadNum') : t('loginFail');
+    }
   };
   el.querySelectorAll('.repCam').forEach(inp => inp.onchange = (e) => {
     const s = d.sites.find(x => x.site === inp.dataset.site);
