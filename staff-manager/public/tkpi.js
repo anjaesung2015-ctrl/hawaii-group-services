@@ -39,7 +39,7 @@ function tkCardHtml(c, edit, year) {
     <div class="m">${upd}${avg != null ? ` · ${t('tkAvg', { v: avg })}` : ''}</div>
     ${c.items.map(it => tkRowHtml(it, edit, year)).join('')}
     ${edit ? `<button class="save" data-tksave>${t('mkSave')}</button>` : ''}
-    <div class="m svmsg" id="tkMsg"></div></div>`;
+    <div class="m svmsg" id="tkMsg"></div>${wkLogHtml(c)}</div>`;   // 저장된 것 (2026-12-07)
 }
 
 async function renderTKpi() {

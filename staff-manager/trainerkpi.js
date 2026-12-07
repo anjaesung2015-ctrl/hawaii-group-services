@@ -45,6 +45,20 @@ module.exports = function mountTrainerKpi(router, db, { bizToday, chk, daily }) 
     UNIQUE (staff_id, period, kpi)
   )`);
 
+  // 저장할 때마다 한 건씩 쌓이는 기록 (2026-12-07 대표 요청 "트레이너 KPI도 저장된 거 아래로 쌓이게")
+  //   month = 저장한 화면의 달, data = { kpis: {키:{target,actual}} 바뀐 것만 }
+  db.exec(`CREATE TABLE IF NOT EXISTS report_trainer_kpi_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    staff_id INTEGER NOT NULL,
+    month TEXT NOT NULL,
+    at TEXT DEFAULT (datetime('now','localtime')),
+    data TEXT NOT NULL
+  )`);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_trainer_kpi_log ON report_trainer_kpi_log(staff_id, month)`);
+  const tlogOf = (u, month) => db.prepare("SELECT id, at, data FROM report_trainer_kpi_log WHERE staff_id=? AND month=? ORDER BY id DESC").all(u.id, month)
+    .map(l => { let d = {}; try { d = JSON.parse(l.data) || {}; } catch (e) { /* 깨진 값 */ } return { id: l.id, at: String(l.at || '').slice(5, 16), by: u.name, data: d }; });
+  const valsOf = (sid, month) => new Map(db.prepare("SELECT period, kpi, target, actual FROM report_trainer_kpi WHERE staff_id=? AND period IN (?, ?)")
+    .all(sid, month, month.slice(0, 4)).map(r => [r.period + '|' + r.kpi, r]));
   const isTrainerJob = job => { const j = chk.job(job); return !!j && j.role === '트레이너'; };
   // 'edit' = 본인 입력(트레이너), 'view' = 전체 보기, null = 탭 없음
   function accessOf(sess) {
@@ -71,7 +85,7 @@ module.exports = function mountTrainerKpi(router, db, { bizToday, chk, daily }) 
       const target = r ? r.target : null, actual = r ? r.actual : null, rate = rateOf(target, actual);
       return { ...k, target, actual, rate, status: statusOf(rate) };
     });
-    return { staff_id: u.id, name: u.name, job: u.job, updated_at: last, items };
+    return { staff_id: u.id, name: u.name, job: u.job, updated_at: last, items, log: tlogOf(u, month) };
   }
   function trainers() {
     return db.prepare("SELECT id, name, job FROM report_users WHERE is_active=1 AND role='staff' AND job IS NOT NULL ORDER BY id").all()
@@ -111,11 +125,20 @@ module.exports = function mountTrainerKpi(router, db, { bizToday, chk, daily }) 
     const up = db.prepare(`INSERT INTO report_trainer_kpi (staff_id, period, kpi, target, actual) VALUES (?,?,?,?,?)
       ON CONFLICT(staff_id, period, kpi) DO UPDATE SET target=excluded.target, actual=excluded.actual, updated_at=datetime('now','localtime')`);
     const del = db.prepare("DELETE FROM report_trainer_kpi WHERE staff_id=? AND period=? AND kpi=?");
+    const before = valsOf(sid, month);
     db.transaction(() => {
       for (const [period, kpi, target, actual] of vals) {
         if (target == null && actual == null) del.run(sid, period, kpi); else up.run(sid, period, kpi, target, actual);
       }
     })();
+    const after = valsOf(sid, month);
+    const kpis = {};
+    for (const k of KPIS) {
+      const id = periodOf(k, month) + '|' + k.key;
+      const o = before.get(id) || {}, n = after.get(id) || {};
+      if ((o.target ?? null) !== (n.target ?? null) || (o.actual ?? null) !== (n.actual ?? null)) kpis[k.key] = { target: n.target ?? null, actual: n.actual ?? null };
+    }
+    if (Object.keys(kpis).length) db.prepare("INSERT INTO report_trainer_kpi_log (staff_id, month, data) VALUES (?,?,?)").run(sid, month, JSON.stringify({ kpis }));
     const me = db.prepare("SELECT id, name, job FROM report_users WHERE id=?").get(sid);
     res.json({ ok: true, month, card: card(me, month) });
   });
