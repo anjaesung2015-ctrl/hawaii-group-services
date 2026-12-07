@@ -65,6 +65,21 @@
   .st.ok{background:#dcfce7;color:#15803d}
   .st.warn{background:#fef3c7;color:#92400e}
   .st.bad{background:#fee2e2;color:#b91c1c}
+  .ka-wrap{overflow-x:auto}
+  table.ka{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}
+  table.ka{table-layout:fixed}
+  table.ka th,table.ka td{border-bottom:1px solid #eef0f3;padding:5px 3px;vertical-align:top}
+  table.ka thead th{font-size:12px;color:#6b7280;font-weight:600;text-align:center}
+  table.ka tbody th{text-align:left;font-weight:600;font-size:12px;width:30%;word-break:keep-all}
+  .ka-c{text-align:center;border-radius:6px}
+  .ka-c b{display:block;font-size:15px}
+  .ka-c span{display:block;font-size:11px;color:#6b7280;line-height:1.3}
+  .ka-c.ok{background:#dcfce7}.ka-c.ok b{color:#15803d}
+  .ka-c.warn{background:#fef3c7}.ka-c.warn b{color:#92400e}
+  .ka-c.bad{background:#fee2e2}.ka-c.bad b{color:#b91c1c}
+  .ka-sums{line-height:2;font-size:13px}
+  .ka-legend{margin-top:6px;font-size:11px}
+  .ka-todo ul{margin:6px 0 0 18px;padding:0;font-size:13px;line-height:1.6}
   .mkrow{border:1px solid #e5e7eb;border-left:4px solid #e5e7eb;border-radius:8px;padding:8px 10px;margin:8px 0}
   .mkrow.ok{border-left-color:#16a34a}
   .mkrow.good{border-left-color:#16a34a}
@@ -391,6 +406,7 @@
       <button data-p="month" data-i18n="month">월간</button>
       <button data-p="year" data-i18n="year">연간</button>
       <button data-p="hist" data-i18n="hist">기록</button>
+      <button data-p="kall" data-i18n="kall">KPI 한눈에</button>
       <button data-p="rep" data-i18n="rep">일일보고</button>
       <button data-p="kpi" data-i18n="kpi">주간KPI</button>
       <button data-p="mkpi" data-i18n="mkpi">월간KPI</button>
@@ -405,10 +421,11 @@
     </div>
     <main id="content"></main>
   </div>
-  <script src="i18n.js?v=20261208c"></script>
-<script src="app.js?v=20261208c"></script>
-<script src="hr.js?v=20261208c"></script>
-<script src="score.js?v=20261208c"></script>
-<script src="tkpi.js?v=20261208c"></script>
-<script src="ykpi.js?v=20261208c"></script>
+  <script src="i18n.js?v=20261208e"></script>
+<script src="app.js?v=20261208e"></script>
+<script src="hr.js?v=20261208e"></script>
+<script src="score.js?v=20261208e"></script>
+<script src="tkpi.js?v=20261208e"></script>
+<script src="ykpi.js?v=20261208e"></script>
+<script src="kall.js?v=20261208e"></script>
 </body></html>

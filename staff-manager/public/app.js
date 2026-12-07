@@ -83,7 +83,7 @@ async function doLogin(body, btn) {
 }
 
 // 기록은 직원도 자기 것만 본다 (서버가 본인으로 강제). 근태·종합은 사장님 화면에만.
-const BOSS_TABS = ['att', 'score'];
+const BOSS_TABS = ['att', 'score', 'kall'];   // kall = KPI 한눈에 (대표만)
 const BOSS_OPT = '__boss__';
 
 // 일일보고 탭은 사장님과 매니저만
@@ -207,6 +207,7 @@ async function render() {
   if (state.period === 'mscore' && typeof renderMScore === 'function') return renderMScore();
   if (state.period === 'tkpi' && typeof renderTKpi === 'function') return renderTKpi();
   if (state.period === 'ykpi' && typeof renderYKpi === 'function') return renderYKpi();
+  if (state.period === 'kall' && typeof renderKAll === 'function') return renderKAll();
   if (state.period === 'coach') return renderCoach();
   if (state.period === 'table') return renderJobTable();
   if (state.period === 'hr' && typeof renderHR === 'function') return renderHR();
