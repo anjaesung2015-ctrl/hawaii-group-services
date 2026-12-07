@@ -398,7 +398,76 @@ module.exports = function mountMonthKpi(router, db, { bizToday, daily, chk, kpiI
     return { kpis: out };
   }
 
-  return { view, CATALOG, weekView, weekClean };
+  // 주간에 넣은 값 → 그 달 월간 KPI (2026-12-07 대표 요청 "주간에 입력해도 월간에 입력되게")
+  //   주는 월요일 날짜로 달을 정한다. 그 달 주 중 하나라도 직접 넣은 실적이 있는 항목만 고친다.
+  //   실적 = 그 달 각 주(오늘까지)의 값 — 직접 넣은 값, 없으면 그 주 업무보고 자동 값 — 을
+  //          합계형(₮·명·건)은 더하고, %·하루 평균은 평균, 활성 회원·레슨생 수는 마지막 주 값.
+  //   목표 = 월간 목표가 비어 있을 때만 주간 목표로 채운다 (합계형: 주 평균 × 그 달 주 수).
+  const LAST = new Set(['active', 'lesson_students']);
+  const AVG = new Set(['daily_visits', 'per_member']);
+  const aggOf = k => (LAST.has(k.key) ? 'last' : (k.unit === '%' || AVG.has(k.key)) ? 'avg' : 'sum');
+  const addDay = (iso, n) => { const t = new Date(iso + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
+  function mondaysOf(month) {
+    const out = [];
+    for (let d = month + '-01'; d.slice(0, 7) === month; d = addDay(d, 1)) if (new Date(d + 'T00:00:00Z').getUTCDay() === 1) out.push(d);
+    return out;
+  }
+  function syncFromWeeks(site, month, sid) {
+    if (!CATALOG[site] || !isMonth(month)) return [];
+    let rows = [];
+    try { rows = db.prepare("SELECT week_start, kpis FROM report_weekly WHERE site=? AND week_start LIKE ? AND kpis IS NOT NULL").all(site, month + '-%'); } catch (e) { return []; }
+    const saved = new Map(rows.map(r => { let o = {}; try { o = JSON.parse(r.kpis) || {}; } catch (e) { /* 깨진 값 */ } return [r.week_start, o]; }));
+    const today = bizToday();
+    const weeks = mondaysOf(month);
+    const upto = weeks.filter(w => w <= today || saved.has(w));
+    const autoCache = new Map();
+    const autoOf = (w, k) => {
+      if (!autoCache.has(w)) autoCache.set(w, autoRange(site, w, addDay(w, 5)));
+      const a = [].concat(k.src || []).map(x => autoCache.get(w)[x]).find(x => x);
+      return a ? a.value : null;
+    };
+    const agg = (k, vals) => {
+      if (!vals.length) return null;
+      const how = aggOf(k);
+      if (how === 'last') return vals[vals.length - 1];
+      const sum = vals.reduce((a, b) => a + b, 0);
+      return how === 'avg' ? Math.round(sum / vals.length * 10) / 10 : Math.round(sum * 100) / 100;
+    };
+    const cur = rowsOf(site, month);
+    const changes = [];
+    for (const k of kpisOf(site, month)) {
+      if (k.auto) continue;
+      const vs = [...saved.values()].map(o => o[k.key] || {});
+      const upd = {};
+      if (vs.some(v => v.actual != null)) {
+        upd.actual = agg(k, upto.map(w => { const v = (saved.get(w) || {})[k.key]; return v && v.actual != null ? v.actual : autoOf(w, k); }).filter(x => x != null));
+      }
+      const tv = vs.map(v => v.target).filter(x => x != null);
+      const curT = cur.size ? cur.get(k.key)?.target : (k.target ?? null);   // 처음 저장하는 달은 기본 목표가 들어갈 자리
+      if (tv.length && curT == null) {
+        const how = aggOf(k);
+        const avg = tv.reduce((a, b) => a + b, 0) / tv.length;
+        upd.target = how === 'sum' ? Math.round(avg * weeks.length) : Math.round(avg * 10) / 10;
+      }
+      if (Object.keys(upd).length) changes.push([k, upd]);
+    }
+    if (!changes.length) return [];
+    db.transaction(() => {
+      // 처음 저장하는 달이면 다른 항목도 기본 목표로 채워 둔다 (월간 PUT과 같게)
+      if (cur.size === 0) {
+        const ins = db.prepare("INSERT OR IGNORE INTO report_kpi_month (site, month, kpi, target, actual, staff_id) VALUES (?,?,?,?,NULL,?)");
+        for (const k of kpisOf(site, month)) ins.run(site, month, k.key, k.target ?? null, sid ?? null);
+      }
+      for (const [k, u] of changes) {
+        const f = Object.keys(u);
+        db.prepare("UPDATE report_kpi_month SET " + f.map(x => x + '=?').join(', ') + ", staff_id=?, updated_at=datetime('now','localtime') WHERE site=? AND month=? AND kpi=?")
+          .run(...f.map(x => u[x]), sid ?? null, site, month, k.key);
+      }
+    })();
+    return changes.map(([k]) => k.key);
+  }
+
+  return { view, CATALOG, weekView, weekClean, syncFromWeeks };
 };
 module.exports.rateOf = rateOf;
 module.exports.statusOf = statusOf;

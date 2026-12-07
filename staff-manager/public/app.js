@@ -1217,10 +1217,12 @@ async function renderWeekly() {
   el.innerHTML = weekBar(w.week) + `<div class="hint">${t('kpiHint')}</div>` + w.sites.map(s => {
     const k = s.kpi;
     const edit = (w.editable || []).includes(s.site);
+    const numEdit = edit || (w.num_editable || []).includes(s.site);
     const badge = k ? `<span class="badge ${k.boss_ok ? 'on' : ''}">${k.boss_ok ? t('kpiApproved') : t('kpiWaiting')}</span>`
                     : `<span class="badge">${t('repMissing')}</span>`;
     return `<div class="card rep mk" data-wcard="${escapeHtml(s.site)}"><h3>📈 ${t(SITE_KEY[s.site] || 'siteFit')}${badge}</h3>` + mkSummaryHtml(s.summary) +
-      (s.kpi ? '' : `<div class="hint">${t('wkFromMonth')}</div>`) + s.items.map(it => mkRowHtml(it, edit, true)).join('') +
+      (s.kpi ? '' : `<div class="hint">${t('wkFromMonth')}</div>`) + s.items.map(it => mkRowHtml(it, numEdit, true)).join('') +
+      (numEdit ? `<button class="save" data-wnsave="${escapeHtml(s.site)}" data-week="${w.week}">💾 ${t('wkNumSave')}</button><div class="m svmsg" data-wnmsg>${t('wkNumHint')}</div>` : '') +
       wkCustomRows(s.customs, edit) +
       (edit ? kpiForm(s.site, k, w.week) : kpiView(s.site, k)) + wkAddHtml(s.site) + `</div>`;
   }).join('');
@@ -1266,6 +1268,24 @@ async function renderWeekly() {
       saveSay($('#kpiMsg'), res);
     };
   }
+  // KPI 숫자 「저장」 — 이 카드의 숫자만 저장하고 월간 KPI에도 반영 (2026-12-07)
+  el.querySelectorAll('[data-wnsave]').forEach(b => {
+    const card = b.closest('.card');
+    if (!save || save.closest('.card') !== card) card.querySelectorAll('[data-mk]').forEach(i => i.addEventListener('input', () => { mkRecalc(card); saveSay(card.querySelector('[data-wnmsg]'), 'dirty'); }));
+    b.onclick = async () => {
+      const kpis = {};
+      card.querySelectorAll('.mkrow[data-key]').forEach(row => {
+        const o = {}; row.querySelectorAll('[data-mk]').forEach(i => { o[i.dataset.mk] = i.value; });
+        if (Object.keys(o).length) kpis[row.dataset.key] = o;
+      });
+      const msg = card.querySelector('[data-wnmsg]');
+      b.disabled = true; saveSay(msg, 'busy');
+      const res = await saveReq('/weekly/kpis', 'PUT', { site: b.dataset.wnsave, week: b.dataset.week, kpis });
+      b.disabled = false;
+      if (res.ok) { if (await goKAll('kpi')) return; await render(); return; }
+      saveSay(msg, res);
+    };
+  });
   bindBoss(el, '/weekly/boss', { week: w.week });
   el.querySelectorAll('[data-wkadd]').forEach(b => b.onclick = async () => {
     const box = b.closest('.wkadd');

@@ -93,7 +93,7 @@ module.exports = function mountWeekly(router, db, { bizToday, notify, bossRowId,
     const customs = customsOf(site, r ? parseCustom(r.custom) : {});
     const wv = monthKpi.weekView(site, week, savedOf(site, r), daily.addDays(week, 5));
     const items = wv.items, summary = wv.summary;
-    if (!r) return { kpi: null, ...a, rate: null, customs, items, summary };
+    if (!r || r.tasks == null) return { kpi: null, ...a, rate: null, customs, items, summary };   // tasks NULL = 숫자만 저장(아직 안 올림)
     let tasks = [];
     try { tasks = JSON.parse(r.tasks || '[]'); } catch (e) { tasks = []; }
     const by = r.staff_id ? db.prepare("SELECT name FROM report_users WHERE id=?").get(r.staff_id)?.name : null;
@@ -115,6 +115,8 @@ module.exports = function mountWeekly(router, db, { bizToday, notify, bossRowId,
     res.json({
       week, current: mondayOf(bizToday()),
       editable: canWrite(week) ? daily.writable(req) : [],
+      // KPI 숫자만 고칠 수 있는 사업장 — 대표·사장님(모든 주)·총매니저·사업장 매니저(이번 주·지난주) (2026-12-07)
+      num_editable: (req.rsess.isBoss || canWrite(week)) ? daily.whoSees(req) : [],
       sites: sites.map(site => ({ site, ...view(site, week) })),
     });
   });
@@ -149,7 +151,8 @@ module.exports = function mountWeekly(router, db, { bizToday, notify, bossRowId,
     vals.tasks = JSON.stringify(tasks);
     const sid = Number(req.rsess.staff_id);
 
-    const prev = db.prepare("SELECT id, custom FROM report_weekly WHERE site=? AND week_start=?").get(site, week);
+    const prev = db.prepare("SELECT id, custom, tasks FROM report_weekly WHERE site=? AND week_start=?").get(site, week);
+    const first = !prev || prev.tasks == null;   // 숫자만 저장돼 있던 주도 처음 올리는 것
     // 추가 KPI 목표·실적
     const custom = {};
     const bc = (b.custom && typeof b.custom === 'object') ? b.custom : {};
@@ -173,15 +176,35 @@ module.exports = function mountWeekly(router, db, { bizToday, notify, bossRowId,
         .run(site, week, sid, ...cols.map(c => vals[c]));
     }
 
+    monthKpi.syncFromWeeks(site, week.slice(0, 7), sid);
     let notified = false;
-    if (!prev && notify) {
+    if (first && notify) {
       const fmt = n => n == null ? '-' : Number(n).toLocaleString('ko-KR') + '₮';
       const st = (kc.kpis.sales || {}).target ?? vals.target;
       const lines = [`📈 ${site} 주간 KPI ${week.slice(5).replace('-', '/')} 주 — 승인 요청`, `매출 목표 ${fmt(st)}`];
       tasks.filter(t => t.t).forEach((t, i) => lines.push(`${'①②③'[i]} ${t.t}` + (t.goal ? ` (${t.goal})` : '')));
       try { await notify(bossRowId(), lines.join('\n'), '주간 KPI'); notified = true; } catch (e) { /* 받을 곳 없음 */ }
     }
-    res.json({ ok: true, created: !prev, notified });
+    res.json({ ok: true, created: first, notified });
+  });
+
+  // KPI 숫자만 저장 — 「저장」 버튼 (2026-12-07). 과제·결산은 건드리지 않고, 대표 알림도 없다. 저장하면 월간 KPI에도 반영.
+  router.put('/weekly/kpis', (req, res) => {
+    const b = req.body || {};
+    const site = String(b.site || '');
+    if (!daily.whoSees(req).includes(site)) return res.status(403).json({ error: 'forbidden' });
+    const week = mondayOf(String(b.week || bizToday()));
+    if (!isDate(week)) return res.status(400).json({ error: 'bad_date' });
+    if (!req.rsess.isBoss && !canWrite(week)) return res.status(403).json({ error: 'past_locked' });
+    const kc = monthKpi.weekClean(site, week, (b.kpis && typeof b.kpis === 'object') ? b.kpis : {});
+    if (kc.error) return res.status(400).json({ error: kc.error, field: kc.key });
+    const prev = db.prepare("SELECT id, kpis FROM report_weekly WHERE site=? AND week_start=?").get(site, week);
+    const merged = { ...parseCustom(prev && prev.kpis), ...kc.kpis };
+    const sid = req.rsess.isBoss ? null : Number(req.rsess.staff_id);
+    if (prev) db.prepare("UPDATE report_weekly SET kpis=?, updated_at=datetime('now','localtime') WHERE id=?").run(JSON.stringify(merged), prev.id);
+    else db.prepare("INSERT INTO report_weekly (site, week_start, staff_id, kpis) VALUES (?,?,?,?)").run(site, week, sid, JSON.stringify(merged));
+    const synced = monthKpi.syncFromWeeks(site, week.slice(0, 7), sid);
+    res.json({ ok: true, month: week.slice(0, 7), synced });
   });
 
   // 주간 KPI 추가·빼기 — 대표, 그 사업장 매니저 (기본 목표는 대표만)
