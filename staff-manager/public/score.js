@@ -72,7 +72,16 @@ function msCheckHtml(d) {
   return `<div class="card rep mk ms"><h3>👀 ${t('msCheckTitle')}</h3><div class="hint">${t('msCheckHint')}</div>` +
     row('sales', sales, R('sales').warn) + row('profit', profit, R('profit').warn) + row('cash', cash, R('cash').warn) +
     row('labor', labor, R('labor').warn) + row('weekday', wd, R('weekday').warn) + row('diff', diff, R('diff').warn) + row('scores', sc, R('scores').warn) +
-    `<button class="save" data-mscsave>${t('mkSave')}</button><span class="m" id="msMsg"></span></div>`;
+    `<button class="save" data-mscsave>${t('mkSave')}</button><span class="m" id="msMsg"></span>` + msCheckLogHtml(d, site) + `</div>`;
+}
+// 대표 체크 「저장된 것」 — 바꾼 숫자만 한 건씩 (2026-12-08)
+function msCheckLogHtml(d, site) {
+  const log = d.log || [];
+  if (!log.length) return '';
+  const name = { profit_c: site('센터') + ' ' + t('msC_profit'), profit_f: site('피트니스') + ' ' + t('msC_profit'), cash: t('msCash'), fixed: t('msFixed'), labor: t('msLabor') };
+  const rows = log.map(l => `<div class="ma"><div class="mabody"><div class="m">${escapeHtml(l.at.replace('-', '/'))} · ${t('boss1')}</div>` +
+    Object.entries(l.data.vals || {}).map(([k, v]) => `<div style="margin-top:3px"><b>${escapeHtml(name[k] || k)}</b> ${escapeHtml(v == null ? '-' : msMoney(v))}</div>`).join('') + `</div></div>`).join('');
+  return `<div class="card" style="margin-top:12px"><h3>📋 ${t('freeSavedList')} <span class="cnt">${log.length}</span></h3>${rows}</div>`;
 }
 
 async function renderMScore() {

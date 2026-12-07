@@ -130,6 +130,16 @@ module.exports = function mountMgrScore(router, db, { bizToday, daily, notify, b
   const savedOf = (role, month) => new Map(db.prepare("SELECT kpi, target, actual FROM report_mscore WHERE role=? AND month=?").all(role, month).map(r => [r.kpi, r]));
   const slog = (role, month, sid, data) => db.prepare("INSERT INTO report_mscore_log (role, month, staff_id, data) VALUES (?,?,?,?)").run(role, month, sid ?? null, JSON.stringify(data));
 
+  // 대표 체크 숫자 저장 기록 (2026-12-08 대표 요청 "대표 체크도 저장된 거 아래로") — data = { vals: {칸: 값} 바뀐 것만 }
+  db.exec(`CREATE TABLE IF NOT EXISTS report_boss_check_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    month TEXT NOT NULL,
+    at TEXT DEFAULT (datetime('now','localtime')),
+    data TEXT NOT NULL
+  )`);
+  const clogOf = month => db.prepare("SELECT id, at, data FROM report_boss_check_log WHERE month=? ORDER BY id DESC").all(month)
+    .map(l => { let d = {}; try { d = JSON.parse(l.data) || {}; } catch (e) { /* 깨진 값 */ } return { id: l.id, at: String(l.at || '').slice(5, 16), data: d }; });
+
   // ---- 업무보고 기록으로 계산하는 값 ----
   const dailyRows = (site, month) => {
     try { return db.prepare("SELECT * FROM report_daily WHERE site=? AND rdate LIKE ?").all(site, month + '-%'); } catch (e) { return []; }
@@ -397,7 +407,7 @@ module.exports = function mountMgrScore(router, db, { bizToday, daily, notify, b
     if (!req.rsess.isBoss) return res.status(403).json({ error: 'boss_only' });
     const month = String(req.query.month || bizToday().slice(0, 7));
     if (!isMonth(month)) return res.status(400).json({ error: 'bad_month' });
-    res.json(bossView(month));
+    res.json({ ...bossView(month), log: clogOf(month) });
   });
   router.put('/mscore/check', (req, res) => {
     if (!req.rsess.isBoss) return res.status(403).json({ error: 'boss_only' });
@@ -412,8 +422,11 @@ module.exports = function mountMgrScore(router, db, { bizToday, daily, notify, b
       vals.push([k, v]);
     }
     const up = db.prepare(`INSERT INTO report_boss_check (month, k, v) VALUES (?,?,?) ON CONFLICT(month, k) DO UPDATE SET v=excluded.v`);
+    const changed = {};
+    for (const [k, v] of vals) if ((bossVal(month, k) ?? null) !== (v ?? null)) changed[k] = v;
     db.transaction(() => { for (const [k, v] of vals) up.run(month, k, v); })();
-    res.json(bossView(month));
+    if (Object.keys(changed).length) db.prepare("INSERT INTO report_boss_check_log (month, data) VALUES (?,?)").run(month, JSON.stringify({ vals: changed }));
+    res.json({ ...bossView(month), log: clogOf(month) });
   });
 
   return { view, bossView };
