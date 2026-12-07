@@ -150,10 +150,13 @@ module.exports = function mountMonthKpi(router, db, { bizToday, daily, chk, kpiI
   // 업무보고에 쌓인 기록으로 그 달 실적을 계산한다 (직접 넣은 실적이 있으면 그게 우선)
   //   daily_*  : 그 사업장 매니저 일일보고 (총매출=현금+카드+계좌 합, 코트 가동률=평균, 신규·불만=합)
   //   att_late : 그 사업장 직원 근태 — 출근 시각이 근무 시작(report_config.work_start, 기본 09:00)보다 늦은 날 수
-  function autoValues(site, month) {
+  function autoValues(site, month) { return autoRange(site, month + '-01', month + '-31'); }
+  // from~to(날짜 포함) 기간의 자동 실적 — 월간은 한 달, 주간 KPI는 월~토
+  function autoRange(site, from, to) {
+    const month = from.slice(0, 7);
     const out = {};
     let rows = [];
-    try { rows = db.prepare("SELECT * FROM report_daily WHERE site=? AND rdate LIKE ?").all(site, month + '-%'); } catch (e) { rows = []; }
+    try { rows = db.prepare("SELECT * FROM report_daily WHERE site=? AND rdate BETWEEN ? AND ?").all(site, from, to); } catch (e) { rows = []; }
     const sumOf = (pick) => {
       let sum = 0, n = 0;
       for (const r of rows) { const v = pick(r); if (v != null) { sum += v; n++; } }
@@ -171,13 +174,13 @@ module.exports = function mountMonthKpi(router, db, { bizToday, daily, chk, kpiI
       const ids = db.prepare("SELECT id, job FROM report_users WHERE role='staff' AND job IS NOT NULL").all()
         .filter(u => { const j = chk && chk.job(u.job); return j && j.site === site; }).map(u => u.id);
       let n = 0, late = 0;
-      const q = db.prepare("SELECT check_in FROM report_attendance WHERE staff_id=? AND work_date LIKE ?");
-      for (const id of ids) for (const a of q.all(id, month + '-%')) { n++; if (a.check_in && toMin(a.check_in) > toMin(ws)) late++; }
+      const q = db.prepare("SELECT check_in FROM report_attendance WHERE staff_id=? AND work_date BETWEEN ? AND ?");
+      for (const id of ids) for (const a of q.all(id, from, to)) { n++; if (a.check_in && toMin(a.check_in) > toMin(ws)) late++; }
       out.att_late = n ? { value: late, days: n, from: 'att' } : null;
     } catch (e) { out.att_late = null; }   // 근태 표가 없는 환경
 
     // 직원 '오늘 숫자' (kpiinput.js) — 그 달 합계로 계산
-    const k = kpiIn ? kpiIn.monthTotals(site, month) : {};
+    const k = kpiIn ? kpiIn.rangeTotals(site, from, to) : {};
     const st = (x, days) => x == null ? null : { value: x, days, from: 'staff' };
     const sumOf2 = (f) => k[f] ? st(k[f].value, k[f].days) : null;
     if (k.court_open && k.court_open.value > 0) {
@@ -336,7 +339,66 @@ module.exports = function mountMonthKpi(router, db, { bizToday, daily, chk, kpiI
     res.send('﻿' + lines.join('\r\n'));
   });
 
-  return { view, CATALOG };
+  // 주간 KPI — 월간과 같은 항목. saved = {키: {target, actual}} (report_weekly.kpis)
+  //   목표가 저장 안 된 주는 그 달 목표로 채워 보여 준다: 합계형(₮·명·회·건)은 ÷4, %·평균·활성 회원 수는 그대로
+  //   실적은 그 주 월~토 업무보고 기록으로 자동, 직접 넣으면 그게 우선
+  const SAME = new Set(['active', 'daily_visits', 'per_member', 'lesson_students']);
+  function weekView(site, week, saved, end) {
+    const cat = CATALOG[site];
+    const month = week.slice(0, 7);
+    const mv = view(site, month);
+    const started = !!saved && Object.keys(saved).length > 0;
+    const autos = autoRange(site, week, end);
+    const val = {};
+    const items = mv.items.map(m => {
+      const s = (saved || {})[m.key] || {};
+      const mt = m.target;
+      let suggest = null;
+      if (mt != null) {
+        if (m.unit === '%' || SAME.has(m.key)) suggest = mt;
+        else if (m.unit === '₮') suggest = Math.round(mt / 4);
+        else suggest = mt > 0 ? Math.max(1, Math.round(mt / 4)) : 0;   // 인원·건수는 정수 (지각 2회 → 주 1회)
+      }
+      const target = started ? (s.target ?? null) : suggest;
+      const manual = s.actual ?? null;
+      const a = [].concat(m.src || []).map(x => autos[x]).find(x => x) || null;
+      const actual = manual != null ? manual : (a ? a.value : null);
+      val[m.key] = actual;
+      // 이름·설명의 '월·이번 달'을 '주·이번 주'로
+      const wk = x => x == null ? x : String(x).replace(/^월 /, '주 ').replace(/이번 달/g, '이번 주').replace(/한 달/g, '한 주');
+      const wkMn = x => x == null ? x : String(x).replace(/^Сарын /, '7 хоногийн ').replace(/Энэ сард/g, 'Энэ 7 хоногт').replace(/Энэ сарын/g, 'Энэ 7 хоногийн');
+      return { ...m, name: wk(m.name), name_mn: wkMn(m.name_mn), method: wk(m.method), method_mn: wkMn(m.method_mn),
+        target, def_target: suggest, actual, manual, auto_val: a ? a.value : null, auto_days: a ? a.days : 0, auto_from: a ? a.from : null,
+        actual_src: manual != null ? 'manual' : (a ? a.from : null) };
+    });
+    for (const it of items) {
+      if (!it.auto) continue;
+      const [a, b] = it.auto.map(x => val[x]);
+      it.actual = (a != null && b > 0) ? Math.round(a / b) : null;
+    }
+    const summary = { ok: 0, warn: 0, bad: 0 };
+    for (const it of items) {
+      it.rate = rateOf(it.dir, it.target, it.actual);
+      it.status = statusOf(it.rate);
+      if (it.status) summary[it.status]++;
+    }
+    return { site, label: cat.label, label_mn: cat.label_mn, started, items, summary };
+  }
+  // 주간 저장값 검사 — 알 수 없는 키·숫자 아닌 값이면 오류
+  function weekClean(site, week, input) {
+    const keys = new Map(view(site, week.slice(0, 7)).items.map(i => [i.key, i]));
+    const out = {};
+    for (const [key, v] of Object.entries(input || {})) {
+      const k = keys.get(key);
+      if (!k) return { error: 'bad_kpi', key };
+      const target = toNum(v && v.target), actual = k.auto ? null : toNum(v && v.actual);
+      if (target === undefined || actual === undefined) return { error: 'bad_number', key };
+      out[key] = { target, actual };
+    }
+    return { kpis: out };
+  }
+
+  return { view, CATALOG, weekView, weekClean };
 };
 module.exports.rateOf = rateOf;
 module.exports.statusOf = statusOf;

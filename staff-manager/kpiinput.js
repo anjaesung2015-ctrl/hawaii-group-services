@@ -150,10 +150,12 @@ module.exports = function mountKpiInput(router, db, { bizToday, chk, staffScope 
   });
 
   // 월간 KPI 용 — 그 달 합계(snap 은 마지막 값)와 적은 날 수
-  function monthTotals(site, month) {
+  function monthTotals(site, month) { return rangeTotals(site, month + '-01', month + '-31'); }
+  // 기간(from~to, 날짜 포함) 합계 — 주간 KPI도 같은 계산을 쓴다
+  function rangeTotals(site, from, to) {
     const out = {};
     if (!FIELDS[site]) return out;
-    const rows = db.prepare("SELECT rdate, field, value FROM report_kpi_input WHERE site=? AND rdate LIKE ? AND value IS NOT NULL ORDER BY rdate, updated_at, id").all(site, month + '-%');
+    const rows = db.prepare("SELECT rdate, field, value FROM report_kpi_input WHERE site=? AND rdate BETWEEN ? AND ? AND value IS NOT NULL ORDER BY rdate, updated_at, id").all(site, from, to);
     for (const f of FIELDS[site]) {
       const rs = rows.filter(r => r.field === f.key);
       if (!rs.length) { out[f.key] = null; continue; }
@@ -166,6 +168,6 @@ module.exports = function mountKpiInput(router, db, { bizToday, chk, staffScope 
     return out;
   }
 
-  return { monthTotals, FIELDS };
+  return { monthTotals, rangeTotals, FIELDS };
 };
 module.exports.FIELDS = FIELDS;

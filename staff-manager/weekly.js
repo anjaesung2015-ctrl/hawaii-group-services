@@ -5,16 +5,10 @@
 const { rateOf, statusOf } = require('./monthkpi');
 const NUM = ['target', 'new_members', 'renewal_rate', 'churn', 'court_util'];
 const TEXT = ['last_result', 'good', 'problems', 'next_plan'];
-// 기본 주간 KPI — 목표는 위 NUM 칸, 실적은 report_weekly.actuals(JSON). 실적을 안 넣으면 업무보고 기록으로 자동 계산
-//   (2026-12-07 대표 요청: "주간 kpi도 월간kpi처럼 — 목표가 있고 실적이 있어야지")
-const FIXED = [
-  { key: 'target', name: '주간 매출', name_mn: '7 хоногийн орлого', unit: '₮', dir: 'up' },
-  { key: 'new_members', name: '신규', name_mn: 'Шинэ', unit: '명', dir: 'up' },
-  { key: 'renewal_rate', name: '재등록률', name_mn: 'Сунгалтын хувь', unit: '%', dir: 'up' },
-  { key: 'churn', name: '이탈', name_mn: 'Гарсан', unit: '명', dir: 'down' },
-  { key: 'court_util', name: '코트 가동률', name_mn: 'Талбайн ашиглалт', unit: '%', dir: 'up', sites: ['센터'] },
-];
-const fixedOf = site => FIXED.filter(f => !f.sites || f.sites.includes(site));
+// 주간 KPI 항목은 월간 KPI와 같다 (2026-12-07 대표 요청: "주간도 월간이랑 똑같이") — 값은 report_weekly.kpis JSON {키:{target,actual}}
+// 옛 칸(target·new_members·renewal_rate·court_util)은 kpis가 없는 주에만 목표로 읽어 온다. churn은 월간에 없어 안 보인다.
+const LEGACY = { '센터': { target: 'sales', new_members: 'new_students', renewal_rate: 'lesson_renew', court_util: 'court_util' },
+  '피트니스': { target: 'sales', new_members: 'new_members', renewal_rate: 'renew' } };
 
 function mondayOf(iso) {
   const [y, m, d] = iso.split('-').map(Number);
@@ -24,7 +18,7 @@ function mondayOf(iso) {
   return t.toISOString().slice(0, 10);
 }
 
-module.exports = function mountWeekly(router, db, { bizToday, notify, bossRowId, chk, daily }) {
+module.exports = function mountWeekly(router, db, { bizToday, notify, bossRowId, chk, daily, monthKpi }) {
   db.exec(`CREATE TABLE IF NOT EXISTS report_weekly (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     site TEXT NOT NULL,
@@ -45,6 +39,7 @@ module.exports = function mountWeekly(router, db, { bizToday, notify, bossRowId,
   // 대표가 추가한 주간 KPI — 값은 report_weekly.custom(JSON {키:{target,actual}})에 둔다. 키는 'w'+id
   if (!db.prepare("PRAGMA table_info(report_weekly)").all().some(c => c.name === 'custom')) db.exec("ALTER TABLE report_weekly ADD COLUMN custom TEXT");
   if (!db.prepare("PRAGMA table_info(report_weekly)").all().some(c => c.name === 'actuals')) db.exec("ALTER TABLE report_weekly ADD COLUMN actuals TEXT");
+  if (!db.prepare("PRAGMA table_info(report_weekly)").all().some(c => c.name === 'kpis')) db.exec("ALTER TABLE report_weekly ADD COLUMN kpis TEXT");
   db.exec(`CREATE TABLE IF NOT EXISTS report_weekly_custom (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     site TEXT NOT NULL,
@@ -80,54 +75,30 @@ module.exports = function mountWeekly(router, db, { bizToday, notify, bossRowId,
     return { actual: any ? sum : null, days: rows.length };
   }
 
-  // 그 주(월~토) 업무보고 기록으로 계산한 실적 — 일일보고 → 직원 '오늘 숫자' 순으로 쓴다
-  function autosOf(site, week) {
-    const end = daily.addDays(week, 5);
-    const out = {};
-    const s = actualOf(site, week);
-    if (s.actual != null) out.target = { value: s.actual, days: s.days, from: 'daily' };
-    const rows = db.prepare("SELECT new_members, churn, court_util FROM report_daily WHERE site=? AND rdate BETWEEN ? AND ?").all(site, week, end);
-    const sum = f => { const v = rows.map(r => r[f]).filter(x => x != null); return v.length ? { value: v.reduce((a, b) => a + b, 0), days: v.length, from: 'daily' } : null; };
-    out.new_members = sum('new_members');
-    out.churn = sum('churn');
-    const cu = sum('court_util');
-    if (cu) out.court_util = { ...cu, value: Math.round(cu.value / cu.days * 10) / 10 };
-    let k = [];
-    try { k = db.prepare("SELECT rdate, field, value FROM report_kpi_input WHERE site=? AND rdate BETWEEN ? AND ? AND value IS NOT NULL").all(site, week, end); } catch (e) { k = []; }
-    const ks = f => { const v = k.filter(r => r.field === f); return v.length ? { value: v.reduce((a, r) => a + r.value, 0), days: new Set(v.map(r => r.rdate)).size, from: 'staff' } : null; };
-    const nm = ks(site === '센터' ? 'lesson_new' : 'new_members');
-    if (!out.new_members && nm) out.new_members = nm;
-    const exp = ks('expiring'), ren = ks('renewed');
-    if (exp && exp.value > 0) out.renewal_rate = { value: Math.round((ren ? ren.value : 0) / exp.value * 1000) / 10, days: exp.days, from: 'staff' };
-    const ob = ks('court_open'), bk = ks('court_booked');
-    if (!out.court_util && ob && ob.value > 0) out.court_util = { value: Math.round((bk ? bk.value : 0) / ob.value * 1000) / 10, days: ob.days, from: 'staff' };
-    return out;
-  }
-  // 기본 KPI 줄: 목표 · 실적(직접 넣은 값 우선, 없으면 자동) · 달성률 · 상태
-  function itemsOf(site, week, r) {
-    const autos = autosOf(site, week);
-    const man = r ? parseCustom(r.actuals) : {};
-    return fixedOf(site).map(f => {
-      const target = r ? r[f.key] : null;
-      const manual = man[f.key] ?? null;
-      const a = autos[f.key] || null;
-      const actual = manual != null ? manual : (a ? a.value : null);
-      const rate = rateOf(f.dir, target, actual);
-      return { ...f, target, manual, auto_val: a ? a.value : null, auto_days: a ? a.days : 0, auto_from: a ? a.from : null, actual, rate, status: statusOf(rate) };
-    });
+  // 그 주에 저장된 KPI 값 — 새 형식(kpis)이 없으면 옛 칸을 목표로 옮겨 읽는다
+  function savedOf(site, r) {
+    if (!r) return null;
+    const k = parseCustom(r.kpis);
+    if (r.kpis != null) return k;
+    const old = {}, act = parseCustom(r.actuals);
+    for (const [col, key] of Object.entries(LEGACY[site] || {})) {
+      if (r[col] != null || act[col] != null) old[key] = { target: r[col] ?? null, actual: act[col] ?? null };
+    }
+    return old;
   }
 
   function view(site, week) {
     const r = db.prepare("SELECT * FROM report_weekly WHERE site=? AND week_start=?").get(site, week);
     const a = actualOf(site, week);
     const customs = customsOf(site, r ? parseCustom(r.custom) : {});
-    const items = itemsOf(site, week, r);
-    if (!r) return { kpi: null, ...a, rate: null, customs, items };
+    const wv = monthKpi.weekView(site, week, savedOf(site, r), daily.addDays(week, 5));
+    const items = wv.items, summary = wv.summary;
+    if (!r) return { kpi: null, ...a, rate: null, customs, items, summary };
     let tasks = [];
     try { tasks = JSON.parse(r.tasks || '[]'); } catch (e) { tasks = []; }
     const by = r.staff_id ? db.prepare("SELECT name FROM report_users WHERE id=?").get(r.staff_id)?.name : null;
     const rate = (a.actual != null && r.target) ? Math.round(a.actual / r.target * 100) : null;
-    return { kpi: { ...r, tasks, by: by || null }, ...a, rate, customs, items };
+    return { kpi: { ...r, tasks, by: by || null }, ...a, rate, customs, items, summary };
   }
 
   // 매니저는 이번 주와 지난주(월요일에 지난주 결과를 마무리) 것만 쓴다
@@ -162,7 +133,9 @@ module.exports = function mountWeekly(router, db, { bizToday, notify, bossRowId,
     if (!canWrite(week)) return res.status(403).json({ error: 'past_locked' });
 
     const vals = {};
+    const before = db.prepare("SELECT * FROM report_weekly WHERE site=? AND week_start=?").get(site, week);
     for (const k of NUM) {
+      if (!(k in b)) { vals[k] = before ? before[k] : null; continue; }   // 옛 칸 — 화면은 이제 안 보낸다
       const n = toNum(b[k]);
       if (n === undefined) return res.status(400).json({ error: 'bad_number', field: k });
       vals[k] = n;
@@ -187,16 +160,11 @@ module.exports = function mountWeekly(router, db, { bizToday, notify, bossRowId,
       if (target != null || actual != null) custom[c.key] = { target, actual };
     }
     vals.custom = JSON.stringify(custom);
-    // 기본 KPI 실적 (비우면 자동 계산값을 쓴다)
-    const actuals = {};
-    const ba = (b.actuals && typeof b.actuals === 'object') ? b.actuals : {};
-    for (const f of fixedOf(site)) {
-      const n = toNum(ba[f.key]);
-      if (n === undefined) return res.status(400).json({ error: 'bad_number', field: 'actual_' + f.key });
-      if (n != null) actuals[f.key] = n;
-    }
-    vals.actuals = JSON.stringify(actuals);
-    const cols = [...NUM, ...TEXT, 'tasks', 'custom', 'actuals'];
+    // 월간과 같은 KPI 목표·실적
+    const kc = monthKpi.weekClean(site, week, (b.kpis && typeof b.kpis === 'object') ? b.kpis : {});
+    if (kc.error) return res.status(400).json({ error: kc.error, field: kc.key });
+    vals.kpis = JSON.stringify(kc.kpis);
+    const cols = [...NUM, ...TEXT, 'tasks', 'custom', 'kpis'];
     if (prev) {
       db.prepare("UPDATE report_weekly SET " + cols.map(c => c + '=?').join(', ') + ", staff_id=?, updated_at=datetime('now','localtime') WHERE id=?")
         .run(...cols.map(c => vals[c]), sid, prev.id);
@@ -208,7 +176,8 @@ module.exports = function mountWeekly(router, db, { bizToday, notify, bossRowId,
     let notified = false;
     if (!prev && notify) {
       const fmt = n => n == null ? '-' : Number(n).toLocaleString('ko-KR') + '₮';
-      const lines = [`📈 ${site} 주간 KPI ${week.slice(5).replace('-', '/')} 주 — 승인 요청`, `목표 ${fmt(vals.target)}`];
+      const st = (kc.kpis.sales || {}).target ?? vals.target;
+      const lines = [`📈 ${site} 주간 KPI ${week.slice(5).replace('-', '/')} 주 — 승인 요청`, `매출 목표 ${fmt(st)}`];
       tasks.filter(t => t.t).forEach((t, i) => lines.push(`${'①②③'[i]} ${t.t}` + (t.goal ? ` (${t.goal})` : '')));
       try { await notify(bossRowId(), lines.join('\n'), '주간 KPI'); notified = true; } catch (e) { /* 받을 곳 없음 */ }
     }

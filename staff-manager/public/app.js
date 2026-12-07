@@ -1026,33 +1026,6 @@ function weekBar(week) {
   return `<div class="daybar${past ? ' past' : ''}"><button data-wk="-1">‹</button><span>${t('kpiWeek', { m, d })}</span>` +
     `<button data-wk="1">›</button>` + (past ? `<button class="back" data-wk="0">${t('goToday')}</button>` : '') + `</div>`;
 }
-// 주간 KPI 기본 항목 — 월간처럼 목표 · 실적 · 달성률 (실적을 비우면 업무보고 기록으로 자동)
-function wkRowsHtml(s, edit) {
-  const L = LANG === 'mn';
-  const SRC = { daily: 'wkSrcDaily', staff: 'wkSrcStaff' };
-  return `<div class="wkrows">` + (s.items || []).map(it => {
-    const st = it.status === 'ok' ? 'good' : (it.status || '');
-    const inp = (attr, v, ph) => edit
-      ? `<input inputmode="decimal" ${attr}="${escapeHtml(it.key)}" value="${escapeHtml(mkFmt(v, it.unit))}"${ph != null ? ` placeholder="${escapeHtml(mkFmt(ph, it.unit))}"` : ''}>`
-      : `<span class="mkv">${escapeHtml(mkFmt(v, it.unit) || '-')}</span>`;
-    const auto = it.auto_val != null
-      ? `<div class="mkauto${it.manual != null ? ' off' : ''}">🔄 ${t('wkAutoVal', { v: mkFmt(it.auto_val, it.unit), src: t(SRC[it.auto_from] || 'wkSrcDaily', { n: it.auto_days }) })}${it.manual != null ? ' · ' + t('mkManualWins') : ''}</div>` : '';
-    return `<div class="mkrow ${st}" data-wrow="${escapeHtml(it.key)}" data-dir="${it.dir}" data-unit="${escapeHtml(it.unit)}">
-      <div class="mkhead"><b>${escapeHtml(L ? it.name_mn : it.name)}</b> <span class="m">(${escapeHtml(it.unit)})</span>${it.dir === 'down' ? ` <span class="tag dn">${t('mkDown')}</span>` : ''}</div>
-      <div class="mkvals"><label>${t('mkTarget')}${inp('data-k', it.target)}</label><label>${t('mkActual')}${edit ? inp('data-wa', it.manual, it.auto_val) : inp('', it.actual)}</label>
-        <div class="mkres"><span class="mkrate">${it.rate == null ? '-' : it.rate + '%'}</span><span class="m">${it.status ? t('st_' + it.status) : ''}</span></div></div>${auto}</div>`;
-  }).join('') + `</div>`;
-}
-// 입력하는 대로 달성률 다시 계산 (실적 칸이 비면 자동값으로)
-function wkRecalc(row) {
-  const unitOk = v => { const n = mkNum(v); return Number.isNaN(n) ? null : n; };
-  const ti = row.querySelector('[data-k]'), ai = row.querySelector('[data-wa]');
-  if (!ti || !ai) return;
-  const actual = ai.value.trim() !== '' ? unitOk(ai.value) : unitOk(ai.placeholder);
-  const rate = mkRate(row.dataset.dir, unitOk(ti.value), actual), st = mkStatus(rate);
-  row.className = 'mkrow ' + (st === 'ok' ? 'good' : (st || ''));
-  row.querySelector('.mkres').innerHTML = `<span class="mkrate">${rate == null ? '-' : rate + '%'}</span><span class="m">${st ? t('st_' + st) : ''}</span>`;
-}
 function kpiSummary(s) {
   const k = s.kpi;
   return `<div class="sum"><span>${t('kpiActual')} <b>${money(s.actual)}</b></span>` +
@@ -1131,7 +1104,8 @@ async function renderWeekly() {
     const edit = (w.editable || []).includes(s.site);
     const badge = k ? `<span class="badge ${k.boss_ok ? 'on' : ''}">${k.boss_ok ? t('kpiApproved') : t('kpiWaiting')}</span>`
                     : `<span class="badge">${t('repMissing')}</span>`;
-    return `<div class="card rep"><h3>📈 ${t(SITE_KEY[s.site] || 'siteFit')}${badge}</h3>` + wkRowsHtml(s, edit) +
+    return `<div class="card rep mk" data-wcard="${escapeHtml(s.site)}"><h3>📈 ${t(SITE_KEY[s.site] || 'siteFit')}${badge}</h3>` + mkSummaryHtml(s.summary) +
+      (s.kpi ? '' : `<div class="hint">${t('wkFromMonth')}</div>`) + s.items.map(it => mkRowHtml(it, edit, true)).join('') +
       wkCustomRows(s.customs, edit) +
       (edit ? kpiForm(s.site, k, w.week) : kpiView(s.site, k)) + wkAddHtml(s.site) + `</div>`;
   }).join('');
@@ -1144,8 +1118,11 @@ async function renderWeekly() {
   const save = el.querySelector('[data-wsave]');
   const wkBody = (box) => {
     const body = { week: save.dataset.week, ...collect(box) };
-    body.actuals = {};
-    box.querySelectorAll('[data-wa]').forEach(i => { body.actuals[i.dataset.wa] = i.value; });
+    body.kpis = {};
+    box.querySelectorAll('.mkrow[data-key]').forEach(row => {
+      const o = {}; row.querySelectorAll('[data-mk]').forEach(i => { o[i.dataset.mk] = i.value; });
+      if (Object.keys(o).length) body.kpis[row.dataset.key] = o;
+    });
     body.custom = {};
     box.querySelectorAll('[data-ck]').forEach(row => {
       const o = {}; row.querySelectorAll('[data-cf]').forEach(i => { o[i.dataset.cf] = i.value; });
@@ -1161,10 +1138,10 @@ async function renderWeekly() {
   if (save) {
     const box = save.closest('.card');
     const put = () => { saveSay($('#kpiMsg'), 'busy'); return saveReq('/weekly', 'PUT', wkBody(box)); };
-    box.querySelectorAll('[data-wrow]').forEach(row => row.querySelectorAll('input').forEach(i => i.addEventListener('input', () => { wkRecalc(row); saveSay($('#kpiMsg'), 'dirty'); })));
+    box.querySelectorAll('[data-mk]').forEach(i => i.addEventListener('input', () => { mkRecalc(box); saveSay($('#kpiMsg'), 'dirty'); }));
     // 이미 올린 주는 칸에서 나가면 자동 저장 (처음 올리기는 대표 알림이 가니 버튼으로)
     if (w.sites.find(x => x.site === save.dataset.wsave)?.kpi) {
-      box.querySelectorAll('[data-k], [data-wa], [data-cf], [data-tf]').forEach(i => i.addEventListener('change', async () => saveSay($('#kpiMsg'), await put())));
+      box.querySelectorAll('[data-mk], [data-k], [data-cf], [data-tf]').forEach(i => i.addEventListener('change', async () => saveSay($('#kpiMsg'), await put())));
     }
     save.onclick = async () => {
       save.disabled = true;
@@ -1389,7 +1366,7 @@ function mkGuideHtml() {
 function mkSummaryHtml(s) {
   return `<div class="mksum"><span class="st ok">${t('st_ok')} <b>${s.ok}</b></span><span class="st warn">${t('st_warn')} <b>${s.warn}</b></span><span class="st bad">${t('st_bad')} <b>${s.bad}</b></span></div>`;
 }
-function mkRowHtml(it, edit) {
+function mkRowHtml(it, edit, week) {   // week=true: 주간KPI에서 그릴 때 (월간 기본 목표·빼기 칸은 안 보임)
   const L = LANG === 'mn';
   const name = L ? (it.name_mn || it.name) : it.name;
   const method = L ? (it.method_mn || it.method) : it.method;
@@ -1408,12 +1385,12 @@ function mkRowHtml(it, edit) {
   return `<div class="mkrow ${it.status || ''}" data-key="${escapeHtml(it.key)}" data-dir="${it.dir}" data-unit="${escapeHtml(it.unit)}"${it.auto ? ` data-auto="${escapeHtml(it.auto.join(','))}"` : ''}${it.auto_val != null ? ` data-autoval="${it.auto_val}"` : ''}>
     <div class="mkhead"><b>${escapeHtml(name)}</b>${it.unit ? ` <span class="m">(${escapeHtml(it.unit)})</span>` : ''}${it.custom ? ` <span class="tag new">${t(it.by_boss ? 'bossAdded' : 'mkCustom')}</span>` : ''}
       <span class="tag">${t('area_' + it.area)}</span><span class="tag ${it.dir === 'down' ? 'dn' : ''}">${t(it.dir === 'down' ? 'mkDown' : 'mkUp')}</span></div>
-    <div class="mkmeta">${method ? escapeHtml(method) + ' · ' : ''}${t('mkOwner')} ${escapeHtml(owner)}${(it.custom && canDelKpi(it)) ? ` <button class="mkdel" data-mkdel="${it.cid}" style="margin-left:6px;border:1px solid #fca5a5;background:#fff;color:#dc2626;border-radius:6px;padding:2px 8px;font-size:12px">${t('mkDel')}</button>` : ''}</div>
+    <div class="mkmeta">${method ? escapeHtml(method) + ' · ' : ''}${t('mkOwner')} ${escapeHtml(owner)}${(it.custom && !week && canDelKpi(it)) ? ` <button class="mkdel" data-mkdel="${it.cid}" style="margin-left:6px;border:1px solid #fca5a5;background:#fff;color:#dc2626;border-radius:6px;padding:2px 8px;font-size:12px">${t('mkDel')}</button>` : ''}</div>
     ${ex ? `<div class="mkex">${t('mkExLabel')} ${escapeHtml(ex)}</div>` : ''}
     <div class="mkvals"><label>${t('mkTarget')}${inp('target', it.target)}</label><label>${t('mkActual')}${actual}</label>
       <div class="mkres"><span class="mkrate">${it.rate == null ? '' : it.rate + '%'}</span>${it.status ? `<span class="st ${it.status}">${t('st_' + it.status)}</span>` : ''}</div></div>
     ${srcLine}
-    ${state.isBoss ? `<div class="m" style="margin-top:4px">${t('mkDefTarget')} <input data-mkdef="${escapeHtml(it.key)}" inputmode="decimal" value="${escapeHtml(mkFmt(it.def_target, it.unit))}" style="width:110px;padding:4px;border:1px solid #d1d5db;border-radius:6px"></div>` : ''}
+    ${(state.isBoss && !week) ? `<div class="m" style="margin-top:4px">${t('mkDefTarget')} <input data-mkdef="${escapeHtml(it.key)}" inputmode="decimal" value="${escapeHtml(mkFmt(it.def_target, it.unit))}" style="width:110px;padding:4px;border:1px solid #d1d5db;border-radius:6px"></div>` : ''}
   </div>`;
 }
 // 입력할 때마다 그 줄(과 자동 계산 줄)·요약을 다시 계산한다

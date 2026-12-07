@@ -835,11 +835,12 @@ module.exports = function createReportRoutes(db, opts = {}) {
   const daily = mountDailyReport(router, db, { bizToday, notify: opts.notify, bossRowId, chk, photos, clock: opts.clock, photoAlert });
   // 주간 KPI (월요일 목표·과제 3개 → 대표 승인, 토요일 결산)
   mountHR(router, db, { bizToday, notify: opts.notify, bossRowId, staffScope, userAllowed, chk });
-  mountWeekly(router, db, { bizToday, notify: opts.notify, bossRowId, chk, daily });
   // 월간 KPI (사업장별 KPI 8개 — 목표·실적 → 달성률·상태)
   // 직원 '오늘 숫자' → 월간 KPI 자동 계산
   const kpiIn = mountKpiInput(router, db, { bizToday, chk, staffScope });
   const monthKpi = mountMonthKpi(router, db, { bizToday, daily, chk, kpiIn });
+  // 주간 KPI — 월간과 같은 항목 (목표·실적·달성률) + 핵심 과제·결산·대표 승인
+  mountWeekly(router, db, { bizToday, notify: opts.notify, bossRowId, chk, daily, monthKpi });
   // 연간 KPI — 월간 KPI를 1년치로 모음 (연간 목표·누적 실적·월별)
   mountYearKpi(router, db, { bizToday, daily, monthKpi });
   // 매니저 KPI 점수 (가중치 100점·등급·인센티브) + 대표 체크 7개

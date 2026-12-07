@@ -41,17 +41,15 @@ test('주간 KPI 입력칸: 과제 3줄, 센터만 코트 가동률', () => {
   assert.strictEqual((fit.match(/data-ti=/g) || []).length, 3);
   assert.ok(fit.includes('value="이마트 제휴"'));
   assert.ok(fit.includes('data-wsave="피트니스"'));
-  // 숫자 목표는 이제 목표·실적 줄(wkRowsHtml)로 옮겼다 — 줄은 서버가 사업장별로 준다(센터만 코트 가동률)
+  // 숫자 목표는 이제 월간과 같은 목표·실적 줄(mkRowHtml 주간 모드)로 그린다
   assert.ok(!fit.includes('data-k="target"'));
-  const rows = run(ctx, 'wkRowsHtml');
-  const items = [{ key: 'target', name: '주간 매출', unit: '₮', dir: 'up', target: 5000000, manual: null, auto_val: 3000000, auto_from: 'daily', auto_days: 4, actual: 3000000, rate: 60, status: 'bad' },
-    { key: 'churn', name: '이탈', unit: '명', dir: 'down', target: 4, manual: 5, auto_val: null, actual: 5, rate: 80, status: 'warn' }];
-  const ed = rows({ items }, true);
-  assert.ok(ed.includes('data-k="target"') && ed.includes('data-wa="target"') && ed.includes('data-wa="churn"'));
-  assert.ok(ed.includes('placeholder="3,000,000"'));
-  assert.ok(ed.includes('60%') && ed.includes('80%'));
-  const ro = rows({ items }, false);
-  assert.ok(!ro.includes('<input') && ro.includes('5,000,000'));
+  const row = run(ctx, 'mkRowHtml');
+  const it = { key: 'x5', custom: true, cid: 5, by_boss: true, name: '식당', unit: '₮', dir: 'up', area: 'sales', owner: '대표', target: 100, def_target: 100, actual: 50, rate: 50, status: 'bad' };
+  ctx.state.isBoss = true;
+  const wk = row(it, true, true), mo = row(it, true);
+  assert.ok(wk.includes('data-mk="target"') && wk.includes('data-mk="actual"'));
+  assert.ok(!wk.includes('data-mkdef') && !wk.includes('data-mkdel'));   // 주간에선 월간 기본 목표·빼기 없음
+  assert.ok(mo.includes('data-mkdef') && mo.includes('data-mkdel'));
 });
 
 test('주간 KPI 보기: 대표는 승인 체크, 매니저는 없음', () => {
