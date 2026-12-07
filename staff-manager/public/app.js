@@ -210,6 +210,7 @@ async function render() {
   if (period === 'month') return renderMonth();
   if (state.isBoss && state.targetStaff === ALL) return renderOverview();
   const kinOn = period === 'today' && !state.isBoss;
+  if (state.kinPending) await state.kinPending;   // 숫자 저장이 끝난 뒤에 다시 불러온다 (안 그러면 옛 값이 보임)
   const [r, kr, gr] = await Promise.all([api('/items' + qs(period)), kinOn ? api('/kpi-input?date=' + itemDateFor('today')) : null, kinOn ? api('/coach/mine') : null, loadGuide(), ensureJobTable()]);
   if (r.status === 401) { location.reload(); return; }
   const items = await r.json();
@@ -1192,8 +1193,29 @@ function kinCardHtml(d) {
   const rows = d.fields.map(f => `<label>${escapeHtml(L ? f.name_mn : f.name)} <span class="m">(${escapeHtml(f.unit)})</span>` +
     `<input inputmode="decimal" data-kin="${escapeHtml(f.key)}" value="${escapeHtml(kinFmt(f.mine, f.unit))}" ${d.editable ? '' : 'readonly'}>` +
     `<span class="kh">${escapeHtml(L ? f.hint_mn : f.hint)}${f.others ? ` · ${t('kinTotal', { v: kinFmt(f.total, f.unit) })}` : ''}</span></label>`).join('');
+  const saved = d.saved_at ? `✅ ${t('kinSavedAt', { at: escapeHtml(d.saved_at.slice(11, 16)) })}` : '';
   return `<details class="card rep kin" open><summary><b>📊 ${t('kinTitle')}</b></summary><div class="hint">${t('kinHint')}</div>` + kinGuideHtml(d) +
-    `<div class="grid">${rows}</div>` + (d.editable ? `<button class="save" data-kinsave>${t('kinSave')}</button><span class="m" id="kinMsg"></span>` : '') + `</details>`;
+    `<div class="grid">${rows}</div>` + (d.editable ? `<button class="save" data-kinsave>${t('kinSave')}</button>` : '') +
+    `<div class="m svmsg" id="kinMsg" style="color:#16a34a">${saved}</div>` +
+    `<details class="kinhist" data-kinhist><summary>📅 ${t('kinHistTitle')}</summary><div data-kinhistbox class="m">…</div></details></details>`;
+}
+// 한 달 기록 줄: "12/07 · 방문자 수 5 · 신규 가입 2"
+function kinDayLine(fields, day) {
+  const L = LANG === 'mn';
+  const vals = fields.filter(f => day.values[f.key] != null).map(f => `${escapeHtml(L ? f.name_mn : f.name)} <b>${escapeHtml(kinFmt(day.values[f.key], f.unit))}</b>`);
+  return `<div class="kday"><span class="m">${day.date.slice(5).replace('-', '/')}</span> · ${vals.join(' · ')}</div>`;
+}
+function kinTotalsLine(fields, totals) {
+  const L = LANG === 'mn';
+  return fields.filter(f => totals[f.key] != null).map(f => `${escapeHtml(L ? f.name_mn : f.name)} <b>${escapeHtml(kinFmt(totals[f.key], f.unit))}</b>`).join(' · ');
+}
+// 직원 본인: 이번 달 내가 넣은 숫자 (펼칠 때 불러온다)
+async function loadKinHist(box) {
+  const r = await api('/kpi-input/mine?month=' + kst().slice(0, 7)).catch(() => null);
+  if (!r || !r.ok) { box.textContent = t('svErrNet'); return; }
+  const d = await r.json();
+  if (!d.days || !d.days.length) { box.textContent = t('kinHistNone'); return; }
+  box.innerHTML = `<div class="kday">${t('kinMonthSum')}: ${kinTotalsLine(d.fields, d.totals)}</div>` + d.days.map(x => kinDayLine(d.fields, x)).join('');
 }
 // ---- 나의 성장: 매니저가 남긴 칭찬과 성장 목표 (직원 본인 화면) ----
 function growCardHtml(g) {
@@ -1270,19 +1292,35 @@ function kinGuideHtml(d) {
     `<ol>${steps}</ol><div class="kwarn">⚠ ${t('kinGWarn')}</div>` +
     `<div class="kg"><b>${role}</b><ul>${list}</ul></div>${mgr}</details>`;
 }
+// 칸에서 나가면 바로 저장(체크리스트 메모와 같은 방식). 버튼도 그대로 둔다.
+// 예전엔 버튼을 눌러야만 저장 → 숫자만 넣고 다른 칸·체크박스를 누르면 화면이 새로 그려지며 숫자가 사라졌다.
 function bindKin(el, d) {
+  const hist = el.querySelector('[data-kinhist]');
+  if (hist) hist.ontoggle = () => { if (hist.open) loadKinHist(hist.querySelector('[data-kinhistbox]')); };
+  if (!d || !d.editable) return;
   const b = el.querySelector('[data-kinsave]');
-  if (!b || !d) return;
-  b.onclick = async () => {
+  const m = el.querySelector('#kinMsg');
+  let again = false;
+  const save = async () => {
+    if (state.kinPending) { again = true; return state.kinPending; }
     const values = {};
     el.querySelectorAll('[data-kin]').forEach(i => { values[i.dataset.kin] = i.value; });
-    b.disabled = true;
-    const r = await api('/kpi-input', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ date: d.date, values }) });
-    b.disabled = false;
-    const m = $('#kinMsg');
-    if (r.ok) { flashSaved(); render(); }
-    else if (m) { m.style.color = '#dc2626'; m.textContent = r.status === 400 ? t('repBadNum') : t('pastLocked'); }
+    saveSay(m, 'busy');
+    if (b) b.disabled = true;
+    state.kinPending = saveReq('/kpi-input', 'PUT', { date: d.date, values });
+    const res = await state.kinPending;
+    state.kinPending = null;
+    if (b) b.disabled = false;
+    saveSay(m, res);
+    if (res.ok && hist && hist.open) loadKinHist(hist.querySelector('[data-kinhistbox]'));
+    if (again) { again = false; return save(); }
+    return res;
   };
+  el.querySelectorAll('[data-kin]').forEach(i => {
+    i.oninput = () => saveSay(m, 'dirty');
+    i.onchange = save;
+  });
+  if (b) b.onclick = save;
 }
 
 // KPI 뜻과 계산 예시 — 탭 맨 위 (접을 수 있다)
@@ -1366,6 +1404,17 @@ function mkRecalc(card) {
   }
   const s = card.querySelector('.mksum'); if (s) s.outerHTML = mkSummaryHtml(sum);
 }
+// 대표·매니저: 그 달 직원별 입력 (이름 · 입력한 날 수 · 합계, 누르면 날짜별)
+async function loadKinList(box, month, site) {
+  const r = await api(`/kpi-input/list?month=${month}&site=${encodeURIComponent(site)}`).catch(() => null);
+  if (!r) { box.textContent = t('svErrNet'); return; }
+  if (!r.ok) { box.textContent = t(r.status === 403 ? 'svErrPerm' : 'svErrServer', { s: r.status }); return; }
+  const d = await r.json();
+  const sd = d.sites[0];
+  if (!sd || !sd.staff.length) { box.innerHTML = `<div class="m">${t('kinListNone')}</div>`; return; }
+  box.innerHTML = sd.staff.map(p => `<details class="kperson"><summary><b>${escapeHtml(p.name)}</b> <span class="m">${escapeHtml(coachJobLabel(p.job))}${p.left ? ' · ' + t('kinLeft') : ''} · ${t('kinListDays', { n: p.day_count })}</span>` +
+    `<div class="kday">${kinTotalsLine(sd.fields, p.totals)}</div></summary>` + p.days.map(x => kinDayLine(sd.fields, x)).join('') + `</details>`).join('');
+}
 async function renderMonthKpi() {
   const el = $('#content');
   const month = mkMonthOf(state.mkOffset || 0);
@@ -1386,7 +1435,8 @@ async function renderMonthKpi() {
     (!s.started ? `<div class="hint">${t('mkNotSaved')}</div>` : '') +
     `<div class="attbar">${edit ? `<button data-mkcopy>${t('mkCopy')}</button>` : ''}<a class="go" style="text-decoration:none;padding:8px 10px;border-radius:8px" href="${API}/kpi-month/export?month=${month}&site=${encodeURIComponent(s.site)}">${t('mkExport')}</a><span class="m" id="mkMsg"></span></div>` +
     s.items.map(it => mkRowHtml(it, edit)).join('') +
-    (edit ? `<button class="save" data-mksave>${t('mkSave')}</button>` : '') + mkAddHtml() + `</div>`;
+    (edit ? `<button class="save" data-mksave>${t('mkSave')}</button>` : '') + mkAddHtml() + `</div>` +
+    `<details class="card kinlist" data-kinlist><summary><b>👥 ${t('kinListTitle', { y, m })}</b></summary><div class="hint">${t('kinListHint')}</div><div data-kinlistbox>…</div></details>`;
 
   el.querySelectorAll('[data-mkm]').forEach(b => b.onclick = () => {
     const v = Number(b.dataset.mkm);
@@ -1398,17 +1448,29 @@ async function renderMonthKpi() {
   card.querySelectorAll('[data-mk]').forEach(i => i.oninput = () => mkRecalc(card));
   const say = (k, bad) => { const msg = $('#mkMsg'); if (msg) { msg.textContent = t(k); msg.style.color = bad ? '#dc2626' : '#2563eb'; } };
   const save = card.querySelector('[data-mksave]');
-  if (save) save.onclick = async () => {
+  const mkPut = () => {
     const items = [...card.querySelectorAll('.mkrow')].map(row => {
       const o = { key: row.dataset.key };
       row.querySelectorAll('[data-mk]').forEach(i => { o[i.dataset.mk] = i.value; });
       return o;
     });
-    save.disabled = true;
-    const res = await api('/kpi-month', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ site: s.site, month, items }) });
-    save.disabled = false;
-    if (res.ok) { flashSaved(); render(); } else say(res.status === 400 ? 'repBadNum' : 'loginFail', true);
+    saveSay($('#mkMsg'), 'busy');
+    return saveReq('/kpi-month', 'PUT', { site: s.site, month, items });
   };
+  if (save) {
+    // 칸에서 나가면 자동 저장 (화면은 그대로 — 입력 중인 칸이 날아가지 않게)
+    card.querySelectorAll('[data-mk]').forEach(i => i.onchange = async () => saveSay($('#mkMsg'), await mkPut()));
+    save.onclick = async () => {
+      save.disabled = true;
+      const res = await mkPut();
+      save.disabled = false;
+      if (res.ok) { await render(); }
+      saveSay($('#mkMsg'), res);
+    };
+  }
+  // 직원별 '오늘 숫자' 입력 기록 (대표·매니저) — 펼칠 때 불러온다
+  const kl = el.querySelector('[data-kinlist]');
+  if (kl) kl.ontoggle = () => { if (kl.open) loadKinList(kl.querySelector('[data-kinlistbox]'), month, s.site); };
   // 대표: 기본 목표 바꾸기
   card.querySelectorAll('[data-mkdef]').forEach(i => i.onchange = async () => {
     const res = await api('/kpi-month/default', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ site: s.site, key: i.dataset.mkdef, target: i.value }) });
@@ -1771,6 +1833,33 @@ function bodyWithStaff(body) {
   return body;
 }
 function flashSaved() { const m = $('#savedMsg'); m.textContent = t('saved'); setTimeout(() => m.textContent = '', 1200); }
+
+// ---- KPI 저장 공통: 인터넷 끊김까지 잡아서 화면에 결과를 남긴다 ----
+// fetch 가 throw 하면(폰 데이터 끊김) 예전엔 버튼이 잠긴 채 아무 말도 없었다.
+async function saveReq(path, method, body) {
+  try {
+    const r = await api(path, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const data = await r.json().catch(() => ({}));
+    return { ok: r.ok, status: r.status, data };
+  } catch (e) { return { ok: false, status: 0, data: {} }; }
+}
+function saveErrKey(res) {
+  if (res.status === 0) return 'svErrNet';
+  if (res.status === 401) return 'svErrLogin';
+  if (res.status === 400) return 'svErrNum';
+  if (res.status === 403) return res.data && res.data.error === 'past_locked' ? 'svErrPast' : 'svErrPerm';
+  return 'svErrServer';
+}
+function nowHM() { return new Intl.DateTimeFormat('en-GB', { timeZone: BIZ_TZ, hour: '2-digit', minute: '2-digit' }).format(new Date()); }
+// el: 메시지 칸. res: 'busy' | 'dirty' | saveReq 결과
+function saveSay(el, res) {
+  if (!el) return;
+  el.classList.add('svmsg');
+  if (res === 'busy') { el.textContent = '⏳ ' + t('svBusy'); el.style.color = '#6b7280'; return; }
+  if (res === 'dirty') { el.textContent = '✏️ ' + t('svDirty'); el.style.color = '#b45309'; return; }
+  if (res.ok) { el.textContent = '✅ ' + t('svDone', { at: nowHM() }); el.style.color = '#16a34a'; flashSaved(); return; }
+  el.textContent = '⚠ ' + t(saveErrKey(res), { s: res.status }); el.style.color = '#dc2626';
+}
 function escapeHtml(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
 // ---- 이벤트 바인딩 ----

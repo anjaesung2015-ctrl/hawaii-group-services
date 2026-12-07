@@ -833,7 +833,7 @@ module.exports = function createReportRoutes(db, opts = {}) {
   mountWeekly(router, db, { bizToday, notify: opts.notify, bossRowId, chk, daily });
   // 월간 KPI (사업장별 KPI 8개 — 목표·실적 → 달성률·상태)
   // 직원 '오늘 숫자' → 월간 KPI 자동 계산
-  const kpiIn = mountKpiInput(router, db, { bizToday, chk });
+  const kpiIn = mountKpiInput(router, db, { bizToday, chk, staffScope });
   mountMonthKpi(router, db, { bizToday, daily, chk, kpiIn });
   // 매니저 KPI 점수 (가중치 100점·등급·인센티브) + 대표 체크 7개
   const mgrScore = mountMgrScore(router, db, { bizToday, daily, notify: opts.notify, bossRowId });

@@ -109,17 +109,17 @@ async function renderMScore() {
     render();
   });
   el.querySelectorAll('[data-msr]').forEach(b => b.onclick = () => { state.msRole = b.dataset.msr; render(); });
-  const say = (k, bad) => { const msg = $('#msMsg'); if (msg) { msg.textContent = t(k); msg.style.color = bad ? '#dc2626' : '#2563eb'; } };
-  const json = (method, body) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
   const csave = el.querySelector('[data-mscsave]');
   if (csave) csave.onclick = async () => {
     const inputs = {};
     el.querySelectorAll('[data-msc]').forEach(i => { inputs[i.dataset.msc] = i.value; });
     csave.disabled = true;
-    const res = await api('/mscore/check', json('PUT', { month, inputs }));
+    saveSay($('#msMsg'), 'busy');
+    const res = await saveReq('/mscore/check', 'PUT', { month, inputs });
     csave.disabled = false;
-    if (res.ok) { flashSaved(); render(); } else say(res.status === 400 ? 'repBadNum' : 'loginFail', true);
+    if (res.ok) await render();
+    saveSay($('#msMsg'), res);
   };
 
   const card = el.querySelector('.card.ms');
@@ -132,28 +132,34 @@ async function renderMScore() {
       return o;
     });
     const body = { role, month, items };
-    const res = await api('/mscore', json('PUT', body));
-    if (!res.ok) { say(res.status === 400 ? 'repBadNum' : 'loginFail', true); return false; }
-    return true;
+    saveSay($('#msMsg'), 'busy');
+    const res = await saveReq('/mscore', 'PUT', body);
+    if (!res.ok) saveSay($('#msMsg'), res);
+    return res;
   };
-  if (save) save.onclick = async () => {
-    save.disabled = true;
-    const ok = await doSave();
-    save.disabled = false;
-    if (ok) { flashSaved(); render(); }
-  };
+  if (save) {
+    // 칸에서 나가면 자동 저장 (화면은 그대로 둔다)
+    card.querySelectorAll('[data-ms]').forEach(i => i.onchange = async () => { const r = await doSave(); if (r.ok) saveSay($('#msMsg'), r); });
+    save.onclick = async () => {
+      save.disabled = true;
+      const res = await doSave();
+      save.disabled = false;
+      if (res.ok) { await render(); saveSay($('#msMsg'), res); }
+    };
+  }
   const sub = el.querySelector('[data-mssubmit]');
   if (sub) sub.onclick = async () => {
     sub.disabled = true;
-    if (!(await doSave())) { sub.disabled = false; return; }
-    const res = await api('/mscore/submit', json('POST', { role, month }));
+    if (!(await doSave()).ok) { sub.disabled = false; return; }
+    const res = await saveReq('/mscore/submit', 'POST', { role, month });
     sub.disabled = false;
-    if (res.ok) { flashSaved(); render(); } else say('loginFail', true);
+    if (res.ok) await render();
+    saveSay($('#msMsg'), res);
   };
   const ok = el.querySelector('[data-msok]'), cmt = el.querySelector('[data-mscmt]');
   const bossSave = async () => {
-    const res = await api('/mscore/boss', json('PATCH', { role, month, boss_ok: ok.checked ? 1 : 0, boss_comment: cmt.value }));
-    if (res.ok) flashSaved(); else say('loginFail', true);
+    const res = await saveReq('/mscore/boss', 'PATCH', { role, month, boss_ok: ok.checked ? 1 : 0, boss_comment: cmt.value });
+    saveSay($('#msMsg'), res);
   };
   if (ok) ok.onchange = bossSave;
   if (cmt) cmt.onchange = bossSave;

@@ -137,3 +137,39 @@ test('입력 방법 안내: 사업장별 담당·칸 설명·예시, 처음엔 �
   assert.ok(g.includes('Хавай фитнес — Ресепшн оруулна') && g.includes('Тоо хадгалах') && g.includes('Жишээ: 125'));
   assert.ok(vm.runInContext('kinCardHtml', ctx)(mk('피트니스', null)).includes('kinguide'));
 });
+
+test('직원 숫자 기록 조회: 본인 월별(/mine), 대표·매니저 직원별 목록(/list), 권한, 저장 시각', async () => {
+  await withServer('2026-12-07', async ({ call, ck, ids }) => {
+    const C = ck(ids.cnt, '카운터'), I = ck(ids.ing, '잉해'), R = ck(ids.rec, '리셉');
+    const r1 = await (await call('PUT', '/kpi-input', C, { date: '2026-12-06', values: { court_booked: 6, shop_sales: '100,000' } })).json();
+    assert.ok(r1.saved_at, '저장 시각이 돌아온다');
+    await call('PUT', '/kpi-input', C, { date: '2026-12-07', values: { court_booked: 4 } });
+    await call('PUT', '/kpi-input', I, { date: '2026-12-07', values: { complaints: 1 } });
+    await call('PUT', '/kpi-input', R, { date: '2026-12-07', values: { visitors: 30, active: 250 } });
+    // 다시 들어가도 보인다
+    const g = await (await call('GET', '/kpi-input?date=2026-12-07', C)).json();
+    assert.strictEqual(g.fields.find(f => f.key === 'court_booked').mine, 4);
+    assert.ok(g.saved_at);
+    // 본인 월 기록: 최근 날짜 먼저, 합계
+    const mine = await (await call('GET', '/kpi-input/mine?month=2026-12', C)).json();
+    assert.deepStrictEqual(mine.days.map(d => d.date), ['2026-12-07', '2026-12-06']);
+    assert.strictEqual(mine.totals.court_booked, 10);
+    assert.strictEqual(mine.totals.shop_sales, 100000);
+    assert.strictEqual((await (await call('GET', '/kpi-input/mine?month=2026-11', C)).json()).days.length, 0);
+    // 대표: 두 사업장 / 사업장 매니저: 자기 사업장만 / 총매니저: 두 곳 / 일반 직원: 403
+    const boss = await (await call('GET', '/kpi-input/list?month=2026-12', ck(0, '', true))).json();
+    assert.deepStrictEqual(boss.sites.map(s => s.site).sort(), ['센터', '피트니스']);
+    const cen = boss.sites.find(s => s.site === '센터');
+    assert.deepStrictEqual(cen.staff.map(p => p.name).sort(), ['잉해', '카운터']);
+    const cp = cen.staff.find(p => p.name === '카운터');
+    assert.strictEqual(cp.day_count, 2); assert.strictEqual(cp.totals.court_booked, 10);
+    assert.strictEqual(boss.sites.find(s => s.site === '피트니스').staff[0].totals.active, 250);
+    const tol = await (await call('GET', '/kpi-input/list?month=2026-12', ck(ids.tol, '톨가'))).json();
+    assert.deepStrictEqual(tol.sites.map(s => s.site), ['센터']);
+    assert.strictEqual((await call('GET', '/kpi-input/list?month=2026-12&site=피트니스', ck(ids.tol, '톨가'))).status, 403);
+    assert.strictEqual((await call('GET', '/kpi-input/list?month=2026-12&site=피트니스', ck(ids.guen, '구엔'))).status, 200);
+    assert.strictEqual((await (await call('GET', '/kpi-input/list?month=2026-12', ck(ids.miga, '미가'))).json()).sites.length, 2);
+    assert.strictEqual((await call('GET', '/kpi-input/list?month=2026-12', C)).status, 403);
+    assert.strictEqual((await call('GET', '/kpi-input/list?month=12-2026', ck(0, '', true))).status, 400);
+  });
+});

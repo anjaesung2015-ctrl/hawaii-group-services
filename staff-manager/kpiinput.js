@@ -35,7 +35,7 @@ function toNum(v) {
   return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : undefined;
 }
 
-module.exports = function mountKpiInput(router, db, { bizToday, chk }) {
+module.exports = function mountKpiInput(router, db, { bizToday, chk, staffScope }) {
   db.exec(`CREATE TABLE IF NOT EXISTS report_kpi_input (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     site TEXT NOT NULL,
@@ -72,7 +72,59 @@ module.exports = function mountKpiInput(router, db, { bizToday, chk }) {
     if (!site) return res.json({ site: null, fields: [] });
     const date = String(req.query.date || bizToday());
     if (!isDate(date)) return res.status(400).json({ error: 'bad_date' });
-    res.json({ site, date, editable: canWrite(date), fields: dayView(site, date, Number(req.rsess.staff_id)) });
+    const sid = Number(req.rsess.staff_id);
+    res.json({ site, date, editable: canWrite(date), saved_at: savedAt(site, date, sid), fields: dayView(site, date, sid) });
+  });
+
+  // 이 사람이 그날 마지막으로 저장한 시각 (화면에 '저장됨 HH:MM' 으로 보여 준다)
+  function savedAt(site, date, sid) {
+    const r = db.prepare("SELECT MAX(updated_at) AS at FROM report_kpi_input WHERE site=? AND rdate=? AND staff_id=?").get(site, date, sid);
+    return r && r.at ? r.at : null;
+  }
+  const isMonth = s => /^\d{4}-\d{2}$/.test(String(s || ''));
+  const fieldList = site => FIELDS[site].map(f => ({ key: f.key, name: f.name, name_mn: f.name_mn, unit: f.unit, snap: !!f.snap }));
+  // 한 사람의 한 달 기록 — 날짜별 값과 그 달 합계(snap 은 마지막 값)
+  function staffMonth(site, month, sid) {
+    const rows = db.prepare("SELECT rdate, field, value FROM report_kpi_input WHERE site=? AND staff_id=? AND rdate LIKE ? AND value IS NOT NULL ORDER BY rdate, updated_at, id").all(site, sid, month + '-%');
+    const byDate = new Map();
+    for (const r of rows) { if (!byDate.has(r.rdate)) byDate.set(r.rdate, {}); byDate.get(r.rdate)[r.field] = r.value; }
+    const totals = {};
+    for (const f of FIELDS[site]) {
+      const rs = rows.filter(r => r.field === f.key);
+      if (rs.length) totals[f.key] = f.snap ? rs[rs.length - 1].value : Math.round(rs.reduce((a, r) => a + r.value, 0) * 100) / 100;
+    }
+    return { days: [...byDate].map(([date, values]) => ({ date, values })).reverse(), totals };
+  }
+
+  // 직원 본인: 이번 달(또는 ?month=) 내가 넣은 숫자
+  router.get('/kpi-input/mine', (req, res) => {
+    const site = siteOf(req);
+    if (!site) return res.json({ site: null, fields: [], days: [], totals: {} });
+    const month = String(req.query.month || bizToday().slice(0, 7));
+    if (!isMonth(month)) return res.status(400).json({ error: 'bad_month' });
+    res.json({ site, month, fields: fieldList(site), ...staffMonth(site, month, Number(req.rsess.staff_id)) });
+  });
+
+  // 대표·매니저: 직원별·월별 입력 목록 (대표=전체, 총매니저=두 사업장, 사업장 매니저=자기 사업장)
+  router.get('/kpi-input/list', (req, res) => {
+    const scope = staffScope ? staffScope(req) : null;
+    if (!scope) return res.status(403).json({ error: 'forbidden' });
+    const month = String(req.query.month || bizToday().slice(0, 7));
+    if (!isMonth(month)) return res.status(400).json({ error: 'bad_month' });
+    let sites = Object.keys(FIELDS).filter(s => scope.all || scope.sites.includes(s));
+    if (req.query.site) {
+      if (!sites.includes(String(req.query.site))) return res.status(403).json({ error: 'forbidden' });
+      sites = [String(req.query.site)];
+    }
+    const out = sites.map(site => {
+      const who = db.prepare(`SELECT DISTINCT k.staff_id, u.name, u.job, u.is_active FROM report_kpi_input k LEFT JOIN report_users u ON u.id = k.staff_id
+        WHERE k.site=? AND k.rdate LIKE ? AND k.value IS NOT NULL ORDER BY u.name`).all(site, month + '-%');
+      return { site, fields: fieldList(site), staff: who.map(w => {
+        const m = staffMonth(site, month, w.staff_id);
+        return { staff_id: w.staff_id, name: w.name || ('#' + w.staff_id), job: w.job || null, left: w.is_active === 0, day_count: m.days.length, totals: m.totals, days: m.days };
+      }) };
+    });
+    res.json({ month, sites: out });
   });
 
   router.put('/kpi-input', (req, res) => {
@@ -94,7 +146,7 @@ module.exports = function mountKpiInput(router, db, { bizToday, chk }) {
       ON CONFLICT(site, rdate, staff_id, field) DO UPDATE SET value=excluded.value, updated_at=datetime('now','localtime')`);
     const del = db.prepare("DELETE FROM report_kpi_input WHERE site=? AND rdate=? AND staff_id=? AND field=?");
     db.transaction(() => { for (const [k, n] of vals) n == null ? del.run(site, date, sid, k) : up.run(site, date, sid, k, n); })();
-    res.json({ ok: true, site, date, fields: dayView(site, date, sid) });
+    res.json({ ok: true, site, date, saved_at: savedAt(site, date, sid), fields: dayView(site, date, sid) });
   });
 
   // 월간 KPI 용 — 그 달 합계(snap 은 마지막 값)와 적은 날 수
