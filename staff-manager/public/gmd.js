@@ -1,0 +1,73 @@
+// ---- 총괄 일일보고 (2026-12-08 대표 요청: "미가도 나한테 일일보고하도록") ----
+// 일일보고 탭 맨 위 카드. 총매니저 = 쓰기(쌓이는 목록), 대표 = 보기 + 확인 ✓·코멘트. 서버 gmdaily.js
+// 쓰는 중 글은 localStorage(gmdDraft|날짜|칸)에 임시 보관 — 저장하면 지운다. 함수 이름은 gmd 로 시작
+const GMD_F = [
+  ['done', '오늘 한 일', 'Өнөөдөр хийсэн ажил'],
+  ['check', '두 사업장 점검 (센터·피트니스)', 'Хоёр газрын хяналт (Төв·Фитнес)'],
+  ['issue', '문제와 해결', 'Асуудал ба шийдэл'],
+  ['decide', '대표 결정 필요', 'Захирлын шийдвэр хэрэгтэй'],
+  ['tomorrow', '내일 계획', 'Маргаашийн төлөвлөгөө'],
+];
+const gmdL = (ko, mn) => (typeof LANG !== 'undefined' && LANG === 'mn') ? mn : ko;
+const gmdKey = (date, k) => `gmdDraft|${date}|${k}`;
+
+function gmdEntriesHtml(entries) {
+  if (!entries.length) return '';
+  return `<div class="gmdLog"><div class="m" style="margin:8px 0 4px">📋 ${gmdL('저장된 보고', 'Хадгалсан тайлан')} (${entries.length})</div>` +
+    entries.map(e => `<div class="gmdE"><b>${escapeHtml(e.at)}</b>` +
+      GMD_F.filter(([k]) => e.data[k]).map(([k, ko, mn]) =>
+        `<div class="gmdKv"><span>${gmdL(ko, mn)}</span>${escapeHtml(e.data[k])}</div>`).join('') + `</div>`).join('') + `</div>`;
+}
+
+async function gmdHtml(date) {
+  const r = await api(`/gm-daily?date=${date}`).catch(() => null);
+  const d = r && r.ok ? await r.json() : null;
+  if (!d || !d.show) return '';
+  return d.cards.map(c => {
+    const n = c.entries.length;
+    const badge = `<span class="badge ${c.boss_ok ? 'on' : ''}">${c.boss_ok ? t('repChecked') : n ? t('repSubmitted') : t('repMissing')}</span>`;
+    let body;
+    if (state.isBoss) {
+      body = (n ? gmdEntriesHtml(c.entries) : `<div class="m">${gmdL('아직 보고가 없습니다', 'Тайлан ирээгүй')}</div>`) +
+        `<div class="gmdBoss"><label><input type="checkbox" data-gmdok="${c.staff_id}" ${c.boss_ok ? 'checked' : ''}> ${t('repChecked')}</label>` +
+        `<textarea data-gmdcm="${c.staff_id}" placeholder="${gmdL('대표 코멘트', 'Захирлын тайлбар')}">${escapeHtml(c.boss_comment)}</textarea></div>`;
+    } else {
+      const form = d.writable
+        ? `<div class="hint">${gmdL('적은 칸만 저장되고, 저장할 때마다 아래 목록에 쌓입니다. 21:00 전에 보내 주세요.', 'Бичсэн хэсэг л хадгалагдаж, доор нэмэгдэнэ. 21:00-аас өмнө илгээнэ үү.')}</div>` +
+          GMD_F.map(([k, ko, mn]) => `<label class="gmdF">${gmdL(ko, mn)}<textarea data-gmdf="${k}">${escapeHtml(localStorage.getItem(gmdKey(date, k)) || '')}</textarea></label>`).join('') +
+          `<button class="gmdSave" data-gmdsave="${date}">${gmdL('대표에게 보내기', 'Захиралд илгээх')}</button><div class="gmdMsg"></div>`
+        : `<div class="hint">🔒 ${t('pastLocked')}</div>`;
+      body = form + gmdEntriesHtml(c.entries) +
+        (c.boss_comment ? `<div class="gmdKv" style="margin-top:8px"><span>${gmdL('대표 코멘트', 'Захирлын тайлбар')}</span>${escapeHtml(c.boss_comment)}</div>` : '');
+    }
+    return `<div class="card rep gmdCard"><h3>📝 ${gmdL('총괄 일일보고', 'Ерөнхий тайлан')} — ${escapeHtml(c.name)}${badge}</h3>${body}</div>`;
+  }).join('');
+}
+
+function gmdBind(el, date) {
+  el.querySelectorAll('[data-gmdf]').forEach(ta => ta.oninput = () => {
+    const k = gmdKey(date, ta.dataset.gmdf);
+    if (ta.value.trim()) localStorage.setItem(k, ta.value); else localStorage.removeItem(k);
+  });
+  const save = el.querySelector('[data-gmdsave]');
+  if (save) save.onclick = async () => {
+    const card = save.closest('.gmdCard');
+    const body = { date };
+    card.querySelectorAll('[data-gmdf]').forEach(ta => { body[ta.dataset.gmdf] = ta.value; });
+    save.disabled = true;
+    const r = await api('/gm-daily', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null);
+    save.disabled = false;
+    if (r && r.ok) {
+      GMD_F.forEach(([k]) => localStorage.removeItem(gmdKey(date, k)));
+      await render(); flashSaved();
+      return;
+    }
+    const msg = card.querySelector('.gmdMsg');
+    const err = r && r.status === 400 ? (await r.json().catch(() => ({}))).error : null;
+    msg.textContent = err === 'empty' ? t('freeEmpty') : gmdL('저장 실패 — 다시 눌러 주세요', 'Хадгалж чадсангүй — дахин дарна уу');
+  };
+  const patchBoss = (sid, extra) => api('/gm-daily/boss', { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ date, staff_id: Number(sid), ...extra }) });
+  el.querySelectorAll('[data-gmdok]').forEach(c => c.onchange = () => patchBoss(c.dataset.gmdok, { boss_ok: c.checked }).then(render));
+  el.querySelectorAll('[data-gmdcm]').forEach(c => c.onblur = () => patchBoss(c.dataset.gmdcm, { boss_comment: c.value }).then(flashSaved));
+}

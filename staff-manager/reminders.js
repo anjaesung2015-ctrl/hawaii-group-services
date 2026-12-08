@@ -9,6 +9,7 @@
 // server.js 가 5분마다 tick(date, time) 을 부른다. 하루에 한 번만 보내고(report_remind), 늦어도 2시간 안에만 보낸다.
 const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
 const SITE_MN = { '피트니스': 'Hawaii Fitness', '센터': 'Hawaii Спорт төв' };
+const GM_NUDGE_MN = '⏰ Өнөөдрийн Ерөнхий тайлан ирээгүй байна. Апп → Өдрийн тайлан дээр одоо бичээд илгээнэ үү. (총괄 일일보고 아직 안 옴 — 지금 앱에서 보내 주세요)';
 const NUDGE_MN = 'Өнөөдрийн менежерийн тайлан ирээгүй байна. Одоо илгээнэ үү.';
 const SLOTS = { morning: '09:40', evening: '21:30' };
 
@@ -28,7 +29,7 @@ function prevBizDay(date) {
 }
 const ROLE_OF = { '센터': 'center', '피트니스': 'fitness' };
 
-module.exports = function createReminders(db, { notify, bossRowId, chk, daily, mscore }) {
+module.exports = function createReminders(db, { notify, bossRowId, chk, daily, mscore, gmDaily }) {
   db.exec(`CREATE TABLE IF NOT EXISTS report_remind (
     kind TEXT NOT NULL, rdate TEXT NOT NULL,
     sent_at TEXT DEFAULT (datetime('now','localtime')),
@@ -103,6 +104,7 @@ module.exports = function createReminders(db, { notify, bossRowId, chk, daily, m
     const lines = [`[Ерөнхий менежер] ${md} — Өнөөдрийн ажил`,
       '• 12:00 цагт хоёр менежер өглөөний даалгавраа хийж байгаа эсэхийг шалгах',
       '• 21:00-д хоёр газрын тайлан ирсэн эсэхийг шалгаж, тайлбар бичих'];
+    if (gmDaily) lines.push('• 21:00 хүртэл өөрийн өдрийн тайлангаа (Ерөнхий тайлан) апп-д илгээх');
     for (const site of daily.SITES) {
       const ex = issues(site, date);
       if (ex.length) { lines.push('', `⚠ ${SITE_MN[site] || site}:`); ex.forEach(x => lines.push('• ' + x.mn)); }
@@ -150,9 +152,19 @@ module.exports = function createReminders(db, { notify, bossRowId, chk, daily, m
       }
       lines.push(`직원 체크 ${c.done}/${c.total}` + (late.length ? ` — 누락: ${late.join(', ')}` : ''));
     }
+    // 총괄 일일보고 (총매니저)
+    const gmMissing = [];
+    if (gmDaily) for (const g of gmDaily.gms()) {
+      const es = gmDaily.entriesOf(date, g.id);
+      if (!es.length) { gmMissing.push(g); lines.push('', `■ 총괄(${g.name}): ❌ 미보고`); continue; }
+      lines.push('', `■ 총괄(${g.name}): ✅ 보고 ${es.length}건`);
+      const dec = es.map(e => e.data.decide).filter(Boolean);
+      if (dec.length) lines.push(`👉 결정 필요: ${dec.join(' / ')}`);
+    }
     lines.push('', '확인: 매니저가 직원 일을 대신 하지 않았는지 · 결정 필요 항목 답하기 · 일일보고 탭에서 대표 확인 ✓');
     if (missing.length) lines.push('', `미보고(${missing.join('·')}) 매니저에게 독촉 문구를 보냈습니다:`, NUDGE_MN);
-    return { text: lines.join('\n'), missing };
+    if (gmMissing.length) lines.push('', `총괄 미보고(${gmMissing.map(g => g.name).join('·')})에게 독촉 문구를 보냈습니다.`);
+    return { text: lines.join('\n'), missing, gmMissing };
   }
 
   async function send(ids, text, title) {
@@ -196,6 +208,7 @@ module.exports = function createReminders(db, { notify, bossRowId, chk, daily, m
         const e = evening(date);
         n += await send(leaders(), e.text, '보고 확인');
         for (const site of e.missing) n += await send(managersOf(site).map(m => m.id), NUDGE_MN, 'Тайлан');
+        if (e.gmMissing && e.gmMissing.length) n += await send(e.gmMissing.map(g => g.id), GM_NUDGE_MN, 'Тайлан');
       }
     }
     return n;
