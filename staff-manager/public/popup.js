@@ -18,11 +18,13 @@ async function apPoll() {
   if (apBusy || !state.isBoss) return;
   apBusy = true;
   try {
-    const last = Number(localStorage.getItem(AP_KEY)) || 0;
-    const r = await api(`/activity?after=${last}`);
+    const raw = localStorage.getItem(AP_KEY);
+    const last = Number(raw) || 0;
+    // 처음 기기면 지금 위치만 적어 둔다. ⚠ 기록이 0건이면 last=0 이라 null 로만 '처음'을 판단해야 한다 (12/08 버그)
+    const r = await api(`/activity?after=${raw === null ? -1 : last}`, { cache: 'no-store' });
     if (!r.ok) return;
     const j = await r.json();
-    if (!last) { localStorage.setItem(AP_KEY, String(j.last || 0)); return; }
+    if (raw === null) { localStorage.setItem(AP_KEY, String(j.last || 0)); return; }
     if (!j.items || !j.items.length) return;
     localStorage.setItem(AP_KEY, String(j.items[j.items.length - 1].id));
     apQueue = apQueue.concat(j.items).slice(-30);

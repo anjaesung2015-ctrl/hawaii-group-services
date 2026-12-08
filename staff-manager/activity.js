@@ -63,13 +63,13 @@ module.exports = function mountActivity(router, db, { notify, bossRowId, now }) 
   });
 
   // 대표: 오늘(또는 날짜) 업데이트 소식
-  //   ?after=ID → 그 뒤 새 소식만 (오래된 것부터, 화면 팝업용). ?after=0 은 가장 최근 id 만 알려 준다.
+  //   ?after=ID → 그 뒤 새 소식만 (오래된 것부터, 화면 팝업용). ?after=-1 은 가장 최근 id 만 알려 준다 (처음 기기).
   router.get('/activity', (req, res) => {
     if (!req.rsess.isBoss) return res.status(403).json({ error: 'boss_only' });
     if (req.query.after != null) {
-      const after = Number(req.query.after) || 0;
+      const after = Number(req.query.after);
       const top = db.prepare("SELECT COALESCE(MAX(id),0) AS m FROM report_activity").get().m;
-      if (after <= 0) return res.json({ last: top, items: [] });
+      if (!Number.isFinite(after) || after < 0) return res.json({ last: top, items: [] });
       const items = db.prepare("SELECT id, at, staff_id, name, kind, detail FROM report_activity WHERE id>? ORDER BY id DESC LIMIT 30").all(after).reverse();
       return res.json({ last: top, items: items.map(r => ({ ...r, label: LABEL[r.kind] || r.kind })) });
     }
