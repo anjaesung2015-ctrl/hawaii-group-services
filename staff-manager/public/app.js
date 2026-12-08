@@ -2152,11 +2152,11 @@ async function bossCheckHtml() {
 }
 // 대표 「내 업무」: 내가 보낸 지시 전부 — 안 끝난 것 먼저, 사람·날짜·내용·완료 (2026-12-07)
 async function myAssignedHtml() {
-  const r = await api('/assigned?days=30').catch(() => null);
+  const r = await api('/assigned?days=3650').catch(() => null);   // 보낸 지시 전부 (2026-12-08 대표 요청)
   const d = r && r.ok ? await r.json() : null;
   if (!d) return '';
-  const f = state.maF || 'open';
-  const all = d.items;
+  const f = state.maF || 'all';
+  const all = d.items.filter(i => !i.done).concat(d.items.filter(i => i.done));   // 안 끝난 것 먼저, 그 안에선 최신 먼저
   const open = all.filter(i => !i.done), done = all.filter(i => i.done);
   const list = f === 'open' ? open : f === 'done' ? done : all;
   const byPerson = {};

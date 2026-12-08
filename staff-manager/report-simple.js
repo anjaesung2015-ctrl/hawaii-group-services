@@ -535,12 +535,12 @@ module.exports = function createReportRoutes(db, opts = {}) {
   router.get('/assigned', (req, res) => {
     const scope = staffScope(req);
     if (!scope) return res.status(403).json({ error: 'manager_only' });
-    const days = Math.min(Math.max(Number(req.query.days) || 30, 1), 365);
+    const days = Math.min(Math.max(Number(req.query.days) || 30, 1), 3650);   // 대표 「내가 보낸 지시」는 전부(3650일)
     const from = new Date(Date.parse(bizToday() + 'T00:00:00Z') - days * 86400000).toISOString().slice(0, 10);
     const who = req.rsess.isBoss ? "i.asg_by IS NULL" : "i.asg_by = ?";
     const args = req.rsess.isBoss ? [] : [Number(req.rsess.staff_id)];
     const rows = db.prepare("SELECT i.id, i.staff_id, u.name, i.item_date, i.title, i.memo, i.done, i.updated_at FROM report_items i JOIN report_users u ON u.id=i.staff_id" +
-      " WHERE i.from_boss=1 AND " + who + " AND (i.item_date >= ? OR i.done=0) ORDER BY i.item_date DESC, i.id DESC LIMIT 500").all(...args, from);
+      " WHERE i.from_boss=1 AND " + who + " AND (i.item_date >= ? OR i.done=0) ORDER BY i.item_date DESC, i.id DESC LIMIT 2000").all(...args, from);
     for (const r of rows) r.auto = /^오늘 매니저 지시/.test(r.title || '');
     res.json({ from, today: bizToday(), items: rows });
   });
