@@ -57,7 +57,22 @@ test('매니저만 일일 보고를 본다 — 매니저는 자기 사업장만,
     assert.deepStrictEqual(f.editable, ['피트니스']);
     const b = await (await req(base, 'GET', `/daily?date=${TODAY}`, boss())).json();
     assert.deepStrictEqual(b.sites.map(s => s.site), ['피트니스', '센터']);
-    assert.deepStrictEqual(b.editable, []);
+    assert.deepStrictEqual(b.editable, ['피트니스', '센터']);   // 대표도 두 곳 다 적는다 (2026-12-08)
+  } finally { server.close(); }
+});
+
+test('대표도 일일보고에 적는다 — 사업장 골라야, 매니저 이름은 유지, 알림 없음', async () => {
+  const { server, base, sent } = makeServer();
+  try {
+    assert.strictEqual((await req(base, 'PUT', '/daily', boss(), { date: TODAY, mode: 'append', main_work: 'x' })).status, 400);   // 사업장 안 고름
+    assert.strictEqual((await req(base, 'PUT', '/daily', FIT(), { date: TODAY, mode: 'append', main_work: '매니저 글' })).status, 200);
+    const n = sent.length;
+    assert.strictEqual((await req(base, 'PUT', '/daily', boss(), { date: TODAY, site: '피트니스', mode: 'append', issues: '대표 메모' })).status, 200);
+    assert.strictEqual(sent.length, n);
+    const f = (await (await req(base, 'GET', `/daily?date=${TODAY}`, boss())).json()).sites.find(s => s.site === '피트니스');
+    assert.strictEqual(f.report.by, '바트');
+    assert.ok(f.report.issues.includes('대표 메모'));
+    assert.strictEqual(f.log.length, 2);
   } finally { server.close(); }
 });
 
@@ -96,7 +111,7 @@ test('숫자가 아니면 400, 지난 날짜는 매니저가 못 씀(어제는 �
     assert.strictEqual((await req(base, 'PUT', '/daily', FIT(), { date: YDAY, cash: 1 })).status, 200);
     assert.strictEqual((await req(base, 'PUT', '/daily', FIT(), { date: OLD, cash: 1 })).status, 403);
     assert.strictEqual((await req(base, 'PUT', '/daily', REC(), { date: TODAY, cash: 1 })).status, 403);
-    assert.strictEqual((await req(base, 'PUT', '/daily', boss(), { date: TODAY, cash: 1 })).status, 403);
+    assert.strictEqual((await req(base, 'PUT', '/daily', boss(), { date: TODAY, cash: 1 })).status, 400);   // 대표는 사업장 골라야 함
   } finally { server.close(); }
 });
 

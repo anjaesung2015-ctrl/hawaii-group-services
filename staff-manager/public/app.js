@@ -996,7 +996,7 @@ function repCfgHtml(s) {
     (state.isBoss ? `<label style="display:block;margin-top:8px">${t('dDefTarget')}<input data-ddef="${escapeHtml(s.site)}" inputmode="numeric" value="${escapeHtml(fmtNum(s.def_target ?? ''))}" style="${st}"></label>` : '') +
     `<div style="margin-top:10px"><b>${t('dFields')}</b>${list || ` <span class="m">-</span>`}</div>` +
     `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">` +
-    `<label style="grid-column:1/-1">${t('mkName')}<input data-dfa="name" maxlength="40" style="${st}"></label>` +
+    `<label style="grid-column:1/-1">${t('dFieldName')}<input data-dfa="name" maxlength="40" style="${st}"></label>` +
     `<label>${t('mkUnit')}<input data-dfa="unit" maxlength="10" placeholder="₮ / 명 / 건" style="${st}"></label>` +
     `<label>${t('dFieldKind')}<select data-dfa="kind" style="${st}"><option value="num">${t('dKindNum')}</option><option value="text">${t('dKindText')}</option></select></label>` +
     `</div><button class="save" data-dfadd="${escapeHtml(s.site)}">${t('mkAddBtn')}</button><span class="m dfMsg"></span></details>`;
@@ -1014,7 +1014,8 @@ function repForm(site, r, date, extra) {
     (r && r.gm_comment ? `<div class="kv"><span>${t('repGmComment')}</span>${escapeHtml(r.gm_comment)}</div>` : '') +
     (r && r.boss_comment ? `<div class="kv"><span>${t('repBossComment')}</span>${escapeHtml(r.boss_comment)}</div>` : '') +
     `<button class="save" data-save="${escapeHtml(site)}" data-date="${date}">💾 ${r ? t('repAppendSave') : t('repSubmit')}</button>` +
-    `<div class="hint" id="repMsg">${state.repFlash ? '✅ ' + escapeHtml(state.repFlash) : ''}</div>` + repLogHtml(r, extra);
+    `<div class="hint repMsg">${state.repFlash && state.repFlashSite === site ? '✅ ' + escapeHtml(state.repFlash) : ''}</div>` +
+    (state.isBoss && r ? bossBox('d', site, r) : '') + repLogHtml(r, extra);
 }
 // 저장된 것 — 저장할 때마다 한 건 (최신이 위). 맨 위에 그날 합계(매출·신규).
 function repLogHtml(r, extra) {
@@ -1043,7 +1044,7 @@ function repFormFull(site, r, date, extra) {
     (r && r.gm_comment ? `<div class="kv"><span>${t('repGmComment')}</span>${escapeHtml(r.gm_comment)}</div>` : '') +
     (r && r.boss_comment ? `<div class="kv"><span>${t('repBossComment')}</span>${escapeHtml(r.boss_comment)}</div>` : '') +
     `<button class="save" data-save="${escapeHtml(site)}" data-date="${date}">${r ? t('repUpdate') : t('repSubmit')}</button>` +
-    `<div class="hint" id="repMsg"></div>`;
+    `<div class="hint repMsg"></div>`;
 }
 // 보고 사진 — 매니저는 올리기·지우기, 나머지는 보기만 (없어도 제출된다)
 const REP_PHOTO_MAX = 5;
@@ -1107,11 +1108,11 @@ function collect(box) {
 async function renderDaily() {
   const el = $('#content');
   const date = kst(state.repOffset);
-  const [r] = await Promise.all([api(`/daily?date=${date}`), loadGuide()]);
+  const [r, gmd] = await Promise.all([api(`/daily?date=${date}`), loadGuide(), typeof gmdHtml === 'function' ? gmdHtml(date) : '']);   // gmd = 총괄 일일보고 (gmd.js)
   if (r.status === 401) { location.reload(); return; }
   if (!r.ok) { el.innerHTML = `<div class="empty">${t('noEntry')}</div>`; return; }
   const d = await r.json();
-  el.innerHTML = repDayBar(date) + d.sites.map(s => {
+  el.innerHTML = repDayBar(date) + (gmd || '') + d.sites.map(s => {
     const rep = s.report;
     const edit = (d.editable || []).includes(s.site);
     const badge = rep ? `<span class="badge ${rep.boss_ok ? 'on' : ''}">${rep.boss_ok ? t('repChecked') : t('repSubmitted')}</span>`
@@ -1129,20 +1130,19 @@ async function renderDaily() {
     state.repOffset = v === 0 ? 0 : Math.min(0, state.repOffset + v);
     render();
   });
-  const save = el.querySelector('[data-save]');
-  if (save) save.onclick = async () => {
-    const body = { date: save.dataset.date, mode: 'append', ...collect(save.closest('.card')), custom: {} };
+  el.querySelectorAll('[data-save]').forEach(save => save.onclick = async () => {
+    const body = { date: save.dataset.date, site: save.dataset.save, mode: 'append', ...collect(save.closest('.card')), custom: {} };
     save.closest('.card').querySelectorAll('[data-dk]').forEach(i => { body.custom[i.dataset.dk] = i.value; });
     save.disabled = true;
     const res = await api('/daily', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     save.disabled = false;
-    const msg = $('#repMsg');
-    if (res.ok) { state.repFlash = t('freeSavedNow', { at: nowHM() }); await render(); state.repFlash = null; flashSaved(); }
+    const msg = save.closest('.card').querySelector('.repMsg');
+    if (res.ok) { state.repFlash = t('freeSavedNow', { at: nowHM() }); state.repFlashSite = save.dataset.save; await render(); state.repFlash = null; flashSaved(); }
     else if (msg) {
       const err = res.status === 400 ? (await res.json().catch(() => ({}))).error : null;
       msg.style.color = '#dc2626'; msg.textContent = err === 'empty' ? t('freeEmpty') : res.status === 400 ? t('repBadNum') : t('loginFail');
     }
-  };
+  });
   el.querySelectorAll('.repCam').forEach(inp => inp.onchange = (e) => {
     const s = d.sites.find(x => x.site === inp.dataset.site);
     uploadRepPhotos(inp.closest('.pblock'), date, e.target.files, (s && s.photos || []).length);
@@ -1155,6 +1155,7 @@ async function renderDaily() {
     }
   });
   bindBoss(el, '/daily/boss', { date });
+  if (typeof gmdBind === 'function') gmdBind(el, date);
   // 대표 설정
   el.querySelectorAll('[data-ddef]').forEach(i => i.onchange = async () => {
     const res = await api('/daily/default', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ site: i.dataset.ddef, target: i.value }) });

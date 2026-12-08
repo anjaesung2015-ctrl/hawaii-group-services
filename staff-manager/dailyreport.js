@@ -109,7 +109,8 @@ module.exports = function mountDailyReport(router, db, { bizToday, notify, bossR
     if (s === '전체') return SITES;   // 총매니저
     return s ? [s] : [];
   }
-  // 쓸 수 있는 사업장: 각 사업장 매니저만 (대표·사장님·총매니저는 확인만)
+  // 쓸 수 있는 사업장: 각 사업장 매니저만 (주간KPI도 이걸 씀). 일일보고는 대표도 적는다 → dailyWritable
+  function dailyWritable(req) { return req.rsess.isBoss ? SITES : writable(req); }
   function writable(req) {
     if (req.rsess.isBoss) return [];
     const s = managerSite(Number(req.rsess.staff_id));
@@ -155,7 +156,7 @@ module.exports = function mountDailyReport(router, db, { bizToday, notify, bossR
     res.json({
       date,
       today: bizToday(),
-      editable: canWrite(date) ? writable(req) : [],
+      editable: canWrite(date) ? dailyWritable(req) : [],
       photoable: canWrite(date) ? photoSites(req) : [],
       sites: sites.map(site => { const rep = get.get(site, date); return { site, report: withCalc(rep), checklist: checklistOf(site, date), photos: photoList(site, date),
         def_target: defTarget(site), fields: fieldsOf(site, rep ? parseObj(rep.custom) : {}), log: logOf(site, date),
@@ -177,11 +178,13 @@ module.exports = function mountDailyReport(router, db, { bizToday, notify, bossR
   }
 
   router.put('/daily', async (req, res) => {
-    if (req.rsess.isBoss) return res.status(403).json({ error: 'manager_only' });
-    const sid = Number(req.rsess.staff_id);
-    const site = managerSite(sid);
-    if (!site || site === '전체') return res.status(403).json({ error: 'manager_only' });
     const b = req.body || {};
+    const isBoss = !!req.rsess.isBoss;
+    // 대표는 어느 사업장 보고에 적을지 고른다 (기록에는 대표 이름으로 남음)
+    const sid = isBoss ? (Number(req.rsess.staff_id) || bossRowId()) : Number(req.rsess.staff_id);
+    const site = isBoss ? String(b.site || '') : managerSite(sid);
+    if (isBoss && !SITES.includes(site)) return res.status(400).json({ error: 'bad_site' });
+    if (!site || site === '전체') return res.status(403).json({ error: 'manager_only' });
     const date = String(b.date || bizToday());
     if (!isDate(date)) return res.status(400).json({ error: 'bad_date' });
     if (!canWrite(date)) return res.status(403).json({ error: 'past_locked' });
@@ -235,8 +238,9 @@ module.exports = function mountDailyReport(router, db, { bizToday, notify, bossR
     vals.custom = JSON.stringify(custom);
     const cols = [...NUM, ...TEXT, 'settle_ok', 'custom'];
     if (prev) {
-      db.prepare("UPDATE report_daily SET " + cols.map(c => c + '=?').join(', ') + ", staff_id=?, updated_at=datetime('now','localtime') WHERE id=?")
-        .run(...cols.map(c => vals[c]), sid, prev.id);
+      // 대표가 덧붙여도 보고 쓴 사람(매니저)은 그대로 둔다
+      db.prepare("UPDATE report_daily SET " + cols.map(c => c + '=?').join(', ') + ", staff_id=COALESCE(?, staff_id), updated_at=datetime('now','localtime') WHERE id=?")
+        .run(...cols.map(c => vals[c]), isBoss ? null : sid, prev.id);
     } else {
       db.prepare("INSERT INTO report_daily (site, rdate, staff_id, " + cols.join(', ') + ") VALUES (?,?,?," + cols.map(() => '?').join(',') + ")")
         .run(site, date, sid, ...cols.map(c => vals[c]));
@@ -245,7 +249,7 @@ module.exports = function mountDailyReport(router, db, { bizToday, notify, bossR
 
     // 처음 올라올 때만 사장님께 알린다 (고칠 때마다 울리면 시끄럽다). 알림 실패해도 보고는 저장된다.
     let notified = false;
-    if (!prev && notify) {
+    if (!prev && notify && !isBoss) {
       const r = withCalc(db.prepare("SELECT * FROM report_daily WHERE site=? AND rdate=?").get(site, date));
       const c = checklistOf(site, date);
       const fmt = n => n == null ? '-' : Number(n).toLocaleString('ko-KR') + '₮';
