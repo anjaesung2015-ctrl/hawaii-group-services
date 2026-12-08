@@ -245,6 +245,7 @@ function restoreView() {
 }
 
 async function render() {
+  if (typeof vaSync === 'function') vaSync();   // 직원 화면 보기 버튼·띠 (viewas.js)
   if (state.period === 'kpis') state.period = state.kpiSub && !tabHidden(state.kpiSub) ? state.kpiSub : (kpiSubs()[0] || 'today');
   if (KPI_SUBS.includes(state.period)) state.kpiSub = state.period;
   saveView();
@@ -2757,6 +2758,7 @@ function applySession(d) {
   state.managerSite = d.manager_site || null;
   state.myJob = d.job || null;
   state.tkpi = d.tkpi || null;
+  state.viewAs = !!d.view_as;   // 대표가 「직원 화면으로 보기」 중 (viewas.js)
   enterApp();
 }
 document.querySelectorAll('.langBtn').forEach(b => {

@@ -245,8 +245,11 @@ module.exports = function createReportRoutes(db, opts = {}) {
   function requireSess(req, res, next) {
     const t = req.cookies?.report_sess;
     if (!t) return res.status(401).json({ error: 'login_required' });
-    try { req.rsess = jwt.verify(t, secret); next(); }
+    try { req.rsess = jwt.verify(t, secret); }
     catch (e) { return res.status(401).json({ error: 'session_expired' }); }
+    // 대표가 「직원 화면으로 보기」 중이면 보기만 — 저장·체크·출근·알림 등록 전부 막는다 (push·attendance·alarm 도 이 라우터를 먼저 지난다)
+    if (req.rsess.viewAs && req.method !== 'GET' && req.path !== '/view-as/exit') return res.status(403).json({ error: 'view_only' });
+    next();
   }
 
   // ?periods=today,tomorrow → ['today','tomorrow'] / 값이 잘못되면 null / 미지정이면 undefined
@@ -273,7 +276,23 @@ module.exports = function createReportRoutes(db, opts = {}) {
     if (req.rsess.isBoss) return res.json({ isBoss: true, my_id: bossRowId(), name: '대표', tkpi: 'view' });
     const me = db.prepare("SELECT job FROM report_users WHERE id=?").get(Number(req.rsess.staff_id));
     res.json({ isBoss: false, staff_id: Number(req.rsess.staff_id), name: req.rsess.name || '', manager_site: daily.managerSite(Number(req.rsess.staff_id)), job: me?.job || null,
-      tkpi: trainerKpi.accessOf(req.rsess) });
+      tkpi: trainerKpi.accessOf(req.rsess), view_as: !!req.rsess.viewAs });
+  });
+
+  // 직원 화면으로 보기 (2026-12-08 대표 요청: "직원 이름으로 들어가면 직원들이 보는 것처럼")
+  //   대표 세션을 그 직원 세션(보기만, viewAs)으로 바꾸고, 원래 대표 세션은 토큰 안 back 에 넣어 둔다 → /view-as/exit 로 돌아감
+  router.post('/view-as', (req, res) => {
+    if (!req.rsess.isBoss || req.rsess.viewAs) return res.status(403).json({ error: 'boss_only' });
+    const u = db.prepare("SELECT id, name FROM report_users WHERE id=? AND is_active=1 AND role='staff'").get(Number((req.body || {}).staff_id));
+    if (!u) return res.status(404).json({ error: 'staff_not_found' });
+    const { iat, exp, ...back } = req.rsess;
+    res.cookie('report_sess', jwt.sign({ staff_id: u.id, name: u.name, isBoss: false, viewAs: true, back }, secret, { expiresIn: '12h' }), COOKIE);
+    res.json({ ok: true });
+  });
+  router.post('/view-as/exit', (req, res) => {
+    if (!req.rsess.viewAs || !req.rsess.back || !req.rsess.back.isBoss) return res.status(400).json({ error: 'not_viewing' });
+    res.cookie('report_sess', jwt.sign(req.rsess.back, secret, { expiresIn: '30d' }), COOKIE);
+    res.json({ ok: true });
   });
 
   // 사장님 전용 직원 현황판 — 활성 직원 전원을 항목과 함께 한 번에 반환
