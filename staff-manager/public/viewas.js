@@ -8,7 +8,9 @@ async function vaSync() {
   // 대표가 직원을 골랐으면 그 직원 탭 정보를 불러와 탭 줄을 바꾼다 (직원 현황·내 업무면 대표 탭으로)
   if (state.isBoss) {
     const want = (typeof state.targetStaff === 'number' && state.targetStaff !== state.myId) ? state.targetStaff : null;
-    if (want !== (state.asId ?? null)) {
+    const key = want || (state.targetStaff === state.myId ? 'me' : null);   // 내 업무도 탭이 다름 (일일보고 없음)
+    if (key !== (state.asKey ?? null)) {
+      state.asKey = key;
       let ctx = null;
       if (want) {
         ctx = vaCtxCache[want];

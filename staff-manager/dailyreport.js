@@ -109,8 +109,9 @@ module.exports = function mountDailyReport(router, db, { bizToday, notify, bossR
     if (s === '전체') return SITES;   // 총매니저
     return s ? [s] : [];
   }
-  // 쓸 수 있는 사업장: 각 사업장 매니저만 (주간KPI도 이걸 씀). 일일보고는 대표도 적는다 → dailyWritable
-  function dailyWritable(req) { return req.rsess.isBoss ? SITES : writable(req); }
+  // 쓸 수 있는 사업장: 각 사업장 매니저만 (주간KPI도 이걸 씀). 대표는 보기·확인·코멘트만
+  //   (12/08 오후 잠깐 대표도 적게 했다가 같은 날 대표 요청으로 되돌림: "내가 일일보고를 왜 하냐, 볼 수만 있게")
+  function dailyWritable(req) { return writable(req); }
   function writable(req) {
     if (req.rsess.isBoss) return [];
     const s = managerSite(Number(req.rsess.staff_id));
@@ -179,8 +180,9 @@ module.exports = function mountDailyReport(router, db, { bizToday, notify, bossR
 
   router.put('/daily', async (req, res) => {
     const b = req.body || {};
-    const isBoss = !!req.rsess.isBoss;
-    // 대표는 어느 사업장 보고에 적을지 고른다 (기록에는 대표 이름으로 남음)
+    if (req.rsess.isBoss) return res.status(403).json({ error: 'manager_only' });   // 대표는 보기만
+    const isBoss = false;
+    // (아래 isBoss 갈래는 대표 작성 때 코드 — 지금은 늘 false)
     const sid = isBoss ? (Number(req.rsess.staff_id) || bossRowId()) : Number(req.rsess.staff_id);
     const site = isBoss ? String(b.site || '') : managerSite(sid);
     if (isBoss && !SITES.includes(site)) return res.status(400).json({ error: 'bad_site' });

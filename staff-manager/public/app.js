@@ -95,6 +95,7 @@ function tabCtx() { return (state.isBoss && state.asCtx) ? { isBoss: false, mana
 function navList() {
   const c = tabCtx();
   if (c.as) return (c.managerSite ? ['today', 'rep', 'kpis', 'more'] : c.tkpi ? ['today', 'kpis'] : ['today']);
+  if (state.isBoss && state.myId != null && state.targetStaff === state.myId) return ['home', 'today', 'kpis', 'hist', 'more'];   // 🏠 내 업무엔 일일보고 탭 없음 (2026-12-08)
   if (state.isBoss) return ['home', 'rep', 'today', 'kpis', 'hist', 'more'];   // 일일보고는 한눈에 옆 (2026-12-07)
   if (state.managerSite) return ['today', 'rep', 'kpis', 'team', 'more'];   // 해야 할 일 · 일일보고 · KPI · 직원 (2026-12-07: 오늘/내일/주간/월간 나누지 않음)
   if (state.tkpi) return ['today', 'kpis'];
@@ -142,6 +143,7 @@ function tabHidden(p) {
     if (p === 'rep' || p === 'kpi' || p === 'mkpi' || p === 'ykpi' || p === 'mscore' || p === 'coach') return !c.managerSite;
     return false;
   }
+  if (p === 'rep' && state.isBoss && state.myId != null && state.targetStaff === state.myId) return true;   // 🏠 내 업무엔 일일보고 없음
   if (p === 'home') return !state.isBoss;
   if (p === 'kall') return !(state.isBoss || state.managerSite);
   if (p === 'team') return state.isBoss || !state.managerSite;
