@@ -423,6 +423,20 @@
   .masgAll{display:block;font-weight:600;margin-bottom:6px}
   .masgList{display:flex;flex-wrap:wrap;gap:6px 12px;margin-bottom:6px}
   .masgList label{display:flex;align-items:center;gap:4px;padding:4px 8px;border:1px solid #e5e7eb;border-radius:8px}
+  #actPop{display:none;position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:9999;width:min(94vw,420px);background:#fff;border:2px solid #10b981;border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.25);padding:12px 14px;animation:apIn .25s ease-out}
+  @keyframes apIn{from{opacity:0;transform:translate(-50%,-12px)}to{opacity:1;transform:translate(-50%,0)}}
+  #actPop .apHead{font-weight:700;font-size:15px;margin-bottom:6px}
+  #actPop .apCnt{display:inline-block;min-width:20px;padding:0 6px;border-radius:10px;background:#ef4444;color:#fff;font-size:12px;text-align:center}
+  #actPop .apList{max-height:50vh;overflow:auto}
+  #actPop .apRow{padding:6px 0;border-bottom:1px solid #f3f4f6;font-size:14px;line-height:1.4}
+  #actPop .apRow[data-apgo]{cursor:pointer}
+  #actPop .apName{font-weight:600;color:#065f46}
+  #actPop .apDet{color:#6b7280;font-size:12px}
+  #actPop .apMore{font-size:12px;color:#6b7280;padding-top:4px}
+  #actPop .apBtns{display:flex;gap:8px;margin-top:10px}
+  #actPop .apBtns button{flex:1;padding:10px;border:0;border-radius:8px;font-weight:600;cursor:pointer}
+  #actPop .apSee{background:#ecfdf5;color:#065f46}
+  #actPop .apOk{background:#10b981;color:#fff}
 </style></head>
 <body>
   <div id="loginView" style="display:none">
@@ -483,13 +497,14 @@
     <div id="subnav"></div>
     <main id="content"></main>
   </div>
-  <script src="i18n.js?v=20261209c"></script>
-<script src="app.js?v=20261209c"></script>
-<script src="hr.js?v=20261209c"></script>
-<script src="score.js?v=20261209c"></script>
-<script src="tkpi.js?v=20261209c"></script>
-<script src="ykpi.js?v=20261209c"></script>
-<script src="kall.js?v=20261209c"></script>
-<script src="home.js?v=20261209c"></script>
-<script src="ideas.js?v=20261209c"></script>
+  <script src="i18n.js?v=20261209d"></script>
+<script src="app.js?v=20261209d"></script>
+<script src="hr.js?v=20261209d"></script>
+<script src="score.js?v=20261209d"></script>
+<script src="tkpi.js?v=20261209d"></script>
+<script src="ykpi.js?v=20261209d"></script>
+<script src="kall.js?v=20261209d"></script>
+<script src="home.js?v=20261209d"></script>
+<script src="ideas.js?v=20261209d"></script>
+<script src="popup.js?v=20261209d"></script>
 </body></html>

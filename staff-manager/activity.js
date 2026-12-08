@@ -15,8 +15,11 @@ const KINDS = [
   ['PUT', /^\/trainer-kpi$/, 'trainer'],
   ['PUT', /^\/kpi-input$/, 'numbers'],
   ['POST', /^\/assign$/, 'assign'],
+  ['PATCH', /^\/items\/\d+$/, 'item'],   // 할 일 완료 체크 — 화면 팝업만 (폰 알림은 너무 잦아서 안 보냄)
+  ['POST', /^\/ideas$/, 'idea'],
 ];
-const LABEL = { daily: '일일보고', weekly: '주간KPI', month: '월간KPI', year: '연간KPI', score: 'KPI 점수', trainer: '트레이너 KPI', numbers: '오늘 숫자', assign: '지시' };
+const QUIET = new Set(['item', 'idea']);   // 기록·팝업만 — 할 일은 너무 잦고, 아이디어는 ideas.js 가 이미 알림을 보낸다
+const LABEL = { daily: '일일보고', weekly: '주간KPI', month: '월간KPI', year: '연간KPI', score: 'KPI 점수', trainer: '트레이너 KPI', numbers: '오늘 숫자', assign: '지시', item: '할 일 완료', idea: '아이디어' };
 const GAP_MS = 30 * 60 * 1000;
 
 module.exports = function mountActivity(router, db, { notify, bossRowId, now }) {
@@ -40,11 +43,18 @@ module.exports = function mountActivity(router, db, { notify, bossRowId, now }) 
       const sid = Number(req.rsess.staff_id) || null;
       const name = req.rsess.name || (sid ? db.prepare("SELECT name FROM report_users WHERE id=?").get(sid)?.name : '') || '';
       const b = req.body || {};
-      const detail = [b.site, b.month || b.week || b.date || b.year].filter(Boolean).join(' ').slice(0, 80) || null;
+      if (kind === 'item' && !b.done) return;   // 체크 해제·메모 고침은 소식 아님
+      let detail = [b.site, b.month || b.week || b.date || b.year].filter(Boolean).join(' ').slice(0, 80) || null;
+      if (kind === 'item') {
+        const it = db.prepare("SELECT staff_id, title FROM report_items WHERE id=?").get(Number(req.path.split('/')[2]));
+        if (!it || it.staff_id !== sid) return;   // 매니저가 남의 것 체크한 건 빼고, 본인 할 일만
+        detail = String(it.title || '').slice(0, 80) || null;
+      }
+      if (kind === 'idea') detail = String(b.title || '').slice(0, 80) || detail;
       try { db.prepare("INSERT INTO report_activity (staff_id, name, kind, detail) VALUES (?,?,?,?)").run(sid, name, kind, detail); } catch (e) { /* 기록 실패해도 저장은 됨 */ }
       const key = sid + '|' + kind, t = clock();
       if (body && body.notified) { last.set(key, t); return; }   // 화면이 이미 알림을 보냄 — 이어서 고치는 건 30분 뒤부터
-      if (!notify) return;
+      if (!notify || QUIET.has(kind)) return;
       if (last.has(key) && t - last.get(key) < GAP_MS) return;
       last.set(key, t);
       Promise.resolve().then(() => notify(bossRowId(), `🔔 ${name} — ${LABEL[kind]} 저장${detail ? ` (${detail})` : ''}`, '업데이트')).catch(() => {});
@@ -53,12 +63,20 @@ module.exports = function mountActivity(router, db, { notify, bossRowId, now }) 
   });
 
   // 대표: 오늘(또는 날짜) 업데이트 소식
+  //   ?after=ID → 그 뒤 새 소식만 (오래된 것부터, 화면 팝업용). ?after=0 은 가장 최근 id 만 알려 준다.
   router.get('/activity', (req, res) => {
     if (!req.rsess.isBoss) return res.status(403).json({ error: 'boss_only' });
+    if (req.query.after != null) {
+      const after = Number(req.query.after) || 0;
+      const top = db.prepare("SELECT COALESCE(MAX(id),0) AS m FROM report_activity").get().m;
+      if (after <= 0) return res.json({ last: top, items: [] });
+      const items = db.prepare("SELECT id, at, staff_id, name, kind, detail FROM report_activity WHERE id>? ORDER BY id DESC LIMIT 30").all(after).reverse();
+      return res.json({ last: top, items: items.map(r => ({ ...r, label: LABEL[r.kind] || r.kind })) });
+    }
     const date = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.date || '')) ? String(req.query.date) : null;
     const rows = date
-      ? db.prepare("SELECT at, staff_id, name, kind, detail FROM report_activity WHERE substr(at,1,10)=? ORDER BY id DESC LIMIT 200").all(date)
-      : db.prepare("SELECT at, staff_id, name, kind, detail FROM report_activity ORDER BY id DESC LIMIT 100").all();
+      ? db.prepare("SELECT id, at, staff_id, name, kind, detail FROM report_activity WHERE substr(at,1,10)=? ORDER BY id DESC LIMIT 200").all(date)
+      : db.prepare("SELECT id, at, staff_id, name, kind, detail FROM report_activity ORDER BY id DESC LIMIT 100").all();
     res.json(rows.map(r => ({ ...r, label: LABEL[r.kind] || r.kind })));
   });
 };

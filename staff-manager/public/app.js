@@ -185,6 +185,7 @@ function enterApp() {
   }
   restoreView();
   render();
+  if (state.isBoss && typeof apStart === 'function') apStart();   // 직원 업데이트 팝업 (popup.js)
 }
 
 // ---- 렌더 ----
