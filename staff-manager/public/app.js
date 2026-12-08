@@ -90,7 +90,11 @@ const BOSS_TABS = ['att', 'score', 'home'];   // home = 대표 한눈에 (대표
 //   매니저: 오늘 · 일일보고 · KPI · 더보기 / 트레이너: 오늘 · KPI / 직원: 오늘
 const KPI_SUBS = ['kall', 'kpi', 'mkpi', 'ykpi', 'mscore', 'tkpi'];
 const MORE_LIST = ['rep', 'tomorrow', 'week', 'month', 'hist', 'coach', 'table', 'score'];
+// 대표가 이름 칸에서 직원을 골랐으면 탭은 그 직원 기준 (state.asCtx, viewas.js 가 채움). 'team'(내 직원)은 대표 세션으론 못 열어 뺀다
+function tabCtx() { return (state.isBoss && state.asCtx) ? { isBoss: false, managerSite: state.asCtx.manager_site || null, tkpi: state.asCtx.tkpi || null, as: true } : state; }
 function navList() {
+  const c = tabCtx();
+  if (c.as) return (c.managerSite ? ['today', 'rep', 'kpis', 'more'] : c.tkpi ? ['today', 'kpis'] : ['today']);
   if (state.isBoss) return ['home', 'rep', 'today', 'kpis', 'hist', 'more'];   // 일일보고는 한눈에 옆 (2026-12-07)
   if (state.managerSite) return ['today', 'rep', 'kpis', 'team', 'more'];   // 해야 할 일 · 일일보고 · KPI · 직원 (2026-12-07: 오늘/내일/주간/월간 나누지 않음)
   if (state.tkpi) return ['today', 'kpis'];
@@ -100,7 +104,8 @@ function kpiSubs() { return KPI_SUBS.filter(p => !tabHidden(p)); }
 function moreSubs() {
   const nav = navList();
   // 매니저는 내일·주간·월간으로 나누지 않는다 (해야 할 일 하나)
-  const skip = (!state.isBoss && state.managerSite) ? ['tomorrow', 'week', 'month'] : [];
+  const c = tabCtx();
+  const skip = (!c.isBoss && c.managerSite) ? ['tomorrow', 'week', 'month'] : [];
   return MORE_LIST.filter(p => !nav.includes(p) && !skip.includes(p) && !tabHidden(p));
 }
 function navOf(p) {
@@ -129,6 +134,14 @@ const BOSS_OPT = '__boss__';
 
 // 일일보고 탭은 사장님과 매니저만
 function tabHidden(p) {
+  const c = tabCtx();
+  if (c.as) {   // 대표가 직원을 고름 — 그 직원에게 있는 탭만
+    if (p === 'home' || p === 'team' || p === 'hist' || p === 'att' || p === 'hr' || p === 'year' || p === 'score') return true;
+    if (p === 'kall') return !c.managerSite;
+    if (p === 'tkpi') return !c.tkpi;
+    if (p === 'rep' || p === 'kpi' || p === 'mkpi' || p === 'ykpi' || p === 'mscore' || p === 'coach') return !c.managerSite;
+    return false;
+  }
   if (p === 'home') return !state.isBoss;
   if (p === 'kall') return !(state.isBoss || state.managerSite);
   if (p === 'team') return state.isBoss || !state.managerSite;
@@ -146,7 +159,8 @@ function applyTabVisibility() {
   });
   // 대표의 '오늘'은 직원 현황·지시 화면이라 이름을 '지시'로
   const tb = $('#tabs').querySelector('[data-p="today"]');
-  if (tb) { tb.dataset.i18n = state.isBoss ? 'tabAssign' : (state.managerSite ? 'tabTodo' : 'today'); tb.textContent = t(tb.dataset.i18n); }
+  const tc = tabCtx();   // 대표가 직원을 골랐으면 그 직원이 보는 이름으로
+  if (tb) { tb.dataset.i18n = tc.isBoss ? 'tabAssign' : (tc.managerSite ? 'tabTodo' : 'today'); tb.textContent = t(tb.dataset.i18n); }
   // 감춰진 탭이 선택돼 있으면 오늘로 되돌린다
   if (tabHidden(state.period)) {
     state.period = 'today';
@@ -245,7 +259,7 @@ function restoreView() {
 }
 
 async function render() {
-  if (typeof vaSync === 'function') vaSync();   // 직원 화면 보기 버튼·띠 (viewas.js)
+  if (typeof vaSync === 'function') await vaSync();   // 직원 화면 보기 버튼·띠 + 고른 직원 기준 탭 (viewas.js)
   if (state.period === 'kpis') state.period = state.kpiSub && !tabHidden(state.kpiSub) ? state.kpiSub : (kpiSubs()[0] || 'today');
   if (KPI_SUBS.includes(state.period)) state.kpiSub = state.period;
   saveView();

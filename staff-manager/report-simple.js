@@ -289,6 +289,14 @@ module.exports = function createReportRoutes(db, opts = {}) {
     res.cookie('report_sess', jwt.sign({ staff_id: u.id, name: u.name, isBoss: false, viewAs: true, back }, secret, { expiresIn: '12h' }), COOKIE);
     res.json({ ok: true });
   });
+  // 대표가 이름 칸에서 직원을 고르면 탭 줄을 그 직원 것으로 — 그 직원의 /me 와 같은 정보 (2026-12-08)
+  router.get('/as-ctx', (req, res) => {
+    if (!req.rsess.isBoss) return res.status(403).json({ error: 'boss_only' });
+    const sid = Number(req.query.staff_id);
+    const u = db.prepare("SELECT id, job FROM report_users WHERE id=? AND is_active=1 AND role='staff'").get(sid);
+    if (!u) return res.status(404).json({ error: 'staff_not_found' });
+    res.json({ manager_site: daily.managerSite(sid), job: u.job || null, tkpi: trainerKpi.accessOf({ staff_id: sid, isBoss: false }) });
+  });
   router.post('/view-as/exit', (req, res) => {
     if (!req.rsess.viewAs || !req.rsess.back || !req.rsess.back.isBoss) return res.status(400).json({ error: 'not_viewing' });
     res.cookie('report_sess', jwt.sign(req.rsess.back, secret, { expiresIn: '30d' }), COOKIE);

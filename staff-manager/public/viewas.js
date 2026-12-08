@@ -3,7 +3,25 @@
 // 보기 중: 맨 위 보라색 띠 + 「대표로 돌아가기」. 저장·체크는 서버가 막고(view_only), 누르면 안내가 잠깐 뜬다.
 // 서버 report-simple.js /view-as · /view-as/exit. 함수 이름은 va 로 시작
 
-function vaSync() {
+const vaCtxCache = {};
+async function vaSync() {
+  // 대표가 직원을 골랐으면 그 직원 탭 정보를 불러와 탭 줄을 바꾼다 (직원 현황·내 업무면 대표 탭으로)
+  if (state.isBoss) {
+    const want = (typeof state.targetStaff === 'number' && state.targetStaff !== state.myId) ? state.targetStaff : null;
+    if (want !== (state.asId ?? null)) {
+      let ctx = null;
+      if (want) {
+        ctx = vaCtxCache[want];
+        if (!ctx) {
+          const r = await vaOrigApi(`/as-ctx?staff_id=${want}`).catch(() => null);
+          ctx = r && r.ok ? await r.json() : { manager_site: null, tkpi: null };
+          vaCtxCache[want] = ctx;
+        }
+      }
+      state.asId = want; state.asCtx = ctx;
+      applyTabVisibility();
+    }
+  }
   const btn = document.getElementById('viewAsBtn');
   if (btn) {
     const ok = state.isBoss && typeof state.targetStaff === 'number' && state.targetStaff !== state.myId;
@@ -43,10 +61,10 @@ function vaToast(msg) {
 }
 
 // 보기 중에 저장을 누르면 "보기만" 안내
+const vaOrigApi = api;
 {
-  const vaOrig = api;
   api = async function (pathAndQuery, opts) {
-    const r = await vaOrig(pathAndQuery, opts);
+    const r = await vaOrigApi(pathAndQuery, opts);
     if (r.status === 403 && state.viewAs && !/push/.test(String(pathAndQuery))) vaToast('👁 보기만 하는 중이라 저장되지 않습니다');
     return r;
   };
