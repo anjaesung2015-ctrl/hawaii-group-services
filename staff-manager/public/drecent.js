@@ -24,7 +24,7 @@ const DRC_GM_F = [
 function drcEntry(e) {
   const d = e.data || {};
   const [, m, dd] = String(e.rdate).split('-').map(Number);
-  const where = e.kind === 'gm' ? drcL('총괄', 'Ерөнхий') : t(SITE_KEY[e.site] || 'siteFit');
+  const where = e.kind === 'gm' ? drcL('총매니저 보고', 'Ерөнхий менежерийн тайлан') : t(SITE_KEY[e.site] || 'siteFit');
   const head = `<div class="m" style="color:#374151"><b>${m}/${dd}</b> · <b>${escapeHtml(where)}</b> · ${escapeHtml(e.name)} · ${escapeHtml(String(e.at || '').slice(11, 16))}</div>`;
   const nums = [];
   if (e.kind === 'site') {
@@ -56,8 +56,21 @@ function drcCheckedHtml(list, byName) {
   return `<div style="margin-top:6px;padding:8px 10px;background:#f0fdf4;border-radius:8px"><div class="lbl">✅ ${drcL('오늘 한 일 — 체크한 것 (자동)', 'Өнөөдөр хийсэн ажил — чагталсан (автомат)')} <span class="cnt">${list.length}</span></div>${body}</div>`;
 }
 
-async function drcHtml() {
-  const r = await api('/daily/recent?days=14').catch(() => null);
+// 총매니저 보고 확인 ✓·코멘트 (예전 「총괄 일일보고」 카드에 있던 것). 저장은 gmd.js gmdBind 가 묶는다
+function drcGmBoss(c, date) {
+  if (!c || !state.isBoss) return '';
+  const [, m, d] = date.split('-').map(Number);
+  return `<div class="gmdBoss" style="margin-top:8px;padding-top:8px;border-top:1px dashed #bfdbfe"><div class="lbl">${m}/${d} ${drcL('보고 확인', 'Тайлан шалгах')}</div>` +
+    `<label><input type="checkbox" data-gmdok="${c.staff_id}" ${c.boss_ok ? 'checked' : ''}> ${t('repChecked')}</label>` +
+    `<textarea data-gmdcm="${c.staff_id}" placeholder="${drcL('대표 코멘트', 'Захирлын тайлбар')}">${escapeHtml(c.boss_comment || '')}</textarea></div>`;
+}
+
+async function drcHtml(date) {
+  date = date || kst(0);
+  // 총괄 일일보고는 따로 카드 없이 「미가 총매니저」 카드 안에서 확인·코멘트 (2026-12-09 대표 요청)
+  const [r, gr] = await Promise.all([api('/daily/recent?days=14').catch(() => null), api(`/gm-daily?date=${date}`).catch(() => null)]);
+  const gm = gr && gr.ok ? await gr.json().catch(() => null) : null;
+  const gmCard = id => (gm && gm.cards || []).find(c => c.staff_id === id);
   const j = r && r.ok ? await r.json().catch(() => null) : null;
   if (!j) return '';
   const list = j.items || [];
@@ -85,6 +98,7 @@ async function drcHtml() {
       (fm ? top.map(day).join('') +
         (rest.length ? `<details><summary style="cursor:pointer;color:#2563eb;margin-top:6px">${drcL(`이전 ${rest.length}일 더 보기`, `Өмнөх ${rest.length} өдөр`)}</summary>${rest.map(day).join('')}</details>` : '')
         : '') +   // 없을 때 문구는 안 띄운다 (2026-12-09 대표 요청)
+      drcGmBoss(gmCard(p.id), date) +
       `</div>`;
   };
   return people.map(card).join('');

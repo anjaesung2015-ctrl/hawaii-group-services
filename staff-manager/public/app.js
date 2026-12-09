@@ -1167,7 +1167,7 @@ function collect(box) {
 async function renderDaily() {
   const el = $('#content');
   const date = kst(state.repOffset);
-  const [r, , gmd, drc] = await Promise.all([api(`/daily?date=${date}`), loadGuide(), typeof gmdHtml === 'function' ? gmdHtml(date) : '', (state.isBoss && typeof drcHtml === 'function') ? drcHtml() : '']);   // drc = 매니저별 최근 일일보고 (drecent.js, 대표만)   // gmd = 총괄 일일보고 (gmd.js)
+  const [r, , gmd, drc] = await Promise.all([api(`/daily?date=${date}`), loadGuide(), typeof gmdHtml === 'function' ? gmdHtml(date) : '', (state.isBoss && typeof drcHtml === 'function') ? drcHtml(date) : '']);   // drc = 매니저별 최근 일일보고 (drecent.js, 대표만)   // gmd = 총괄 일일보고 (gmd.js)
   if (r.status === 401) { location.reload(); return; }
   if (!r.ok) { el.innerHTML = `<div class="empty">${t('noEntry')}</div>`; return; }
   const d = await r.json();

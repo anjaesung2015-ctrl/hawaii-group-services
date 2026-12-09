@@ -23,6 +23,7 @@ async function gmdHtml(date) {
   const r = await api(`/gm-daily?date=${date}`).catch(() => null);
   const d = r && r.ok ? await r.json() : null;
   if (!d || !d.show) return '';
+  if (state.isBoss) return '';   // 대표는 「미가 총매니저」 카드(drecent.js)에서 본다 — 2026-12-09 대표 요청
   return d.cards.map(c => {
     const n = c.entries.length;
     const badge = `<span class="badge ${c.boss_ok ? 'on' : ''}">${c.boss_ok ? t('repChecked') : (n || c.by_check) ? t('repSubmitted') : t('repMissing')}</span>`;
@@ -42,7 +43,7 @@ async function gmdHtml(date) {
       body = chkHtml + form + gmdEntriesHtml(c.entries) +
         (c.boss_comment ? `<div class="gmdKv" style="margin-top:8px"><span>${gmdL('대표 코멘트', 'Захирлын тайлбар')}</span>${escapeHtml(c.boss_comment)}</div>` : '');
     }
-    return `<div class="card rep gmdCard"><h3>📝 ${gmdL('총괄 일일보고', 'Ерөнхий тайлан')} — ${escapeHtml(c.name)}${badge}</h3>${body}</div>`;
+    return `<div class="card rep gmdCard"><h3>📝 ${escapeHtml(c.name)} ${gmdL('총매니저', 'Ерөнхий менежер')}${badge}</h3>${body}</div>`;
   }).join('');
 }
 

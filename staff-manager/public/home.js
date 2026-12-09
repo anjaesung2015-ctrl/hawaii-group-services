@@ -54,7 +54,7 @@ async function renderHome() {
     <div style="margin-top:6px">${t('hmAllPct', { p: allPct, a: all[0], b: all[1] })}</div>
     <div class="bar" style="margin-top:6px"><i style="width:${allPct}%"></i></div></div>`;
   // 📋 매니저 일일보고 최근 14일 (drecent.js) — 오늘 보고가 아직 없어도 최근 보고가 바로 보이게
-  if (typeof drcHtml === 'function') h += await drcHtml();
+  if (typeof drcHtml === 'function') h += await drcHtml(date);
   // 🔔 오늘 업데이트 — 누가 언제 무엇을 저장했나 (알림을 놓쳐도 여기 남는다)
   {
     const list = acts || [];
@@ -116,6 +116,7 @@ async function renderHome() {
   h += `<button class="add" data-hmgo="kpis">📊 ${t('hmOpenKpi')}</button>`;
   el.innerHTML = h;
   if (typeof idaBind === 'function') idaBind(el);
+  if (typeof gmdBind === 'function') gmdBind(el, date);   // 미가 총매니저 카드의 보고 확인·코멘트
 
   el.querySelectorAll('[data-hday]').forEach(b => b.onclick = () => {
     const v = Number(b.dataset.hday);
