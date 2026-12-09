@@ -80,7 +80,7 @@ async function drcHtml() {
     const chkN = chk.filter(i => i.date === today).length;
     // 0개일 때는 숨긴다 (2026-12-09 대표: "오늘 체크 0개 지워")
     const badge = (chkN ? `<span class="badge on">✅ ${drcL(`오늘 체크 ${chkN}개`, `Өнөөдөр ${chkN} чагт`)}</span> ` : '') +
-      (todayN ? `<span class="badge on">${drcL('보고 글 ✓', 'Тайлан ✓')}</span>` : chkN ? `<span class="badge on">${drcL('보고 처리 ✓ (체크)', 'Тайлан ✓ (чагт)')}</span>` : `<span class="badge">${drcL('보고 아직', 'Тайлан хараахан')}</span>`);
+      (todayN ? `<span class="badge on">${drcL('보고 글 ✓', 'Тайлан ✓')}</span>` : chkN ? `<span class="badge on">${drcL('보고 처리 ✓ (체크)', 'Тайлан ✓ (чагт)')}</span>` : '');   // 「보고 아직」은 안 띄운다 (2026-12-09 대표 요청)
     return `<div class="card" style="border:2px solid #bfdbfe"><h3>📋 ${escapeHtml(p.name)} <span class="m">${escapeHtml(p.job || '')}</span> ${badge}</h3>` +
       (fm ? top.map(day).join('') +
         (rest.length ? `<details><summary style="cursor:pointer;color:#2563eb;margin-top:6px">${drcL(`이전 ${rest.length}일 더 보기`, `Өмнөх ${rest.length} өдөр`)}</summary>${rest.map(day).join('')}</details>` : '')
