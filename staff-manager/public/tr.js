@@ -1,0 +1,73 @@
+// ---- 자동 번역 (2026-12-09 대표 요청: "일일보고나 글을 남기면 몽골어는 한국어로, 한국어는 몽골어로") ----
+// 화면(#content)에 보이는 글 중 화면 언어와 다른 언어로 적힌 글 바로 밑에 🌐 번역을 붙인다. 원문은 그대로 둔다.
+//   한국어 화면 → 몽골어(키릴) 글 밑에 한국어 / 몽골어 화면 → 한국어 글 밑에 몽골어
+// 입력 칸·버튼·제목줄·작은 글씨 라벨은 건드리지 않는다. 서버 POST /tr 가 번역하고 DB에 캐시한다.
+// 함수 이름은 tr 로 시작 (전역 충돌 방지)
+
+const TR_SKIP = 'textarea,input,select,option,script,style,button,summary,h3,label,.src,.trx,.tag,.badge,.st,.lbl,.hint,.cnt,.daybar,.pushOff,[data-notr]';
+const trCache = new Map();    // 'mn|원문' → 번역 ('' = 번역 실패, 다시 안 부름)
+const trDone = new WeakSet();  // 이미 처리한 글 조각
+let trTimer = null, trBusy = false, trAgain = false;
+
+function trOther(s) { return (typeof LANG !== 'undefined' && LANG === 'mn') ? /[가-힣]/.test(s) : /[Ѐ-ӿ]/.test(s); }
+function trWorth(s) { const v = s.trim(); return v.length >= 8 || (v.length >= 4 && /\s/.test(v)); }   // 이름·짧은 낱말은 번역 안 함
+
+function trCollect(root) {
+  const out = [];
+  if (!root || !document.createTreeWalker) return out;
+  const w = document.createTreeWalker(root, 4 /* NodeFilter.SHOW_TEXT */);
+  let n;
+  while ((n = w.nextNode())) {
+    if (trDone.has(n)) continue;
+    const s = n.nodeValue || '';
+    if (!trOther(s) || !trWorth(s)) continue;
+    const p = n.parentElement;
+    if (!p || p.closest(TR_SKIP)) continue;
+    out.push(n);
+  }
+  return out;
+}
+
+function trPut(node, text) {
+  trDone.add(node);
+  if (!text || !node.parentNode) return;
+  const sp = document.createElement('span');
+  sp.className = 'trx';
+  sp.textContent = '🌐 ' + text;
+  node.parentNode.insertBefore(sp, node.nextSibling);
+}
+
+async function trAuto() {
+  if (trBusy) { trAgain = true; return; }
+  const root = document.getElementById('content');
+  const nodes = trCollect(root);
+  if (!nodes.length) return;
+  trBusy = true;
+  try {
+    const key = s => LANG + '|' + s.trim();
+    const need = [...new Set(nodes.map(n => n.nodeValue.trim()).filter(s => !trCache.has(LANG + '|' + s)))];
+    for (let i = 0; i < need.length; i += 40) {
+      const part = need.slice(i, i + 40);
+      const r = await api('/tr', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ texts: part, to: LANG }) }).catch(() => null);
+      const j = r && r.ok ? await r.json().catch(() => null) : null;
+      if (!j) break;   // 네트워크 실패 — 다음 화면에서 다시 시도
+      for (const s of part) trCache.set(LANG + '|' + s, (j.out && j.out[s]) || '');
+    }
+    for (const n of nodes) {
+      if (!n.isConnected) continue;
+      const k = key(n.nodeValue);
+      if (trCache.has(k)) trPut(n, trCache.get(k));
+    }
+  } finally {
+    trBusy = false;
+    if (trAgain) { trAgain = false; trSoon(); }
+  }
+}
+function trSoon() { clearTimeout(trTimer); trTimer = setTimeout(trAuto, 400); }
+
+// 화면이 바뀔 때마다 (render·팝업·부분 갱신 모두) 다시 훑는다. 붙인 번역은 .trx 라 다시 번역하지 않는다.
+(function trStart() {
+  const root = document.getElementById('content');
+  if (!root || typeof MutationObserver === 'undefined') return;
+  new MutationObserver(trSoon).observe(root, { childList: true, subtree: true });
+})();

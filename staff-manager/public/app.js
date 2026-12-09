@@ -260,11 +260,53 @@ function restoreView() {
   return true;
 }
 
+// ---- 휴대폰 「뒤로」 (2026-12-09 대표 요청: 직원 이름 눌러 보다가 뒤로 누르면 앱이 꺼진다 → 처음 화면으로) ----
+// 화면(탭·사람·날짜)이 바뀔 때마다 브라우저 기록에 한 칸씩 쌓고, 뒤로 누르면 그 전 화면을 다시 그린다.
+let navLast = null, navPopping = false;
+function navKey() { return JSON.stringify({ p: state.period, s: state.targetStaff, d: state.dayOffset || 0, h: state.homeOff || 0, r: state.repOffset || 0, f: !!state.fromHome }); }
+function navRecord() {
+  try {
+    if (typeof history === 'undefined' || !history.pushState) return;
+    const k = navKey();
+    if (k === navLast) return;
+    if (navLast === null || navPopping) history.replaceState({ rv: JSON.parse(k) }, '');
+    else history.pushState({ rv: JSON.parse(k) }, '');
+    navLast = k;
+  } catch (e) { /* 기록 불가 — 무시 */ }
+}
+if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('popstate', (e) => {
+  const v = e.state && e.state.rv;
+  if (!v || $('#appView').style.display === 'none') return;
+  state.period = v.p; state.dayOffset = v.d; state.homeOff = v.h; state.repOffset = v.r; state.fromHome = v.f; state.calDay = null;
+  if (state.isBoss) {
+    state.targetStaff = v.s; state.autoMine = false;
+    const sel = $('#bossStaffSel');
+    if (sel && sel.querySelector(`option[value="${v.s}"]`)) sel.value = String(v.s);
+  }
+  navPopping = true;
+  Promise.resolve(render()).finally(() => { navPopping = false; });
+});
+// 한눈에서 사람·보고를 눌러 들어오면 맨 위에 「← 한눈에로 돌아가기」 (그 사람 탭 줄엔 한눈에 탭이 없어서)
+function homeBackSync() {
+  const b = $('#homeBack');
+  if (!b || !b.style) return;
+  if (state.period === 'home') state.fromHome = false;
+  b.style.display = (state.isBoss && state.fromHome) ? 'block' : 'none';
+}
+if ($('#homeBack')) $('#homeBack').onclick = () => {
+  state.fromHome = false; state.period = 'home'; state.targetStaff = ALL; state.autoMine = false; state.dayOffset = 0; state.calDay = null;
+  const sel = $('#bossStaffSel');
+  if (sel) sel.value = ALL;
+  render();
+};
+
 async function render() {
   if (typeof vaSync === 'function') await vaSync();   // 직원 화면 보기 버튼·띠 + 고른 직원 기준 탭 (viewas.js)
   if (state.period === 'kpis') state.period = state.kpiSub && !tabHidden(state.kpiSub) ? state.kpiSub : (kpiSubs()[0] || 'today');
   if (KPI_SUBS.includes(state.period)) state.kpiSub = state.period;
   saveView();
+  homeBackSync();
+  navRecord();
   if (!state.isBoss && BOSS_TABS.includes(state.period)) { state.period = 'today'; applyTabVisibility(); }
   syncActiveTab();
   fillSubNav();

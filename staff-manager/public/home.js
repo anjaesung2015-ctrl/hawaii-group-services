@@ -14,7 +14,10 @@ function hmIsMgr(job) { return /매니저/.test(String(job || '')); }
 
 async function renderHome() {
   const el = $('#content');
-  const date = kst();
+  // ‹ › 로 지난 날을 넘겨 본다 (2026-12-09 대표 요청: "오늘이 지나가도 전에 했던 것을 볼 수 있게")
+  state.homeOff = Math.min(0, state.homeOff || 0);
+  const off = state.homeOff;
+  const date = kst(off);
   const month = date.slice(0, 7);
   el.innerHTML = `<div class="empty">…</div>`;
   const get = p => api(p).then(r => r.status === 401 ? (location.reload(), null) : (r.ok ? r.json() : null)).catch(() => null);
@@ -46,7 +49,8 @@ async function renderHome() {
   const zero = ppl.filter(p => p.total && p.done === 0).map(p => p.name);
   if (zero.length) alerts.push(t('hmZero', { names: zero.join(', ') }));
 
-  let h = `<div class="card"><b style="font-size:17px">📅 ${t('dayFmt', { m, d, w: dow })}</b>
+  let h = `<div class="card"><div class="daybar${off ? ' past' : ''}" style="margin:0"><button data-hday="-1">‹</button><b style="font-size:17px">📅 ${t('dayFmt', { m, d, w: dow })}</b>` +
+    `<button data-hday="1"${off ? '' : ' disabled style="opacity:.3"'}>›</button>${off ? `<button class="back" data-hday="0">${t('goToday')}</button>` : ''}</div>
     <div style="margin-top:6px">${t('hmAllPct', { p: allPct, a: all[0], b: all[1] })}</div>
     <div class="bar" style="margin-top:6px"><i style="width:${allPct}%"></i></div></div>`;
   // 🔔 오늘 업데이트 — 누가 언제 무엇을 저장했나 (알림을 놓쳐도 여기 남는다)
@@ -54,7 +58,7 @@ async function renderHome() {
     const list = acts || [];
     const seen = new Set(), uniq = [];
     for (const a of list) { const k = a.name + '|' + a.kind; if (seen.has(k)) continue; seen.add(k); uniq.push(a); }   // 같은 사람·같은 화면은 마지막 것만
-    h += `<div class="card" style="border:2px solid #a7f3d0"><h3>🔔 ${t('hmActTitle')} <span class="cnt">${uniq.length}</span></h3>` +
+    h += `<div class="card" style="border:2px solid #a7f3d0"><h3>🔔 ${t(off ? 'hmActPast' : 'hmActTitle')} <span class="cnt">${uniq.length}</span></h3>` +
       (uniq.length ? uniq.slice(0, 20).map(a => `<div class="mtd ok" style="color:#111827"><span><b>${escapeHtml(a.at.slice(11, 16))}</b> ${escapeHtml(a.name)} — ${escapeHtml(t('act_' + a.kind) || a.label)}${a.detail ? ` <span class="m">(${escapeHtml(a.detail)})</span>` : ''}</span>` +
         `${['daily', 'weekly', 'month', 'year', 'score', 'trainer'].includes(a.kind) ? `<button data-hmgo="${{ daily: 'rep', weekly: 'kpi', month: 'mkpi', year: 'ykpi', score: 'mscore', trainer: 'tkpi' }[a.kind]}">${t('bcSee')}</button>` : ''}</div>`).join('')
         : `<div class="m">${t('hmActNone')}</div>`) + `</div>`;
@@ -109,12 +113,18 @@ async function renderHome() {
   el.innerHTML = h;
   if (typeof idaBind === 'function') idaBind(el);
 
-  el.querySelectorAll('[data-hmgo]').forEach(b => b.onclick = () => { state.period = b.dataset.hmgo; render(); });
+  el.querySelectorAll('[data-hday]').forEach(b => b.onclick = () => {
+    const v = Number(b.dataset.hday);
+    state.homeOff = v === 0 ? 0 : Math.min(0, off + v);
+    render();
+  });
+  // 한눈에서 다른 화면으로 가면 「← 한눈에」 버튼이 보인다 (app.js homeBackSync) — 그날 날짜 그대로 연다
+  el.querySelectorAll('[data-hmgo]').forEach(b => b.onclick = () => { state.fromHome = true; state.repOffset = off; state.period = b.dataset.hmgo; render(); });
   el.querySelectorAll('[data-hmp]').forEach(tr => tr.onclick = () => {
     const sel = $('#bossStaffSel');
     const id = tr.dataset.hmp;
     if (sel && sel.querySelector(`option[value="${id}"]`)) { sel.value = id; state.targetStaff = Number(id); }
-    state.period = 'today'; state.dayOffset = 0;
+    state.period = 'today'; state.dayOffset = off; state.fromHome = true;
     render();
   });
 }

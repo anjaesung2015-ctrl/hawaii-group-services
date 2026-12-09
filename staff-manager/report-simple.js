@@ -155,7 +155,44 @@ module.exports = function createReportRoutes(db, opts = {}) {
     return out;
   }
 
-  const icols = db.prepare("PRAGMA table_info(report_items)").all().map(c => c.name);
+  // 글을 줄(긴 줄은 문장) 단위로 쪼갠다 — 번역기가 긴 글(500자+)을 못 받고, 같은 줄은 캐시로 재사용된다
+  function trPieces(text) {
+    const out = [];
+    for (const line of String(text).split('\n')) {
+      if (line.length <= 450) { out.push(line); continue; }
+      let buf = '';
+      for (const s of line.split(/(?<=[.!?。])\s+/)) {
+        if (buf && (buf + ' ' + s).length > 450) { out.push(buf); buf = ''; }
+        buf = buf ? buf + ' ' + s : s;
+        while (buf.length > 450) { out.push(buf.slice(0, 450)); buf = buf.slice(450); }
+      }
+      if (buf) out.push(buf);
+    }
+    return out;
+  }
+
+  // 화면 어디서든 쓰는 자동 번역 (2026-12-09 대표 요청: 일일보고·글을 몽골어↔한국어 자동번역)
+  // POST /tr {texts:[...], to:'ko'|'mn'} → {out:{원문: 번역}}. 다른 언어로 적힌 글만 번역, 실패한 글은 빠진다.
+  async function trHandler(req, res) {
+    const to = req.body && req.body.to;
+    if (!LANGS.includes(to)) return res.status(400).json({ error: 'bad_lang' });
+    const texts = (Array.isArray(req.body.texts) ? req.body.texts : [])
+      .filter(s => typeof s === 'string' && s.trim()).map(s => s.slice(0, 4000)).slice(0, 60);
+    const plan = texts.map(s => ({ s, parts: trPieces(s) }));
+    const all = [];
+    for (const p of plan) for (const x of p.parts) if (x.trim() && srcLang(x) && srcLang(x) !== to) all.push(x.trim());
+    let tr = new Map();
+    try { tr = await translateAll(all.slice(0, 300), to); } catch (e) { /* 번역 실패 — 원문 그대로 */ }
+    const out = {};
+    for (const p of plan) {
+      let any = false;
+      const lines = p.parts.map(x => { const k = x.trim(); if (tr.has(k)) { any = true; return tr.get(k); } return x; });
+      if (any) out[p.s] = lines.join('\n');
+    }
+    res.json({ out });
+  }
+
+  const icols =db.prepare("PRAGMA table_info(report_items)").all().map(c => c.name);
   if (!icols.includes('from_boss')) db.exec("ALTER TABLE report_items ADD COLUMN from_boss INTEGER NOT NULL DEFAULT 0");
   // 누가 보낸 지시인지 (2026-12-07~): NULL = 대표(예전 기록 포함), 숫자 = 지시를 보낸 매니저·총매니저 id
   if (!icols.includes('asg_by')) db.exec("ALTER TABLE report_items ADD COLUMN asg_by INTEGER");
@@ -248,7 +285,7 @@ module.exports = function createReportRoutes(db, opts = {}) {
     try { req.rsess = jwt.verify(t, secret); }
     catch (e) { return res.status(401).json({ error: 'session_expired' }); }
     // 대표가 「직원 화면으로 보기」 중이면 보기만 — 저장·체크·출근·알림 등록 전부 막는다 (push·attendance·alarm 도 이 라우터를 먼저 지난다)
-    if (req.rsess.viewAs && req.method !== 'GET' && req.path !== '/view-as/exit') return res.status(403).json({ error: 'view_only' });
+    if (req.rsess.viewAs && req.method !== 'GET' && req.path !== '/view-as/exit' && req.path !== '/tr') return res.status(403).json({ error: 'view_only' });
     next();
   }
 
@@ -267,6 +304,7 @@ module.exports = function createReportRoutes(db, opts = {}) {
   }
 
   router.use(requireSess);
+  router.post('/tr', trHandler);   // 자동 번역 (로그인 필요)
   // 업데이트 소식 — 직원·매니저가 보고·KPI를 저장하면 기록 + 대표 알림 (activity.js)
   require('./activity')(router, db, { notify: opts.notify, bossRowId });
 
