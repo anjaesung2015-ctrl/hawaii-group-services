@@ -84,7 +84,7 @@ async function drcHtml() {
     return `<div class="card" style="border:2px solid #bfdbfe"><h3>📋 ${escapeHtml(p.name)} <span class="m">${escapeHtml(p.job || '')}</span> ${badge}</h3>` +
       (fm ? top.map(day).join('') +
         (rest.length ? `<details><summary style="cursor:pointer;color:#2563eb;margin-top:6px">${drcL(`이전 ${rest.length}일 더 보기`, `Өмнөх ${rest.length} өдөр`)}</summary>${rest.map(day).join('')}</details>` : '')
-        : `<div class="m">${drcL('최근 14일 동안 체크한 것도, 올린 보고도 없습니다.', 'Сүүлийн 14 хоногт чагт ч, тайлан ч алга.')}</div>`) +
+        : '') +   // 없을 때 문구는 안 띄운다 (2026-12-09 대표 요청)
       `</div>`;
   };
   return people.map(card).join('');
