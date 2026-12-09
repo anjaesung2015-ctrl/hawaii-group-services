@@ -1138,7 +1138,8 @@ async function uploadRepPhotos(node, date, files, have) {
 }
 function bossBox(kind, site, r) {
   return `<label class="ok"><input type="checkbox" data-bok="${escapeHtml(site)}" ${r.boss_ok ? 'checked' : ''}>${t(kind === 'w' ? 'kpiApprove' : 'repBossOk')}</label>` +
-    `<label style="display:block;font-size:12px;color:#6b7280">${t('repBossComment')}<textarea data-bcm="${escapeHtml(site)}" style="width:100%;min-height:50px;padding:8px;border:1px solid #d1d5db;border-radius:8px;font-family:inherit;box-sizing:border-box">${escapeHtml(r.boss_comment || '')}</textarea></label>`;
+    `<label style="display:block;font-size:12px;color:#6b7280">${t('repBossComment')}<textarea data-bcm="${escapeHtml(site)}" style="width:100%;min-height:50px;padding:8px;border:1px solid #d1d5db;border-radius:8px;font-family:inherit;box-sizing:border-box">${escapeHtml(r.boss_comment || '')}</textarea></label>` +
+    `<button class="save" data-bsave="${escapeHtml(site)}">💾 ${t('save')}</button><span class="m bMsg" style="margin-left:8px"></span>`;   // 대표 확인 저장 버튼 (2026-12-09)
 }
 function repView(site, r, date, fields) {
   if (!r) return `<div class="empty">${t('repNone')}</div>`;
@@ -1252,6 +1253,16 @@ function bindBoss(el, url, extra) {
   el.querySelectorAll('[data-bcm]').forEach(c => c.onblur = () =>
     api(url, { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ site: c.dataset.bcm, ...extra, boss_comment: c.value }) }).then(flashSaved));
+  el.querySelectorAll('[data-bsave]').forEach(b => b.onclick = async () => {
+    const site = b.dataset.bsave, card = b.closest('.card') || el;
+    const ok = card.querySelector(`[data-bok="${CSS.escape(site)}"]`), cm = card.querySelector(`[data-bcm="${CSS.escape(site)}"]`), msg = b.nextElementSibling;
+    b.disabled = true;
+    const r = await api(url, { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ site, ...extra, boss_ok: !!(ok && ok.checked), boss_comment: cm ? cm.value : '' }) }).catch(() => null);
+    b.disabled = false;
+    if (msg) { msg.textContent = r && r.ok ? '✅ ' + t('svDone', { at: nowHM() }) : '⚠ ' + t('loginFail'); msg.style.color = r && r.ok ? '#16a34a' : '#dc2626'; }
+    if (r && r.ok) flashSaved();
+  });
 }
 
 // ---- 주간 KPI (월: 목표·핵심 과제 3개 → 대표 승인 / 토: 주간 결산) ----

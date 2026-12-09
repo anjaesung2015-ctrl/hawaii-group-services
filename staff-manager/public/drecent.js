@@ -63,7 +63,8 @@ function drcGmBoss(c, date) {
   const [, m, d] = date.split('-').map(Number);
   return `<div class="gmdBoss" style="margin-top:8px;padding-top:8px;border-top:1px dashed #bfdbfe"><div class="lbl">${m}/${d} ${drcL('보고 확인', 'Тайлан шалгах')}</div>` +
     `<label><input type="checkbox" data-gmdok="${c.staff_id}" ${c.boss_ok ? 'checked' : ''}> ${t('repChecked')}</label>` +
-    `<textarea data-gmdcm="${c.staff_id}" placeholder="${drcL('대표 코멘트', 'Захирлын тайлбар')}">${escapeHtml(c.boss_comment || '')}</textarea></div>`;
+    `<textarea data-gmdcm="${c.staff_id}" placeholder="${drcL('대표 코멘트', 'Захирлын тайлбар')}">${escapeHtml(c.boss_comment || '')}</textarea>` +
+    `<button class="save" data-gmdbsave="${c.staff_id}">💾 ${drcL('저장', 'Хадгалах')}</button><span class="m gmdBMsg" style="margin-left:8px"></span></div>`;
 }
 
 async function drcHtml(date) {
@@ -76,7 +77,7 @@ async function drcHtml(date) {
   if (!j) return '';
   const list = j.items || [];
   // 2026-12-09 대표 요청: "미가·구엔·톨가는 따로 보이게" — 사람마다 카드 하나 (보고 없어도 카드는 보임)
-  const people = (j.managers || []).map(m => ({ id: m.id, name: m.name, job: m.job }));
+  const people = (j.managers || []).map(m => ({ id: m.id, name: m.name, job: m.job, checked: m.checked || [] }));   // checked 빠뜨려 체크가 안 보이던 버그 (2026-12-09)
   for (const e of list) if (!people.some(p => p.id === e.staff_id)) people.push({ id: e.staff_id, name: e.name, job: '' });
   const today = kst(0);
   const card = p => {

@@ -33,7 +33,8 @@ async function gmdHtml(date) {
     if (state.isBoss) {
       body = chkHtml + (n ? gmdEntriesHtml(c.entries) : (c.by_check ? '' : `<div class="m">${gmdL('아직 보고가 없습니다', 'Тайлан ирээгүй')}</div>`)) +
         `<div class="gmdBoss"><label><input type="checkbox" data-gmdok="${c.staff_id}" ${c.boss_ok ? 'checked' : ''}> ${t('repChecked')}</label>` +
-        `<textarea data-gmdcm="${c.staff_id}" placeholder="${gmdL('대표 코멘트', 'Захирлын тайлбар')}">${escapeHtml(c.boss_comment)}</textarea></div>`;
+        `<textarea data-gmdcm="${c.staff_id}" placeholder="${gmdL('대표 코멘트', 'Захирлын тайлбар')}">${escapeHtml(c.boss_comment)}</textarea>` +
+        `<button class="save" data-gmdbsave="${c.staff_id}">💾 ${gmdL('저장', 'Хадгалах')}</button><span class="m gmdBMsg" style="margin-left:8px"></span></div>`;
     } else {
       const form = d.writable
         ? `<div class="hint">${gmdL('적은 칸만 저장되고, 저장할 때마다 아래 목록에 쌓입니다. 21:00 전에 보내 주세요.', 'Бичсэн хэсэг л хадгалагдаж, доор нэмэгдэнэ. 21:00-аас өмнө илгээнэ үү.')}</div>` +
@@ -73,4 +74,14 @@ function gmdBind(el, date) {
     body: JSON.stringify({ date, staff_id: Number(sid), ...extra }) });
   el.querySelectorAll('[data-gmdok]').forEach(c => c.onchange = () => patchBoss(c.dataset.gmdok, { boss_ok: c.checked }).then(render));
   el.querySelectorAll('[data-gmdcm]').forEach(c => c.onblur = () => patchBoss(c.dataset.gmdcm, { boss_comment: c.value }).then(flashSaved));
+  // 대표 확인 「저장」 버튼 — 확인 ✓와 코멘트를 한 번에 (2026-12-09 대표 요청)
+  el.querySelectorAll('[data-gmdbsave]').forEach(b => b.onclick = async () => {
+    const box = b.closest('.gmdBoss');
+    const ok = box.querySelector('[data-gmdok]'), cm = box.querySelector('[data-gmdcm]'), msg = box.querySelector('.gmdBMsg');
+    b.disabled = true;
+    const r = await patchBoss(b.dataset.gmdbsave, { boss_ok: !!(ok && ok.checked), boss_comment: cm ? cm.value : '' }).catch(() => null);
+    b.disabled = false;
+    if (msg) { msg.textContent = r && r.ok ? '✅ ' + gmdL('저장됨', 'Хадгалсан') + ' ' + nowHM() : '⚠ ' + gmdL('저장 실패 — 다시 눌러 주세요', 'Хадгалж чадсангүй'); msg.style.color = r && r.ok ? '#16a34a' : '#dc2626'; }
+    if (r && r.ok) flashSaved();
+  });
 }
