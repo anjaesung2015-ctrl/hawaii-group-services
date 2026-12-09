@@ -54,7 +54,7 @@ async function renderHome() {
     <div style="margin-top:6px">${t('hmAllPct', { p: allPct, a: all[0], b: all[1] })}</div>
     <div class="bar" style="margin-top:6px"><i style="width:${allPct}%"></i></div></div>`;
   // 📋 매니저 일일보고 최근 14일 (drecent.js) — 오늘 보고가 아직 없어도 최근 보고가 바로 보이게
-  if (typeof drcHtml === 'function') h += await drcHtml(date);
+  if (typeof drcHtml === 'function') h += await drcHtml(date, { noDone: true });   // 오늘 한 일은 일일보고 탭에서만
   // 🔔 오늘 업데이트 — 누가 언제 무엇을 저장했나 (알림을 놓쳐도 여기 남는다)
   {
     const list = acts || [];
@@ -86,11 +86,9 @@ async function renderHome() {
         <div><div class="lbl">${t('hmMonthSales')}</div><b>${msales ? `${hmMoney(msales.actual)} / ${hmMoney(msales.target)}${msales.rate != null ? ` · ${msales.rate}%` : ''}` : '-'}</b></div>
         ${sum ? `<div><div class="lbl">${t('hmMonthKpi')}</div><span class="st ok">✅ ${sum.ok}</span> <span class="st warn">⚠ ${sum.warn}</span> <span class="st bad">❌ ${sum.bad}</span></div>` : ''}
       </div>
-      ${r && r.main_work ? `<div class="lbl" style="margin-top:6px">${t('repS_main_work')}</div><div class="hm-txt">${escapeHtml(cut(r.main_work))}</div>` : ''}
       ${r && r.issues ? `<div class="lbl" style="margin-top:6px">⚠ ${t('repS_issues')}</div><div class="hm-txt">${escapeHtml(cut(r.issues))}</div>` : ''}
       ${r && r.tomorrow ? `<div class="lbl" style="margin-top:6px">${t('repS_tomorrow')}</div><div class="hm-txt">${escapeHtml(cut(r.tomorrow))}</div>` : ''}
       ${ok ? '' : `<div class="hm-txt" style="color:#b91c1c">${t('hmNoDailyYet')}</div>`}
-      ${typeof drcCheckedHtml === 'function' ? drcCheckedHtml(s.checked, true) : ''}
       <button class="add" data-hmgo="rep" style="margin-top:8px">${t('hmOpenDaily')}</button></div>`;
   }
 

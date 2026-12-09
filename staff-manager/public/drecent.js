@@ -68,7 +68,8 @@ function drcGmBoss(c, date) {
     `<button class="save" data-gmdbsave="${c.staff_id}">💾 ${drcL('저장', 'Хадгалах')}</button><span class="m gmdBMsg" style="margin-left:8px"></span></div>`;
 }
 
-async function drcHtml(date) {
+async function drcHtml(date, opt) {
+  opt = opt || {};   // opt.noDone: 「오늘 한 일」(체크한 것) 빼고 — 한눈에용 (2026-12-09 대표: "오늘 한 일은 일일보고에서만")
   date = date || kst(0);
   // 총괄 일일보고는 따로 카드 없이 「미가 총매니저」 카드 안에서 확인·코멘트 (2026-12-09 대표 요청)
   const [r, gr] = await Promise.all([api('/daily/recent?days=14').catch(() => null), api(`/gm-daily?date=${date}`).catch(() => null)]);
@@ -86,9 +87,9 @@ async function drcHtml(date) {
     const chk = p.checked || [];
     const todayN = mine.filter(e => e.rdate === today).length;
     // 날짜마다: 체크한 할 일(자동) + 그날 올린 보고
-    const dates = [...new Set([...mine.map(e => e.rdate), ...chk.map(i => i.date)])].sort().reverse();
+    const dates = [...new Set([...mine.map(e => e.rdate), ...(opt.noDone ? [] : chk.map(i => i.date))])].sort().reverse();
     const day = dt => { const [, m, dd] = dt.split('-').map(Number);
-      return `<div style="padding:8px 0;border-top:1px solid #e5e7eb"><b>📅 ${m}/${dd}</b>` + drcCheckedHtml(chk.filter(i => i.date === dt), false, true) +
+      return `<div style="padding:8px 0;border-top:1px solid #e5e7eb"><b>📅 ${m}/${dd}</b>` + (opt.noDone ? '' : drcCheckedHtml(chk.filter(i => i.date === dt), false, true)) +
         mine.filter(e => e.rdate === dt).map(drcEntry).join('') + `</div>`; };
     const top = dates.slice(0, 2), rest = dates.slice(2);
     const fm = mine.length || chk.length;
