@@ -63,7 +63,8 @@ function drcGmBoss(c, date) {
   const [, m, d] = date.split('-').map(Number);
   return `<div class="gmdBoss" style="margin-top:8px;padding-top:8px;border-top:1px dashed #bfdbfe"><div class="lbl">${m}/${d} ${drcL('보고 확인', 'Тайлан шалгах')}</div>` +
     `<label><input type="checkbox" data-gmdok="${c.staff_id}" ${c.boss_ok ? 'checked' : ''}> ${t('repChecked')}</label>` +
-    `<textarea data-gmdcm="${c.staff_id}" placeholder="${drcL('대표 코멘트', 'Захирлын тайлбар')}">${escapeHtml(c.boss_comment || '')}</textarea>` +
+    (c.boss_comment ? `<div class="hm-txt" style="white-space:pre-wrap;margin:4px 0">💬 ${escapeHtml(c.boss_comment)}</div>` : '') +   // 저장한 코멘트는 글로, 칸은 빈 칸
+    `<textarea data-gmdcm="${c.staff_id}" data-prev="${escapeHtml(c.boss_comment || '')}" placeholder="${drcL('대표 코멘트', 'Захирлын тайлбар')}"></textarea>` +
     `<button class="save" data-gmdbsave="${c.staff_id}">💾 ${drcL('저장', 'Хадгалах')}</button><span class="m gmdBMsg" style="margin-left:8px"></span></div>`;
 }
 

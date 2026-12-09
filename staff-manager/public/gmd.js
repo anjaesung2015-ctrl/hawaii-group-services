@@ -33,7 +33,7 @@ async function gmdHtml(date) {
     if (state.isBoss) {
       body = chkHtml + (n ? gmdEntriesHtml(c.entries) : (c.by_check ? '' : `<div class="m">${gmdL('아직 보고가 없습니다', 'Тайлан ирээгүй')}</div>`)) +
         `<div class="gmdBoss"><label><input type="checkbox" data-gmdok="${c.staff_id}" ${c.boss_ok ? 'checked' : ''}> ${t('repChecked')}</label>` +
-        `<textarea data-gmdcm="${c.staff_id}" placeholder="${gmdL('대표 코멘트', 'Захирлын тайлбар')}">${escapeHtml(c.boss_comment)}</textarea>` +
+        `<textarea data-gmdcm="${c.staff_id}" data-prev="${escapeHtml(c.boss_comment || '')}" placeholder="${gmdL('대표 코멘트', 'Захирлын тайлбар')}"></textarea>` +
         `<button class="save" data-gmdbsave="${c.staff_id}">💾 ${gmdL('저장', 'Хадгалах')}</button><span class="m gmdBMsg" style="margin-left:8px"></span></div>`;
     } else {
       const form = d.writable
@@ -73,15 +73,14 @@ function gmdBind(el, date) {
   const patchBoss = (sid, extra) => api('/gm-daily/boss', { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ date, staff_id: Number(sid), ...extra }) });
   el.querySelectorAll('[data-gmdok]').forEach(c => c.onchange = () => patchBoss(c.dataset.gmdok, { boss_ok: c.checked }).then(render));
-  el.querySelectorAll('[data-gmdcm]').forEach(c => c.onblur = () => patchBoss(c.dataset.gmdcm, { boss_comment: c.value }).then(flashSaved));
   // 대표 확인 「저장」 버튼 — 확인 ✓와 코멘트를 한 번에 (2026-12-09 대표 요청)
   el.querySelectorAll('[data-gmdbsave]').forEach(b => b.onclick = async () => {
     const box = b.closest('.gmdBoss');
     const ok = box.querySelector('[data-gmdok]'), cm = box.querySelector('[data-gmdcm]'), msg = box.querySelector('.gmdBMsg');
     b.disabled = true;
-    const r = await patchBoss(b.dataset.gmdbsave, { boss_ok: !!(ok && ok.checked), boss_comment: cm ? cm.value : '' }).catch(() => null);
+    const r = await patchBoss(b.dataset.gmdbsave, { boss_ok: !!(ok && ok.checked), ...(typeof bossCmBody === 'function' ? bossCmBody(cm) : {}) }).catch(() => null);
     b.disabled = false;
-    if (msg) { msg.textContent = r && r.ok ? '✅ ' + gmdL('저장됨', 'Хадгалсан') + ' ' + nowHM() : '⚠ ' + gmdL('저장 실패 — 다시 눌러 주세요', 'Хадгалж чадсангүй'); msg.style.color = r && r.ok ? '#16a34a' : '#dc2626'; }
-    if (r && r.ok) flashSaved();
+    if (r && r.ok) { flashSaved(); render(); return; }   // 다시 그리면 칸은 비고 코멘트는 글로 보인다
+    if (msg) { msg.textContent = '⚠ ' + gmdL('저장 실패 — 다시 눌러 주세요', 'Хадгалж чадсангүй'); msg.style.color = '#dc2626'; }
   });
 }

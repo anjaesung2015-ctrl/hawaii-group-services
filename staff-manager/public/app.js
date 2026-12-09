@@ -1138,7 +1138,9 @@ async function uploadRepPhotos(node, date, files, have) {
 }
 function bossBox(kind, site, r) {
   return `<label class="ok"><input type="checkbox" data-bok="${escapeHtml(site)}" ${r.boss_ok ? 'checked' : ''}>${t(kind === 'w' ? 'kpiApprove' : 'repBossOk')}</label>` +
-    `<label style="display:block;font-size:12px;color:#6b7280">${t('repBossComment')}<textarea data-bcm="${escapeHtml(site)}" style="width:100%;min-height:50px;padding:8px;border:1px solid #d1d5db;border-radius:8px;font-family:inherit;box-sizing:border-box">${escapeHtml(r.boss_comment || '')}</textarea></label>` +
+    // 저장한 코멘트는 위에 글로 남고, 적는 칸은 늘 빈 칸 — 저장하면 지워진다 (2026-12-09 대표 요청)
+    (r.boss_comment ? `<div class="kv"><span>${t('repBossComment')}</span><div style="white-space:pre-wrap">${escapeHtml(r.boss_comment)}</div></div>` : '') +
+    `<label style="display:block;font-size:12px;color:#6b7280">${t('repBossComment')}<textarea data-bcm="${escapeHtml(site)}" data-prev="${escapeHtml(r.boss_comment || '')}" style="width:100%;min-height:50px;padding:8px;border:1px solid #d1d5db;border-radius:8px;font-family:inherit;box-sizing:border-box"></textarea></label>` +
     `<button class="save" data-bsave="${escapeHtml(site)}">💾 ${t('save')}</button><span class="m bMsg" style="margin-left:8px"></span>`;   // 대표 확인 저장 버튼 (2026-12-09)
 }
 function repView(site, r, date, fields) {
@@ -1246,22 +1248,26 @@ async function renderDaily() {
     api('/daily/gm', { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ site: c.dataset.gcm, date, gm_comment: c.value }) }).then(flashSaved));
 }
+// 대표 코멘트: 새로 적은 글을 예전 코멘트 밑에 붙인다. 칸이 비었으면 코멘트는 그대로 둔다
+function bossCmBody(cm) {
+  const txt = cm ? cm.value.trim() : '';
+  if (!txt) return {};
+  const prev = (cm.dataset.prev || '').trim();
+  return { boss_comment: prev ? prev + '\n' + txt : txt };
+}
 function bindBoss(el, url, extra) {
   el.querySelectorAll('[data-bok]').forEach(c => c.onchange = () =>
     api(url, { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ site: c.dataset.bok, ...extra, boss_ok: c.checked }) }).then(render));
-  el.querySelectorAll('[data-bcm]').forEach(c => c.onblur = () =>
-    api(url, { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ site: c.dataset.bcm, ...extra, boss_comment: c.value }) }).then(flashSaved));
   el.querySelectorAll('[data-bsave]').forEach(b => b.onclick = async () => {
     const site = b.dataset.bsave, card = b.closest('.card') || el;
     const ok = card.querySelector(`[data-bok="${CSS.escape(site)}"]`), cm = card.querySelector(`[data-bcm="${CSS.escape(site)}"]`), msg = b.nextElementSibling;
     b.disabled = true;
     const r = await api(url, { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ site, ...extra, boss_ok: !!(ok && ok.checked), boss_comment: cm ? cm.value : '' }) }).catch(() => null);
+      body: JSON.stringify({ site, ...extra, boss_ok: !!(ok && ok.checked), ...bossCmBody(cm) }) }).catch(() => null);
     b.disabled = false;
-    if (msg) { msg.textContent = r && r.ok ? '✅ ' + t('svDone', { at: nowHM() }) : '⚠ ' + t('loginFail'); msg.style.color = r && r.ok ? '#16a34a' : '#dc2626'; }
-    if (r && r.ok) flashSaved();
+    if (r && r.ok) { flashSaved(); render(); return; }   // 다시 그리면 적은 칸은 비고, 코멘트는 위에 글로 보인다
+    if (msg) { msg.textContent = '⚠ ' + t('loginFail'); msg.style.color = '#dc2626'; }
   });
 }
 
