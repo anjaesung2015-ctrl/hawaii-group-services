@@ -71,3 +71,27 @@ function trSoon() { clearTimeout(trTimer); trTimer = setTimeout(trAuto, 400); }
   if (!root || typeof MutationObserver === 'undefined') return;
   new MutationObserver(trSoon).observe(root, { childList: true, subtree: true });
 })();
+
+// ---- 새 버전 자동 새로 고침 (2026-12-09: 앱을 켜 둔 채 새 버전이 올라가면 옛 화면이 남아 "체크했는데 없다"로 보였다) ----
+// 2분마다 + 앱으로 돌아올 때 첫 화면(index.html)의 app.js?v= 를 확인해 바뀌었으면 다시 불러온다. 글 쓰는 중이면 기다린다.
+(function verWatch() {
+  if (typeof fetch === 'undefined' || !document.querySelector) return;
+  const cur = (document.querySelector('script[src*="app.js?v="]') || {}).src || '';
+  const mine = (cur.match(/app.js?v=([w]+)/) || [])[1];
+  if (!mine) return;
+  let checking = false;
+  async function check() {
+    if (checking || document.hidden) return;
+    checking = true;
+    try {
+      const html = await fetch('./?vc=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '');
+      const live = (html.match(/app.js?v=([w]+)/) || [])[1];
+      // 쓰는 중이거나 저장 안 한 글이 칸에 남아 있으면 새로 고치지 않는다 (글이 날아가면 안 됨)
+      const typing = document.querySelector('textarea:focus, input:focus') || [...document.querySelectorAll('textarea')].some(t => t.value.trim());
+      if (live && live !== mine && !typing) location.reload();
+    } catch (e) { /* 네트워크 실패 — 다음에 다시 */ }
+    checking = false;
+  }
+  setInterval(check, 120000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+})();

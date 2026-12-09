@@ -76,11 +76,14 @@ async function drcHtml() {
         mine.filter(e => e.rdate === dt).map(drcEntry).join('') + `</div>`; };
     const top = dates.slice(0, 2), rest = dates.slice(2);
     const fm = mine.length || chk.length;
-    const badge = todayN ? `<span class="badge on">${drcL('오늘 보고 ✓', 'Өнөөдөр ✓')}</span>` : `<span class="badge">${drcL('오늘 아직', 'Өнөөдөр хараахан')}</span>`;
+    // 오늘 체크 개수와 보고 글을 따로 보여 준다 ("오늘 아직"만 있으면 아무것도 안 한 걸로 보인다 — 2026-12-09)
+    const chkN = chk.filter(i => i.date === today).length;
+    const badge = `<span class="badge ${chkN ? 'on' : ''}">✅ ${drcL(`오늘 체크 ${chkN}개`, `Өнөөдөр ${chkN} чагт`)}</span> ` +
+      (todayN ? `<span class="badge on">${drcL('보고 글 ✓', 'Тайлан ✓')}</span>` : `<span class="badge">${drcL('보고 글 아직', 'Тайлан хараахан')}</span>`);
     return `<div class="card" style="border:2px solid #bfdbfe"><h3>📋 ${escapeHtml(p.name)} <span class="m">${escapeHtml(p.job || '')}</span> ${badge}</h3>` +
       (fm ? top.map(day).join('') +
         (rest.length ? `<details><summary style="cursor:pointer;color:#2563eb;margin-top:6px">${drcL(`이전 ${rest.length}일 더 보기`, `Өмнөх ${rest.length} өдөр`)}</summary>${rest.map(day).join('')}</details>` : '')
-        : `<div class="m">${drcL('최근 14일 동안 올린 일일보고가 없습니다.', 'Сүүлийн 14 хоногт тайлан ирээгүй.')}</div>`) +
+        : `<div class="m">${drcL('최근 14일 동안 체크한 것도, 올린 보고도 없습니다.', 'Сүүлийн 14 хоногт чагт ч, тайлан ч алга.')}</div>`) +
       `</div>`;
   };
   return people.map(card).join('');
