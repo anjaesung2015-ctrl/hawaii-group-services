@@ -78,7 +78,8 @@ async function drcHtml() {
     const fm = mine.length || chk.length;
     // 오늘 체크 개수와 보고 글을 따로 보여 준다 ("오늘 아직"만 있으면 아무것도 안 한 걸로 보인다 — 2026-12-09)
     const chkN = chk.filter(i => i.date === today).length;
-    const badge = `<span class="badge ${chkN ? 'on' : ''}">✅ ${drcL(`오늘 체크 ${chkN}개`, `Өнөөдөр ${chkN} чагт`)}</span> ` +
+    // 0개일 때는 숨긴다 (2026-12-09 대표: "오늘 체크 0개 지워")
+    const badge = (chkN ? `<span class="badge on">✅ ${drcL(`오늘 체크 ${chkN}개`, `Өнөөдөр ${chkN} чагт`)}</span> ` : '') +
       (todayN ? `<span class="badge on">${drcL('보고 글 ✓', 'Тайлан ✓')}</span>` : chkN ? `<span class="badge on">${drcL('보고 처리 ✓ (체크)', 'Тайлан ✓ (чагт)')}</span>` : `<span class="badge">${drcL('보고 아직', 'Тайлан хараахан')}</span>`);
     return `<div class="card" style="border:2px solid #bfdbfe"><h3>📋 ${escapeHtml(p.name)} <span class="m">${escapeHtml(p.job || '')}</span> ${badge}</h3>` +
       (fm ? top.map(day).join('') +
