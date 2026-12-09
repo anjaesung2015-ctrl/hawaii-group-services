@@ -89,6 +89,7 @@ async function renderHome() {
       ${r && r.issues ? `<div class="lbl" style="margin-top:6px">⚠ ${t('repS_issues')}</div><div class="hm-txt">${escapeHtml(cut(r.issues))}</div>` : ''}
       ${r && r.tomorrow ? `<div class="lbl" style="margin-top:6px">${t('repS_tomorrow')}</div><div class="hm-txt">${escapeHtml(cut(r.tomorrow))}</div>` : ''}
       ${r ? '' : `<div class="hm-txt" style="color:#b91c1c">${t('hmNoDailyYet')}</div>`}
+      ${typeof drcCheckedHtml === 'function' ? drcCheckedHtml(s.checked, true) : ''}
       <button class="add" data-hmgo="rep" style="margin-top:8px">${t('hmOpenDaily')}</button></div>`;
   }
 

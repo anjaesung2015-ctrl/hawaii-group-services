@@ -104,18 +104,21 @@ module.exports = function mountDailyReport(router, db, { bizToday, notify, bossR
   }
 
   // 할 일 체크 → 일일보고 「오늘 한 일」 자동 (2026-12-09 대표 요청: "할 일 체크하면 일일보고에 자동으로 채워지게")
-  //   보고 글을 고쳐 쓰지 않고, 그날 완료 체크한 할 일(체크리스트 제외)을 보고 옆에 같이 보여 준다. 체크 풀면 빠진다.
+  //   보고 글을 고쳐 쓰지 않고, 그날 완료 체크한 할 일을 보고 옆에 같이 보여 준다. 체크 풀면 빠진다.
+  //   같은 날 미가 요청으로 직무 체크리스트도 포함 + 매니저뿐 아니라 그 사업장 모든 직원 (tpl: true 표시)
   //   체크한 날 = updated_at(현지 시각) 날짜, 없으면 할 일 날짜
-  const doneSince = db.prepare("SELECT id, title, memo, from_boss, substr(COALESCE(updated_at, item_date),1,10) AS d FROM report_items" +
-    " WHERE staff_id=? AND done=1 AND tpl_key IS NULL AND COALESCE(title,'')<>'' AND substr(COALESCE(updated_at, item_date),1,10) BETWEEN ? AND ? ORDER BY COALESCE(updated_at, item_date), id");
+  const doneSince = db.prepare("SELECT id, title, memo, from_boss, tpl_key, substr(COALESCE(updated_at, item_date),1,10) AS d FROM report_items" +
+    " WHERE staff_id=? AND done=1 AND COALESCE(title,'')<>'' AND substr(COALESCE(updated_at, item_date),1,10) BETWEEN ? AND ? ORDER BY COALESCE(updated_at, item_date), id");
   function checkedOf(staffId, from, to) {
-    return doneSince.all(staffId, from, to || from).map(i => ({ id: i.id, date: i.d, title: i.title, memo: i.memo || '', from_boss: !!i.from_boss }));
+    return doneSince.all(staffId, from, to || from).map(i => ({ id: i.id, date: i.d, title: i.title, memo: i.memo || '', from_boss: !!i.from_boss, tpl: !!i.tpl_key }));
   }
-  function siteManagers(site) {
-    return db.prepare("SELECT id, name FROM report_users WHERE is_active=1 AND role='staff'").all().filter(u => managerSite(u.id) === site);
+  // 그 사업장 직원 전부 (직무의 사업장 기준, 매니저 포함). 총매니저는 매니저별 카드에서 본다
+  function siteStaff(site) {
+    return db.prepare("SELECT id, name, job FROM report_users WHERE is_active=1 AND role='staff' ORDER BY id").all()
+      .filter(u => { const j = u.job ? chk.job(u.job) : null; return (j && j.site === site) || managerSite(u.id) === site; });
   }
   function siteChecked(site, date) {
-    return siteManagers(site).flatMap(u => checkedOf(u.id, date).map(i => ({ ...i, name: u.name })));
+    return siteStaff(site).flatMap(u => checkedOf(u.id, date).map(i => ({ ...i, name: u.name })));
   }
 
   function whoSees(req) {

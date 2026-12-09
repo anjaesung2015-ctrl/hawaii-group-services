@@ -41,10 +41,19 @@ function drcEntry(e) {
 }
 
 // 할 일 체크 → 「오늘 한 일」 자동 (2026-12-09). 체크한 할 일 목록 — 일일보고 탭(app.js)에서도 쓴다
-function drcCheckedHtml(list, showName) {
+function drcCheckedHtml(list, byName) {
   if (!list || !list.length) return '';
-  return `<div style="margin-top:6px;padding:8px 10px;background:#f0fdf4;border-radius:8px"><div class="lbl">✅ ${drcL('오늘 한 일 — 체크한 할 일 (자동)', 'Өнөөдөр хийсэн ажил — чагталсан ажил (автомат)')} <span class="cnt">${list.length}</span></div>` +
-    list.map(i => `<div class="hm-txt" style="white-space:pre-wrap;word-break:break-word">✓ ${i.from_boss ? '📌 ' : ''}${escapeHtml(i.title)}${showName && i.name ? ` <span class="m">(${escapeHtml(i.name)})</span>` : ''}</div>`).join('') + `</div>`;
+  const line = i => `<div class="hm-txt" style="white-space:pre-wrap;word-break:break-word">✓ ${i.from_boss ? '📌 ' : ''}${escapeHtml(i.title)}</div>`;
+  // 내 할 일·지시는 펼쳐 두고, 매일 반복 체크리스트는 개수만 (누르면 펼침) — 같은 날 미가 요청으로 체크리스트 포함
+  const items = l => { const todo = l.filter(i => !i.tpl), tpl = l.filter(i => i.tpl);
+    return todo.map(line).join('') + (tpl.length ? `<details><summary style="cursor:pointer;color:#15803d;font-size:13px">📋 ${drcL(`체크리스트 완료 ${tpl.length}개`, `Шалгах хуудас ${tpl.length} дууссан`)}</summary>${tpl.map(line).join('')}</details>` : ''); };
+  let body;
+  if (byName) {
+    const names = [...new Set(list.map(i => i.name || ''))];
+    body = names.map(n => { const l = list.filter(i => (i.name || '') === n);
+      return `<div style="margin-top:5px"><b>👤 ${escapeHtml(n)}</b> <span class="m">${l.length}</span>${items(l)}</div>`; }).join('');
+  } else body = items(list);
+  return `<div style="margin-top:6px;padding:8px 10px;background:#f0fdf4;border-radius:8px"><div class="lbl">✅ ${drcL('오늘 한 일 — 체크한 것 (자동)', 'Өнөөдөр хийсэн ажил — чагталсан (автомат)')} <span class="cnt">${list.length}</span></div>${body}</div>`;
 }
 
 async function drcHtml() {
