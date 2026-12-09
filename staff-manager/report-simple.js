@@ -947,6 +947,8 @@ module.exports = function createReportRoutes(db, opts = {}) {
   const daily = mountDailyReport(router, db, { bizToday, notify: opts.notify, bossRowId, chk, photos, clock: opts.clock, photoAlert });
   // 총괄 일일보고 — 총매니저가 대표에게 (gmdaily.js, 2026-12-08)
   const gmDaily = require('./gmdaily')(router, db, { bizToday, chk });
+  // 매니저 일일보고 최근 목록 — 대표 한눈에 (dailyrecent.js, 2026-12-09)
+  require('./dailyrecent')(router, db, { bizToday });
   // 주간 KPI (월요일 목표·과제 3개 → 대표 승인, 토요일 결산)
   mountHR(router, db, { bizToday, notify: opts.notify, bossRowId, staffScope, userAllowed, chk });
   // 월간 KPI (사업장별 KPI 8개 — 목표·실적 → 달성률·상태)
