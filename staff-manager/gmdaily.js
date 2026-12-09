@@ -5,7 +5,7 @@
 //   대표는 일일보고 탭 맨 위에서 보고 확인 ✓·코멘트. 저장하면 activity.js 가 대표 팝업·폰 알림을 보낸다.
 const FIELDS = ['done', 'check', 'issue', 'decide', 'tomorrow'];   // 오늘 한 일 · 두 사업장 점검 · 문제·해결 · 대표 결정 필요 · 내일 계획
 
-module.exports = function mountGmDaily(router, db, { bizToday, chk }) {
+module.exports = function mountGmDaily(router, db, { bizToday, chk, checkedOf }) {
   db.exec(`CREATE TABLE IF NOT EXISTS report_gm_daily (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     rdate TEXT NOT NULL, staff_id INTEGER NOT NULL,
@@ -32,7 +32,10 @@ module.exports = function mountGmDaily(router, db, { bizToday, chk }) {
   }
   function cardOf(g, date) {
     const b = db.prepare("SELECT boss_ok, boss_comment FROM report_gm_daily_boss WHERE rdate=? AND staff_id=?").get(date, g.id) || {};
-    return { staff_id: g.id, name: g.name, entries: entriesOf(date, g.id), boss_ok: !!b.boss_ok, boss_comment: b.boss_comment || '' };
+    // 체크만 해도 보고 처리 (2026-12-09 대표: "오늘 미가가 한 일이 있는데 왜 자꾸 없다고 해?") — 그날 체크한 할 일·체크리스트
+    const entries = entriesOf(date, g.id);
+    const checked = checkedOf ? checkedOf(g.id, date) : [];
+    return { staff_id: g.id, name: g.name, entries, checked, by_check: !entries.length && checked.length > 0, boss_ok: !!b.boss_ok, boss_comment: b.boss_comment || '' };
   }
 
   // 대표: 총매니저 전원 / 총매니저: 본인 것만. 그 밖엔 show:false
@@ -69,5 +72,6 @@ module.exports = function mountGmDaily(router, db, { bizToday, chk }) {
     res.json({ ok: true });
   });
 
-  return { gms, entriesOf, FIELDS };
+  const checkCount = (date, id) => (checkedOf ? checkedOf(id, date).length : 0);
+  return { gms, entriesOf, checkCount, FIELDS };
 };

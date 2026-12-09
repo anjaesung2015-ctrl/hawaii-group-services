@@ -160,6 +160,8 @@ module.exports = function createReminders(db, { notify, bossRowId, chk, daily, m
     const gmMissing = [];
     if (gmDaily) for (const g of gmDaily.gms()) {
       const es = gmDaily.entriesOf(date, g.id);
+      const nChk = (!es.length && gmDaily.checkCount) ? gmDaily.checkCount(date, g.id) : 0;
+      if (!es.length && nChk) { lines.push('', `■ 총괄(${g.name}): ✅ 보고 (할 일 체크 ${nChk}개 — 보고 글은 없음)`); continue; }   // 체크만 해도 보고 처리 (2026-12-09)
       if (!es.length) { gmMissing.push(g); lines.push('', `■ 총괄(${g.name}): ❌ 미보고`); continue; }
       lines.push('', `■ 총괄(${g.name}): ✅ 보고 ${es.length}건`);
       const dec = es.map(e => e.data.decide).filter(Boolean);

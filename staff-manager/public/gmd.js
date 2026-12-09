@@ -25,10 +25,12 @@ async function gmdHtml(date) {
   if (!d || !d.show) return '';
   return d.cards.map(c => {
     const n = c.entries.length;
-    const badge = `<span class="badge ${c.boss_ok ? 'on' : ''}">${c.boss_ok ? t('repChecked') : n ? t('repSubmitted') : t('repMissing')}</span>`;
+    const badge = `<span class="badge ${c.boss_ok ? 'on' : ''}">${c.boss_ok ? t('repChecked') : (n || c.by_check) ? t('repSubmitted') : t('repMissing')}</span>`;
+    // 그날 체크한 할 일·체크리스트 (체크만 해도 보고 처리, 2026-12-09)
+    const chkHtml = typeof drcCheckedHtml === 'function' ? drcCheckedHtml(c.checked || []) : '';
     let body;
     if (state.isBoss) {
-      body = (n ? gmdEntriesHtml(c.entries) : `<div class="m">${gmdL('아직 보고가 없습니다', 'Тайлан ирээгүй')}</div>`) +
+      body = chkHtml + (n ? gmdEntriesHtml(c.entries) : (c.by_check ? '' : `<div class="m">${gmdL('아직 보고가 없습니다', 'Тайлан ирээгүй')}</div>`)) +
         `<div class="gmdBoss"><label><input type="checkbox" data-gmdok="${c.staff_id}" ${c.boss_ok ? 'checked' : ''}> ${t('repChecked')}</label>` +
         `<textarea data-gmdcm="${c.staff_id}" placeholder="${gmdL('대표 코멘트', 'Захирлын тайлбар')}">${escapeHtml(c.boss_comment)}</textarea></div>`;
     } else {
@@ -37,7 +39,7 @@ async function gmdHtml(date) {
           GMD_F.map(([k, ko, mn]) => `<label class="gmdF">${gmdL(ko, mn)}<textarea data-gmdf="${k}">${escapeHtml(localStorage.getItem(gmdKey(date, k)) || '')}</textarea></label>`).join('') +
           `<button class="gmdSave" data-gmdsave="${date}">${gmdL('대표에게 보내기', 'Захиралд илгээх')}</button><div class="gmdMsg"></div>`
         : `<div class="hint">🔒 ${t('pastLocked')}</div>`;
-      body = form + gmdEntriesHtml(c.entries) +
+      body = chkHtml + form + gmdEntriesHtml(c.entries) +
         (c.boss_comment ? `<div class="gmdKv" style="margin-top:8px"><span>${gmdL('대표 코멘트', 'Захирлын тайлбар')}</span>${escapeHtml(c.boss_comment)}</div>` : '');
     }
     return `<div class="card rep gmdCard"><h3>📝 ${gmdL('총괄 일일보고', 'Ерөнхий тайлан')} — ${escapeHtml(c.name)}${badge}</h3>${body}</div>`;

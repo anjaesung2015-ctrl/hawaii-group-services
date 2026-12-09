@@ -59,3 +59,26 @@ test('총괄 일일보고: 총매니저만 쓰고 쌓이며, 대표가 보고 �
     assert.strictEqual(e1.gmMissing.length, 0);
   } finally { server.close(); }
 });
+
+test('총괄: 체크만 해도 보고 처리 — 21:30 독촉 안 함, 카드 by_check (2026-12-09)', async () => {
+  const express = require('express');
+  const cookieParser = require('cookie-parser');
+  const jwt = require('jsonwebtoken');
+  const db = new Database(':memory:');
+  db.exec(`CREATE TABLE report_users (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE NOT NULL, pin_hash TEXT NOT NULL, is_active INTEGER DEFAULT 1)`);
+  const app = express(); app.use(express.json()); app.use(cookieParser());
+  const router = require('../report-simple')(db, { secret: 's', bossPw: 'b', today: () => '2026-12-09', notify: async () => {} });
+  app.use('/api/report', router);
+  const gm = db.prepare("INSERT INTO report_users (name, pin_hash, role, job) VALUES ('미가','x','staff','총매니저')").run().lastInsertRowid;
+  const server = app.listen(0);
+  try {
+    assert.ok(router.reminders.evening('2026-12-09').text.includes('총괄(미가): ❌ 미보고'));
+    db.prepare("INSERT INTO report_items (staff_id, period, item_date, title, done, updated_at) VALUES (?, 'today', '2026-12-09', '두 사업장 점검', 1, '2026-12-09 18:40:00')").run(gm);
+    const e = router.reminders.evening('2026-12-09');
+    assert.ok(e.text.includes('총괄(미가): ✅ 보고 (할 일 체크 1개'));
+    assert.strictEqual(e.gmMissing.length, 0);
+    const b = await (await fetch(`http://127.0.0.1:${server.address().port}/api/report/gm-daily?date=2026-12-09`, { headers: { cookie: 'report_sess=' + jwt.sign({ isBoss: true, staff_id: 6 }, 's') } })).json();
+    assert.strictEqual(b.cards[0].by_check, true);
+    assert.deepStrictEqual(b.cards[0].checked.map(i => i.title), ['두 사업장 점검']);
+  } finally { server.close(); }
+});
