@@ -117,6 +117,11 @@ module.exports = function mountDailyReport(router, db, { bizToday, notify, bossR
     return db.prepare("SELECT id, name, job FROM report_users WHERE is_active=1 AND role='staff' ORDER BY id").all()
       .filter(u => { const j = u.job ? chk.job(u.job) : null; return (j && j.site === site) || managerSite(u.id) === site; });
   }
+  // 체크만 해도 보고 처리 (2026-12-09 대표 요청) — 그 사업장 매니저가 그날 하나라도 체크했으면 보고 낸 것으로 본다
+  function mgrCheckCount(site, date) {
+    return db.prepare("SELECT id FROM report_users WHERE is_active=1 AND role='staff'").all()
+      .filter(u => managerSite(u.id) === site).reduce((n, u) => n + checkedOf(u.id, date).length, 0);
+  }
   function siteChecked(site, date) {
     return siteStaff(site).flatMap(u => checkedOf(u.id, date).map(i => ({ ...i, name: u.name })));
   }
@@ -178,7 +183,7 @@ module.exports = function mountDailyReport(router, db, { bizToday, notify, bossR
       editable: canWrite(date) ? dailyWritable(req) : [],
       photoable: canWrite(date) ? photoSites(req) : [],
       sites: sites.map(site => { const rep = get.get(site, date); return { site, report: withCalc(rep), checklist: checklistOf(site, date), photos: photoList(site, date),
-        checked: siteChecked(site, date), def_target: defTarget(site), fields: fieldsOf(site, rep ? parseObj(rep.custom) : {}), log: logOf(site, date),
+        checked: siteChecked(site, date), by_check: !rep && mgrCheckCount(site, date) > 0, def_target: defTarget(site), fields: fieldsOf(site, rep ? parseObj(rep.custom) : {}), log: logOf(site, date),
         tasks: chk.managerDayTasks(site, date).map(t => ({ ko: t.ko, mn: t.mn, out: t.out || '', ex: t.ex || null })) }; }),
     });
   });
@@ -388,6 +393,6 @@ module.exports = function mountDailyReport(router, db, { bizToday, notify, bossR
     res.json({ ok: true });
   });
 
-  return { managerSite, checkedOf, checklistOf, writable, whoSees, SITES, addDays,
+  return { managerSite, checkedOf, mgrCheckCount, checklistOf, writable, whoSees, SITES, addDays,
     reportOf: (site, date) => withCalc(db.prepare("SELECT * FROM report_daily WHERE site=? AND rdate=?").get(site, date)) };
 };

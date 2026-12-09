@@ -170,3 +170,19 @@ test('할 일·체크리스트 체크 → 일일보고 checked 자동 (그 사�
     assert.deepStrictEqual(y.sites.find(s => s.site === '피트니스').checked, []);
   } finally { server.close(); }
 });
+
+test('체크만 해도 보고 처리 — 매니저가 체크하면 by_check, 직원만 체크하면 아님, 보고 글 있으면 by_check 없음 (2026-12-09)', async () => {
+  const { db, server, base } = makeServer();
+  try {
+    const ins = db.prepare("INSERT INTO report_items (staff_id, period, item_date, title, done, tpl_key, updated_at) VALUES (?, 'today', ?, ?, 1, ?, ?)");
+    ins.run(2, TODAY, '리셉션만 체크', 'r|1', TODAY + ' 10:00:00');   // 피트니스 리셉션(매니저 아님)
+    ins.run(3, TODAY, '센터 매니저 체크', null, TODAY + ' 11:00:00');
+    let b = await (await req(base, 'GET', `/daily?date=${TODAY}`, boss())).json();
+    assert.strictEqual(b.sites.find(s => s.site === '피트니스').by_check, false);
+    assert.strictEqual(b.sites.find(s => s.site === '센터').by_check, true);
+    assert.strictEqual((await req(base, 'PUT', '/daily', CEN(), { date: TODAY, mode: 'append', main_work: '보고 글' })).status, 200);
+    b = await (await req(base, 'GET', `/daily?date=${TODAY}`, boss())).json();
+    assert.strictEqual(b.sites.find(s => s.site === '센터').by_check, false);
+    assert.ok(b.sites.find(s => s.site === '센터').report);
+  } finally { server.close(); }
+});

@@ -1175,7 +1175,7 @@ async function renderDaily() {
     const rep = s.report;
     const edit = (d.editable || []).includes(s.site);
     const badge = rep ? `<span class="badge ${rep.boss_ok ? 'on' : ''}">${rep.boss_ok ? t('repChecked') : t('repSubmitted')}</span>`
-                      : `<span class="badge">${t('repMissing')}</span>`;
+                      : s.by_check ? `<span class="badge on">${t('repSubmitted')}</span>` : `<span class="badge">${t('repMissing')}</span>`;   // 체크만 해도 보고 처리
     // 체크리스트·사진·관리 과제·설정은 접어 둔다 (보고 칸이 먼저 보이게)
     const extra = repTasks(s.tasks) + repChecklist(s.checklist) + repPhotoBlock(s.site, s.photos, (d.photoable || []).includes(s.site)) + repCfgHtml(s);
     return `<div class="card rep"><h3>📊 ${t(SITE_KEY[s.site] || 'siteFit')}${badge}</h3>` +
@@ -2155,7 +2155,7 @@ async function mgrTodoCard() {
   const rows = [];
   const line = (ok, text, go) => rows.push(`<div class="mtd ${ok ? 'ok' : 'no'}"><span>${ok ? '✅' : '⬜'} ${escapeHtml(text)}</span>${ok ? '' : `<button data-mtgo="${go}">${t('mtGo')}</button>`}</div>`);
   const mine = s => (d && d.editable ? d.editable : []).includes(s);
-  for (const s of (d && d.sites) || []) if (mine(s.site)) line(!!s.report, t(s.report ? 'mtDailyDone' : 'mtDaily', { s: t(SITE_KEY[s.site] || 'siteFit') }), 'rep');
+  for (const s of (d && d.sites) || []) if (mine(s.site)) line(!!(s.report || s.by_check), t((s.report || s.by_check) ? 'mtDailyDone' : 'mtDaily', { s: t(SITE_KEY[s.site] || 'siteFit') }), 'rep');
   for (const s of (mo && mo.sites) || []) {
     if (mo.editable && !mo.editable.includes(s.site)) continue;
     const empty = s.items.filter(i => i.target == null).length;
@@ -2192,7 +2192,8 @@ async function bossCheckHtml() {
   const line = (ok, text, go, wait) => rows.push(`<div class="mtd ${ok ? 'ok' : 'no'}"><span>${ok ? '✅' : (wait ? '⏳' : '⬜')} ${escapeHtml(text)}</span>${ok ? '' : `<button data-bcgo="${go}">${t(wait ? 'bcSee' : 'bcDo')}</button>`}</div>`);
   const sn = s => t(SITE_KEY[s] || 'siteFit');
   for (const s of (d && d.sites) || []) {
-    if (!s.report) line(false, t('bcDailyWait', { s: sn(s.site) }), 'rep', true);
+    if (!s.report && s.by_check) line(true, t('mtDailyDone', { s: sn(s.site) }), 'rep');   // 체크만 해도 보고 처리
+    else if (!s.report) line(false, t('bcDailyWait', { s: sn(s.site) }), 'rep', true);
     else line(!!s.report.boss_ok, t(s.report.boss_ok ? 'bcDailyOk' : 'bcDaily', { s: sn(s.site) }), 'rep');
   }
   for (const s of (wk && wk.sites) || []) {
@@ -2259,9 +2260,10 @@ async function bossMgrDailyHtml(staffId, date) {
   if (!d) return '';
   return d.sites.filter(s => sites.includes(s.site)).map(s => {
     const rep = s.report;
-    const badge = rep ? `<span class="badge ${rep.boss_ok ? 'on' : ''}">${rep.boss_ok ? t('repChecked') : t('repSubmitted')}</span>` : `<span class="badge">${t('repMissing')}</span>`;
+    const badge = rep ? `<span class="badge ${rep.boss_ok ? 'on' : ''}">${rep.boss_ok ? t('repChecked') : t('repSubmitted')}</span>` : s.by_check ? `<span class="badge on">${t('repSubmitted')}</span>` : `<span class="badge">${t('repMissing')}</span>`;
     let body;
-    if (!rep) body = `<div class="hm-txt" style="color:#b91c1c">${t('hmNoDailyYet')}</div>`;
+    if (!rep && s.by_check) body = (typeof drcCheckedHtml === 'function' ? drcCheckedHtml(s.checked, true) : '');
+    else if (!rep) body = `<div class="hm-txt" style="color:#b91c1c">${t('hmNoDailyYet')}</div>`;
     else {
       const total = [rep.cash, rep.card, rep.transfer].some(x => x != null) ? (rep.cash || 0) + (rep.card || 0) + (rep.transfer || 0) : null;
       const blk = (k) => rep[k] ? `<div class="m" style="margin-top:6px">${t('repS_' + k)}</div><div class="hm-txt">${escapeHtml(rep[k])}</div>` : '';

@@ -67,7 +67,8 @@ module.exports = function createReminders(db, { notify, bossRowId, chk, daily, m
     const y = prevBizDay(date), md = y.slice(5).replace('-', '/');
     const out = [];
     const r = daily.reportOf(site, y);
-    if (!r) out.push({ ko: `어제(${md}) 일일보고 미제출 — 오늘은 21:00 전에 꼭 제출`, mn: `Өчигдрийн (${md}) тайлан ирээгүй — өнөөдөр 21:00-аас өмнө заавал илгээнэ` });
+    if (!r && daily.mgrCheckCount && daily.mgrCheckCount(site, y) > 0) { /* 체크만 해도 보고 처리 (2026-12-09) */ }
+    else if (!r) out.push({ ko: `어제(${md}) 일일보고 미제출 — 오늘은 21:00 전에 꼭 제출`, mn: `Өчигдрийн (${md}) тайлан ирээгүй — өнөөдөр 21:00-аас өмнө заавал илгээнэ` });
     else {
       if (r.rate != null && r.rate < 100) out.push({ ko: `어제 매출 ${won(r.sales)} · 목표 대비 ${r.rate}% — 원인 1줄 + 오늘 보완책 1개를 보고에 적기`,
         mn: `Өчигдрийн орлого ${won(r.sales)} · зорилтын ${r.rate}% — шалтгаан 1 өгүүлбэр + өнөөдрийн арга 1-ийг тайланд бичнэ` });
@@ -141,7 +142,10 @@ module.exports = function createReminders(db, { notify, bossRowId, chk, daily, m
       const r = daily.reportOf(site, date);
       const c = daily.checklistOf(site, date);
       const late = c.people.filter(p => p.total && p.done < p.total).map(p => `${p.name} ${p.done}/${p.total}`);
-      if (!r) {
+      const nChk = (!r && daily.mgrCheckCount) ? daily.mgrCheckCount(site, date) : 0;
+      if (!r && nChk) {
+        lines.push('', `■ ${site}: ✅ 보고 (할 일 체크 ${nChk}개 — 보고 글은 없음)`);   // 체크만 해도 보고 처리 (2026-12-09)
+      } else if (!r) {
         missing.push(site);
         lines.push('', `■ ${site}: ❌ 미보고`);
       } else {

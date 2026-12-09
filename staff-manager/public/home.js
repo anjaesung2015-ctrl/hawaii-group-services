@@ -44,7 +44,7 @@ async function renderHome() {
   // 안 한 것 목록 (화면에는 일일보고 다음에 나온다)
   const alerts = [];
   const sites = daily && daily.sites ? daily.sites : [];
-  for (const s of sites) if (!s.report) alerts.push(t('hmNoDaily', { s: t(SITE_KEY[s.site] || 'siteFit') }));
+  for (const s of sites) if (!s.report && !s.by_check) alerts.push(t('hmNoDaily', { s: t(SITE_KEY[s.site] || 'siteFit') }));
   for (const p of ppl) if (p.boss && p.bossDone < p.boss) alerts.push(t('hmBossOpen', { n: p.name, a: p.boss - p.bossDone, b: p.boss }));
   const zero = ppl.filter(p => p.total && p.done === 0).map(p => p.name);
   if (zero.length) alerts.push(t('hmZero', { names: zero.join(', ') }));
@@ -69,13 +69,14 @@ async function renderHome() {
   // ① 사업장별 일일보고 (맨 위 — 2026-12-07 "일일보고는 위에 보이게")
   for (const s of sites) {
     const r = s.report;
+    const ok = !!(r || s.by_check);   // 체크만 해도 보고 처리 (2026-12-09)
     const sales = r && [r.cash, r.card, r.transfer].some(x => x != null) ? (r.cash || 0) + (r.card || 0) + (r.transfer || 0) : null;
     const ms = mk && mk.sites ? mk.sites.find(x => x.site === s.site) : null;
     const msales = ms && ms.items.find(i => i.key === 'sales');
     const sum = ms ? ms.summary : null;
     const chk = s.checklist && s.checklist.total ? `${s.checklist.done}/${s.checklist.total}` : '-';
     const cut = x => { const v = String(x || '').trim(); return v.length > 600 ? v.slice(0, 600) + '…' : v; };
-    h += `<div class="card hm-site"><h3>🏢 ${t(SITE_KEY[s.site] || 'siteFit')} <span class="badge ${r ? 'on' : ''}">${r ? t('repSubmitted') : t('repMissing')}</span></h3>
+    h += `<div class="card hm-site"><h3>🏢 ${t(SITE_KEY[s.site] || 'siteFit')} <span class="badge ${ok ? 'on' : ''}">${ok ? t('repSubmitted') : t('repMissing')}</span></h3>
       <div class="row">
         <div><div class="lbl">${t('hmTodaySales')}</div><div class="big">${hmMoney(sales)}</div></div>
         <div><div class="lbl">${t('hmTodayNew')}</div><div class="big">${r && r.new_members != null ? r.new_members : '-'}</div></div>
@@ -88,7 +89,7 @@ async function renderHome() {
       ${r && r.main_work ? `<div class="lbl" style="margin-top:6px">${t('repS_main_work')}</div><div class="hm-txt">${escapeHtml(cut(r.main_work))}</div>` : ''}
       ${r && r.issues ? `<div class="lbl" style="margin-top:6px">⚠ ${t('repS_issues')}</div><div class="hm-txt">${escapeHtml(cut(r.issues))}</div>` : ''}
       ${r && r.tomorrow ? `<div class="lbl" style="margin-top:6px">${t('repS_tomorrow')}</div><div class="hm-txt">${escapeHtml(cut(r.tomorrow))}</div>` : ''}
-      ${r ? '' : `<div class="hm-txt" style="color:#b91c1c">${t('hmNoDailyYet')}</div>`}
+      ${ok ? '' : `<div class="hm-txt" style="color:#b91c1c">${t('hmNoDailyYet')}</div>`}
       ${typeof drcCheckedHtml === 'function' ? drcCheckedHtml(s.checked, true) : ''}
       <button class="add" data-hmgo="rep" style="margin-top:8px">${t('hmOpenDaily')}</button></div>`;
   }
