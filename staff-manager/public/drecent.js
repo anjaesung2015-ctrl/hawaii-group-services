@@ -41,11 +41,12 @@ function drcEntry(e) {
 }
 
 // 할 일 체크 → 「오늘 한 일」 자동 (2026-12-09). 체크한 할 일 목록 — 일일보고 탭(app.js)에서도 쓴다
-function drcCheckedHtml(list, byName) {
+function drcCheckedHtml(list, byName, open) {   // open: 체크리스트도 접지 않고 다 보임 (매니저별 카드)
   if (!list || !list.length) return '';
   const line = i => `<div class="hm-txt" style="white-space:pre-wrap;word-break:break-word">✓ ${i.from_boss ? '📌 ' : ''}${escapeHtml(i.title)}</div>`;
   // 내 할 일·지시는 펼쳐 두고, 매일 반복 체크리스트는 개수만 (누르면 펼침) — 같은 날 미가 요청으로 체크리스트 포함
   const items = l => { const todo = l.filter(i => !i.tpl), tpl = l.filter(i => i.tpl);
+    if (open) return todo.concat(tpl).map(line).join('');
     return todo.map(line).join('') + (tpl.length ? `<details><summary style="cursor:pointer;color:#15803d;font-size:13px">📋 ${drcL(`체크리스트 완료 ${tpl.length}개`, `Шалгах хуудас ${tpl.length} дууссан`)}</summary>${tpl.map(line).join('')}</details>` : ''); };
   let body;
   if (byName) {
@@ -85,7 +86,7 @@ async function drcHtml(date) {
     // 날짜마다: 체크한 할 일(자동) + 그날 올린 보고
     const dates = [...new Set([...mine.map(e => e.rdate), ...chk.map(i => i.date)])].sort().reverse();
     const day = dt => { const [, m, dd] = dt.split('-').map(Number);
-      return `<div style="padding:8px 0;border-top:1px solid #e5e7eb"><b>📅 ${m}/${dd}</b>` + drcCheckedHtml(chk.filter(i => i.date === dt)) +
+      return `<div style="padding:8px 0;border-top:1px solid #e5e7eb"><b>📅 ${m}/${dd}</b>` + drcCheckedHtml(chk.filter(i => i.date === dt), false, true) +
         mine.filter(e => e.rdate === dt).map(drcEntry).join('') + `</div>`; };
     const top = dates.slice(0, 2), rest = dates.slice(2);
     const fm = mine.length || chk.length;
