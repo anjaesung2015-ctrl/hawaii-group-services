@@ -153,3 +153,19 @@ test('로그인·세션 응답에 매니저 사업장이 실린다', async () =>
     assert.strictEqual(lg.manager_site, '센터');
   } finally { server.close(); }
 });
+
+test('할 일 체크 → 일일보고 checked 자동 (그 사업장 매니저 것만, 체크리스트·안 끝난 것 제외) 2026-12-09', async () => {
+  const { db, server, base } = makeServer();
+  try {
+    const ins = db.prepare("INSERT INTO report_items (staff_id, period, item_date, title, done, tpl_key, updated_at) VALUES (?, 'today', ?, ?, ?, ?, ?)");
+    ins.run(1, YDAY, '어제 할 일 오늘 끝냄', 1, null, TODAY + ' 10:00:00');
+    ins.run(1, TODAY, '아직', 0, null, TODAY + ' 10:00:00');
+    ins.run(1, TODAY, '체크리스트', 1, 'x|y', TODAY + ' 10:00:00');
+    ins.run(3, TODAY, '센터 일', 1, null, TODAY + ' 11:00:00');
+    const b = await (await req(base, 'GET', `/daily?date=${TODAY}`, boss())).json();
+    assert.deepStrictEqual(b.sites.find(s => s.site === '피트니스').checked.map(i => [i.title, i.name]), [['어제 할 일 오늘 끝냄', '바트']]);
+    assert.deepStrictEqual(b.sites.find(s => s.site === '센터').checked.map(i => i.title), ['센터 일']);
+    const y = await (await req(base, 'GET', `/daily?date=${YDAY}`, boss())).json();
+    assert.deepStrictEqual(y.sites.find(s => s.site === '피트니스').checked, []);
+  } finally { server.close(); }
+});

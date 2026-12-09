@@ -40,6 +40,13 @@ function drcEntry(e) {
     (nums.length ? `<div style="margin-top:3px">${nums.join(' · ')}</div>` : '') + txt + `</div>`;
 }
 
+// 할 일 체크 → 「오늘 한 일」 자동 (2026-12-09). 체크한 할 일 목록 — 일일보고 탭(app.js)에서도 쓴다
+function drcCheckedHtml(list, showName) {
+  if (!list || !list.length) return '';
+  return `<div style="margin-top:6px;padding:8px 10px;background:#f0fdf4;border-radius:8px"><div class="lbl">✅ ${drcL('오늘 한 일 — 체크한 할 일 (자동)', 'Өнөөдөр хийсэн ажил — чагталсан ажил (автомат)')} <span class="cnt">${list.length}</span></div>` +
+    list.map(i => `<div class="hm-txt" style="white-space:pre-wrap;word-break:break-word">✓ ${i.from_boss ? '📌 ' : ''}${escapeHtml(i.title)}${showName && i.name ? ` <span class="m">(${escapeHtml(i.name)})</span>` : ''}</div>`).join('') + `</div>`;
+}
+
 async function drcHtml() {
   const r = await api('/daily/recent?days=14').catch(() => null);
   const j = r && r.ok ? await r.json().catch(() => null) : null;
@@ -51,12 +58,19 @@ async function drcHtml() {
   const today = kst(0);
   const card = p => {
     const mine = list.filter(e => e.staff_id === p.id);
+    const chk = p.checked || [];
     const todayN = mine.filter(e => e.rdate === today).length;
-    const top = mine.slice(0, 2), rest = mine.slice(2);
+    // 날짜마다: 체크한 할 일(자동) + 그날 올린 보고
+    const dates = [...new Set([...mine.map(e => e.rdate), ...chk.map(i => i.date)])].sort().reverse();
+    const day = dt => { const [, m, dd] = dt.split('-').map(Number);
+      return `<div style="padding:8px 0;border-top:1px solid #e5e7eb"><b>📅 ${m}/${dd}</b>` + drcCheckedHtml(chk.filter(i => i.date === dt)) +
+        mine.filter(e => e.rdate === dt).map(drcEntry).join('') + `</div>`; };
+    const top = dates.slice(0, 2), rest = dates.slice(2);
+    const fm = mine.length || chk.length;
     const badge = todayN ? `<span class="badge on">${drcL('오늘 보고 ✓', 'Өнөөдөр ✓')}</span>` : `<span class="badge">${drcL('오늘 아직', 'Өнөөдөр хараахан')}</span>`;
     return `<div class="card" style="border:2px solid #bfdbfe"><h3>📋 ${escapeHtml(p.name)} <span class="m">${escapeHtml(p.job || '')}</span> ${badge}</h3>` +
-      (mine.length ? top.map(drcEntry).join('') +
-        (rest.length ? `<details><summary style="cursor:pointer;color:#2563eb;margin-top:6px">${drcL(`이전 보고 ${rest.length}건 더 보기`, `Өмнөх ${rest.length} тайлан`)}</summary>${rest.map(drcEntry).join('')}</details>` : '')
+      (fm ? top.map(day).join('') +
+        (rest.length ? `<details><summary style="cursor:pointer;color:#2563eb;margin-top:6px">${drcL(`이전 ${rest.length}일 더 보기`, `Өмнөх ${rest.length} өдөр`)}</summary>${rest.map(day).join('')}</details>` : '')
         : `<div class="m">${drcL('최근 14일 동안 올린 일일보고가 없습니다.', 'Сүүлийн 14 хоногт тайлан ирээгүй.')}</div>`) +
       `</div>`;
   };

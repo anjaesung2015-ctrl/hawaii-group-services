@@ -1179,6 +1179,7 @@ async function renderDaily() {
     // 체크리스트·사진·관리 과제·설정은 접어 둔다 (보고 칸이 먼저 보이게)
     const extra = repTasks(s.tasks) + repChecklist(s.checklist) + repPhotoBlock(s.site, s.photos, (d.photoable || []).includes(s.site)) + repCfgHtml(s);
     return `<div class="card rep"><h3>📊 ${t(SITE_KEY[s.site] || 'siteFit')}${badge}</h3>` +
+      (typeof drcCheckedHtml === 'function' ? drcCheckedHtml(s.checked, state.isBoss) : '') +   // 체크한 할 일 → 오늘 한 일 자동 (drecent.js)
       (edit ? `<div class="hint">${t('repS_hint')}</div>` + repForm(s.site, rep, date, s) : repView(s.site, rep, date, s.fields)) +
       `<details class="repmore"><summary>${t('repS_more')}</summary>${extra}</details></div>`;
   }).join('') + (!(d.editable || []).length && !state.isBoss ? `<div class="hint">🔒 ${t('pastLocked')}</div>` : '');

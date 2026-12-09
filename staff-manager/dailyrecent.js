@@ -2,7 +2,7 @@
 // 매니저 일일보고 최근 목록 (2026-12-09 대표 요청: "매니저들 일일보고가 나한테 보이게")
 //   날짜를 넘기지 않아도 최근 며칠 동안 올라온 보고(사업장 보고 report_daily_log + 총괄 보고 report_gm_daily)를
 //   최신 것부터 한 번에 보여 준다. 대표 전용, 보기만.
-module.exports = function mountDailyRecent(router, db, { bizToday }) {
+module.exports = function mountDailyRecent(router, db, { bizToday, checkedOf }) {
   const parse = s => { try { return JSON.parse(s) || {}; } catch (e) { return {}; } };
   router.get('/daily/recent', (req, res) => {
     if (!req.rsess.isBoss) return res.status(403).json({ error: 'boss_only' });
@@ -32,6 +32,8 @@ module.exports = function mountDailyRecent(router, db, { bizToday }) {
     const managers = (cols.includes('job') && cols.includes('is_active'))
       ? db.prepare("SELECT id, name, job FROM report_users WHERE is_active=1 AND job LIKE '%매니저%' ORDER BY (job='총매니저') DESC, id").all()
       : [];
+    // 매니저마다 그동안 완료 체크한 할 일 — 화면에서 날짜별 「오늘 한 일」에 자동으로 붙는다
+    if (checkedOf) for (const m of managers) m.checked = checkedOf(m.id, from, bizToday());
     res.json({ from, managers, items: out.slice(0, 200) });
   });
 };

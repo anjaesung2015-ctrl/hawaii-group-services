@@ -103,6 +103,21 @@ module.exports = function mountDailyReport(router, db, { bizToday, notify, bossR
     return (j && (j.role === '매니저' || j.role === '총매니저')) ? j.site : null;
   }
 
+  // 할 일 체크 → 일일보고 「오늘 한 일」 자동 (2026-12-09 대표 요청: "할 일 체크하면 일일보고에 자동으로 채워지게")
+  //   보고 글을 고쳐 쓰지 않고, 그날 완료 체크한 할 일(체크리스트 제외)을 보고 옆에 같이 보여 준다. 체크 풀면 빠진다.
+  //   체크한 날 = updated_at(현지 시각) 날짜, 없으면 할 일 날짜
+  const doneSince = db.prepare("SELECT id, title, memo, from_boss, substr(COALESCE(updated_at, item_date),1,10) AS d FROM report_items" +
+    " WHERE staff_id=? AND done=1 AND tpl_key IS NULL AND COALESCE(title,'')<>'' AND substr(COALESCE(updated_at, item_date),1,10) BETWEEN ? AND ? ORDER BY COALESCE(updated_at, item_date), id");
+  function checkedOf(staffId, from, to) {
+    return doneSince.all(staffId, from, to || from).map(i => ({ id: i.id, date: i.d, title: i.title, memo: i.memo || '', from_boss: !!i.from_boss }));
+  }
+  function siteManagers(site) {
+    return db.prepare("SELECT id, name FROM report_users WHERE is_active=1 AND role='staff'").all().filter(u => managerSite(u.id) === site);
+  }
+  function siteChecked(site, date) {
+    return siteManagers(site).flatMap(u => checkedOf(u.id, date).map(i => ({ ...i, name: u.name })));
+  }
+
   function whoSees(req) {
     if (req.rsess.isBoss) return SITES;
     const s = managerSite(Number(req.rsess.staff_id));
@@ -160,7 +175,7 @@ module.exports = function mountDailyReport(router, db, { bizToday, notify, bossR
       editable: canWrite(date) ? dailyWritable(req) : [],
       photoable: canWrite(date) ? photoSites(req) : [],
       sites: sites.map(site => { const rep = get.get(site, date); return { site, report: withCalc(rep), checklist: checklistOf(site, date), photos: photoList(site, date),
-        def_target: defTarget(site), fields: fieldsOf(site, rep ? parseObj(rep.custom) : {}), log: logOf(site, date),
+        checked: siteChecked(site, date), def_target: defTarget(site), fields: fieldsOf(site, rep ? parseObj(rep.custom) : {}), log: logOf(site, date),
         tasks: chk.managerDayTasks(site, date).map(t => ({ ko: t.ko, mn: t.mn, out: t.out || '', ex: t.ex || null })) }; }),
     });
   });
@@ -370,6 +385,6 @@ module.exports = function mountDailyReport(router, db, { bizToday, notify, bossR
     res.json({ ok: true });
   });
 
-  return { managerSite, checklistOf, writable, whoSees, SITES, addDays,
+  return { managerSite, checkedOf, checklistOf, writable, whoSees, SITES, addDays,
     reportOf: (site, date) => withCalc(db.prepare("SELECT * FROM report_daily WHERE site=? AND rdate=?").get(site, date)) };
 };
