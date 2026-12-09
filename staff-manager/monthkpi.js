@@ -15,6 +15,8 @@ const CATALOG = {
     { key: 'new_students', src: ['staff_lesson_new', 'daily_new'], name: '신규 레슨생', name_mn: 'Шинэ суралцагч', unit: '명', dir: UP, area: 'customer', method: '이번 달 처음 등록한 인원', method_mn: 'Энэ сард анх бүртгүүлсэн хүн', owner: '프런트', owner_mn: 'Ресепшн', ex: '이번 달 처음 등록한 사람 8명 → 8', ex_mn: 'энэ сард анх бүртгүүлсэн 8 хүн → 8' },
     { key: 'lesson_renew', src: ['staff_lesson_renew'], name: '레슨 재등록률', name_mn: 'Хичээлийн сунгалт', unit: '%', dir: UP, area: 'customer', target: 70, method: '지난달 레슨생 중 이번 달도 등록한 비율', method_mn: 'Өнгөрсөн сарын суралцагчдаас энэ сард дахин бүртгүүлсэн хувь', owner: '코치', owner_mn: 'Дасгалжуулагч', ex: '지난달 레슨생 40명 중 30명이 이번 달도 등록 → 75%', ex_mn: 'өнгөрсөн сарын 40 суралцагчаас 30 нь дахин бүртгүүлсэн → 75%' },
     { key: 'shop_sales', src: ['staff_shop'], name: '테니스샵 매출', name_mn: 'Теннисний дэлгүүрийн орлого', unit: '₮', dir: UP, area: 'sales', method: '옷·라켓·스트링·스트링 작업·용품 합계', method_mn: 'Хувцас, ракет, утас, утас солих, хэрэгслийн нийлбэр', owner: '샵 담당', owner_mn: 'Дэлгүүр хариуцагч', ex: '라켓 300만 + 스트링 작업 120만 + 옷·용품 180만 = 600만₮', ex_mn: 'ракет 3 сая + утас солих 1.2 сая + хувцас, хэрэгсэл 1.8 сая = 6 сая₮' },
+    { key: 'cafe_sales', src: ['staff_cafe'], name: '코코카페 매출', name_mn: 'Коко кафены орлого', unit: '₮', dir: UP, area: 'sales', method: '코코카페 음료·음식 매출 합계 (직원 「오늘 숫자」 합)', method_mn: 'Коко кафены ундаа, хоолны орлогын нийлбэр (ажилтны «өнөөдрийн тоо»-ны нийлбэр)', owner: '카페 담당', owner_mn: 'Кафе хариуцагч', ex: '하루 평균 30만 × 26일 = 780만₮', ex_mn: 'өдөрт дунджаар 300 мянга × 26 өдөр = 7.8 сая₮' },
+    { key: 'cafe_guests', src: ['staff_cafe_guests'], name: '코코카페 하루 평균 손님', name_mn: 'Коко кафены өдрийн дундаж зочин', unit: '명', dir: UP, area: 'customer', method: '한 달 손님(계산 건수) 합계 ÷ 입력한 날 수', method_mn: 'Сарын нийт зочин (тооцооны тоо) ÷ оруулсан өдөр', owner: '카페 담당', owner_mn: 'Кафе хариуцагч', ex: '한 달 1,170명 ÷ 26일 = 45명', ex_mn: 'сард 1,170 зочин ÷ 26 өдөр = 45' },
     { key: 'events', src: ['staff_events'], name: '대회·이벤트 개최', name_mn: 'Тэмцээн, арга хэмжээ', unit: '회', dir: UP, area: 'ops', target: 1, method: '클럽 대회·동호인 이벤트·단체 대관 행사', method_mn: 'Клубын тэмцээн, сонирхогчдын арга хэмжээ, бүлгийн түрээс', owner: '대표', owner_mn: 'Захирал', ex: '동호인 대회 1회 + 단체 대관 행사 1회 → 2', ex_mn: 'сонирхогчдын тэмцээн 1 + бүлгийн түрээс 1 → 2' },
     { key: 'complaints', src: ['staff_complaints', 'daily_complaints'], name: '고객 불만 건수', name_mn: 'Үйлчлүүлэгчийн гомдол', unit: '건', dir: DOWN, area: 'customer', target: 3, method: '전화·카톡·현장 접수 불만', method_mn: 'Утас, чат, газар дээр ирсэн гомдол', owner: '매니저', owner_mn: 'Менежер', ex: '전화 1건 + 카톡 2건 → 3 (목표 3 이하면 달성)', ex_mn: 'утас 1 + чат 2 → 3 (зорилт 3-аас бага буюу тэнцүү бол хүрсэн)' },
   ] },
@@ -216,6 +218,8 @@ module.exports = function mountMonthKpi(router, db, { bizToday, daily, chk, kpiI
     out.staff_lesson_paid = sumOf2('lesson_paid');
     out.staff_lesson_new = sumOf2('lesson_new');
     out.staff_shop = sumOf2('shop_sales');
+    out.staff_cafe = sumOf2('cafe_sales');   // 코코카페 (2026-12-09)
+    if (k.cafe_guests && k.cafe_guests.days) out.staff_cafe_guests = st(Math.round(k.cafe_guests.value / k.cafe_guests.days * 10) / 10, k.cafe_guests.days);
     out.staff_events = sumOf2('events');
     out.staff_complaints = sumOf2('complaints');
     out.staff_new = sumOf2('new_members');

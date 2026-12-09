@@ -72,7 +72,8 @@ async function drcHtml(date, opt) {
   opt = opt || {};   // opt.noDone: 「오늘 한 일」(체크한 것) 빼고 — 한눈에용 (2026-12-09 대표: "오늘 한 일은 일일보고에서만")
   date = date || kst(0);
   // 총괄 일일보고는 따로 카드 없이 「미가 총매니저」 카드 안에서 확인·코멘트 (2026-12-09 대표 요청)
-  const [r, gr] = await Promise.all([api('/daily/recent?days=14').catch(() => null), api(`/gm-daily?date=${date}`).catch(() => null)]);
+  // opt.only: 고른 날짜 하루만 (일일보고 탭)
+  const [r, gr] = await Promise.all([api(opt.only ? `/daily/recent?date=${date}` : '/daily/recent?days=14').catch(() => null), api(`/gm-daily?date=${date}`).catch(() => null)]);
   const gm = gr && gr.ok ? await gr.json().catch(() => null) : null;
   const gmCard = id => (gm && gm.cards || []).find(c => c.staff_id === id);
   const j = r && r.ok ? await r.json().catch(() => null) : null;
@@ -81,7 +82,7 @@ async function drcHtml(date, opt) {
   // 2026-12-09 대표 요청: "미가·구엔·톨가는 따로 보이게" — 사람마다 카드 하나 (보고 없어도 카드는 보임)
   const people = (j.managers || []).map(m => ({ id: m.id, name: m.name, job: m.job, checked: m.checked || [] }));   // checked 빠뜨려 체크가 안 보이던 버그 (2026-12-09)
   for (const e of list) if (!people.some(p => p.id === e.staff_id)) people.push({ id: e.staff_id, name: e.name, job: '' });
-  const today = kst(0);
+  const today = date;   // 배지(오늘 체크·보고)는 보고 있는 날짜 기준
   const card = p => {
     const mine = list.filter(e => e.staff_id === p.id);
     const chk = p.checked || [];

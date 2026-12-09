@@ -64,3 +64,11 @@ test('할 일 체크 → 매니저별 checked (체크리스트·안 끝난 것 �
     assert.deepStrictEqual(j.managers[0].checked, [{ title: '코트 청소', date: '2026-12-09' }]);
   } finally { server.close(); }
 });
+
+test('?date= 이면 그날 하루만 (일일보고 탭: 고른 날짜 것만)', async () => {
+  const { server, base } = makeServer();
+  try {
+    const j = await (await fetch(`${base}/daily/recent?date=2026-12-08`, { headers: { cookie: 's=' + jwt.sign({ isBoss: true }, 'k') } })).json();
+    assert.deepStrictEqual(j.items.map(i => [i.name, i.rdate]), [['Tulgaa', '2026-12-08']]);
+  } finally { server.close(); }
+});

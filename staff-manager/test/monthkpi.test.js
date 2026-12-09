@@ -32,9 +32,10 @@ test('상태: 100% 이상 달성, 80~99% 주의, 80% 미만 미달, 빈칸', () 
   assert.strictEqual(prevMonth('2026-12'), '2026-11');
 });
 
-test('KPI 목록: 두 사업장 8개씩, 기본 목표·방향이 요청대로', () => {
+test('KPI 목록: 센터 10개(코코카페 2개 포함, 2026-12-09)·피트니스 8개, 기본 목표·방향이 요청대로', () => {
   const c = CATALOG['센터'].kpis, f = CATALOG['피트니스'].kpis;
-  assert.strictEqual(c.length, 8); assert.strictEqual(f.length, 8);
+  assert.strictEqual(c.length, 10); assert.strictEqual(f.length, 8);
+  assert.ok(c.some(x => x.key === 'cafe_sales') && c.some(x => x.key === 'cafe_guests'));
   assert.strictEqual(CATALOG['센터'].label, '하와이클럽');
   assert.strictEqual(CATALOG['피트니스'].label, '하와이피트니스');
   const g = (l, k) => l.find(x => x.key === k);
