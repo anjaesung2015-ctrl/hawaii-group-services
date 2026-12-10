@@ -87,6 +87,8 @@ module.exports = function mountMonthKpi(router, db, { bizToday, daily, chk, kpiI
   )`);
   // 대표가 추가한 것은 매니저가 못 뺀다
   if (!db.prepare("PRAGMA table_info(report_kpi_custom)").all().some(c => c.name === 'by_boss')) db.exec("ALTER TABLE report_kpi_custom ADD COLUMN by_boss INTEGER NOT NULL DEFAULT 0");
+  // 일일보고 추가 항목(report_daily_field id)과 연결 — 그 칸의 숫자 합이 자동 실적 (2026-12-10 B2B)
+  if (!db.prepare("PRAGMA table_info(report_kpi_custom)").all().some(c => c.name === 'dfield')) db.exec("ALTER TABLE report_kpi_custom ADD COLUMN dfield INTEGER");
   // 저장할 때마다 한 건씩 쌓이는 기록 (2026-12-07 대표 요청 "월간 KPI도 저장된 거 아래로 쌓이게")
   //   data = { kpis: {키:{target,actual}} 바뀐 것만, from: 'copy'(지난달 복사) | 'week'(주간 반영) }
   db.exec(`CREATE TABLE IF NOT EXISTS report_kpi_month_log (
@@ -119,7 +121,7 @@ module.exports = function mountMonthKpi(router, db, { bizToday, daily, chk, kpiI
     return db.prepare("SELECT * FROM report_kpi_custom WHERE site=? ORDER BY id").all(site)
       .filter(c => c.is_active || saved.has('x' + c.id))
       .map(c => ({ key: 'x' + c.id, custom: true, cid: c.id, name: c.name, name_mn: c.name, unit: c.unit, dir: c.dir, area: c.area,
-        method: c.method || '', method_mn: c.method || '', owner: c.by_boss ? '대표' : '매니저', owner_mn: c.by_boss ? 'Захирал' : 'Менежер', by_boss: !!c.by_boss, target: c.target ?? null }));
+        method: c.method || '', method_mn: c.method || '', owner: c.by_boss ? '대표' : '매니저', owner_mn: c.by_boss ? 'Захирал' : 'Менежер', by_boss: !!c.by_boss, target: c.target ?? null, ...(c.dfield ? { src: ['dfield_' + c.dfield] } : {}) }));
   }
   // 대표가 정한 기본 목표 — 기본 KPI는 report_kpi_default, 추가 KPI는 report_kpi_custom.target
   db.exec(`CREATE TABLE IF NOT EXISTS report_kpi_default (
@@ -195,6 +197,19 @@ module.exports = function mountMonthKpi(router, db, { bizToday, daily, chk, kpiI
     out.daily_complaints = sumOf(r => r.complaints);
     const cu = sumOf(r => r.court_util);
     out.daily_court = cu ? { ...cu, value: Math.round(cu.value / cu.days * 10) / 10 } : null;
+    // 일일보고 추가 항목(custom JSON {f<id>: 값}) — 숫자 칸 합계 → dfield_<id>
+    const fsum = {};
+    for (const r of rows) {
+      let o = {};
+      try { o = JSON.parse(r.custom || '{}') || {}; } catch (e) { /* 깨진 값 */ }
+      for (const [k, v] of Object.entries(o)) {
+        const id = /^f(\d+)$/.exec(k); const n = Number(v);
+        if (!id || v == null || v === '' || !Number.isFinite(n)) continue;
+        const a = fsum[id[1]] || (fsum[id[1]] = { value: 0, days: 0, from: 'daily' });
+        a.value += n; a.days++;
+      }
+    }
+    for (const [id, a] of Object.entries(fsum)) out['dfield_' + id] = a;
     try {
       let ws = '09:00';
       try { ws = db.prepare("SELECT v FROM report_config WHERE k='work_start'").get()?.v || '09:00'; } catch (e) { /* 설정 표가 아직 없으면 09:00 */ }

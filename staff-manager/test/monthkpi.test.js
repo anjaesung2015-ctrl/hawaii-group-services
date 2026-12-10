@@ -148,6 +148,22 @@ test('업무보고 자동 실적: 일일보고(매출 합·가동률 평균·신
   });
 });
 
+test('추가 KPI를 일일보고 추가 항목과 연결하면 그 칸 숫자 합이 자동 실적 (월간·주간)', async () => {
+  await withServer(async ({ db, call, ck, ids }) => {
+    const B = ck(0, '', true);
+    db.prepare("INSERT INTO report_daily_field (id, site, name, unit, kind, by_boss) VALUES (91,'피트니스','B2B 계약','곳','num',1)").run();
+    db.prepare("INSERT INTO report_kpi_custom (site, name, unit, target, by_boss, dfield) VALUES ('피트니스','B2B 계약','곳',3,1,91)").run();
+    const ins = db.prepare("INSERT INTO report_daily (site, rdate, staff_id, custom) VALUES (?,?,?,?)");
+    ins.run('피트니스', '2026-12-01', ids.guen, JSON.stringify({ f91: 1, f92: 'x' }));
+    ins.run('피트니스', '2026-12-02', ids.guen, JSON.stringify({ f91: 1 }));
+    ins.run('피트니스', '2026-12-03', ids.guen, JSON.stringify({ f91: '' }));   // 빈 값은 안 셈
+    ins.run('피트니스', '2026-11-30', ids.guen, JSON.stringify({ f91: 9 }));    // 다른 달
+    const d = await (await call('GET', '/kpi-month?month=2026-12', B)).json();
+    const it = d.sites.find(s => s.site === '피트니스').items.find(i => i.name === 'B2B 계약');
+    assert.deepStrictEqual([it.actual, it.actual_src, it.auto_days, it.target, it.rate], [2, 'daily', 2, 3, 66.7]);
+  });
+});
+
 test('일일보고에 고객 불만 건수 칸', () => {
   const ctx = loadApp();
   const html = vm.runInContext('repFormFull', ctx)('센터', null, '2026-12-01');
