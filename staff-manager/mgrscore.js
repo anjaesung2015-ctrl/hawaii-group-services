@@ -47,11 +47,11 @@ const ROLES = {
       method: '주 1회 점검표 제출 + 고장 기구 48시간 내 조치 비율', method_mn: '7 хоногт 1 шалгах хуудас + эвдрэлийг 48 цагт засах хувь' },
   ] },
   gm: { site: '전체', label: '총괄 매니저', label_mn: 'Ерөнхий менежер', kpis: [
-    { key: 'g_sales', kind: 'up', w: 25, unit: '₮', auto: 'g_sales', name: '그룹 매출', name_mn: 'Группын орлого',
+    { key: 'g_sales', kind: 'up', w: 20, unit: '₮', auto: 'g_sales', name: '그룹 매출', name_mn: 'Группын орлого',
       method: '센터+피트니스 월 매출 합계. 기본 목표 = 두 매니저 매출 목표 합', method_mn: 'Төв + фитнесийн орлогын нийлбэр. Зорилт = хоёр менежерийн зорилтын нийлбэр' },
     { key: 'g_profit', kind: 'up', w: 20, unit: '₮', auto: 'g_profit', name: '그룹 영업이익', name_mn: 'Группын үйл ажиллагааны ашиг',
       method: '매출 − 인건비 − 임대·공과금 − 운영비 (대표 체크의 사업장별 영업이익 합)', method_mn: 'Орлого − цалин − түрээс, ашиглалт − үйл ажиллагааны зардал' },
-    { key: 'ontime', kind: 'up', w: 15, unit: '%', target: 95, auto: 'ontime', name: '보고 정시 제출률', name_mn: 'Тайланг цагт нь өгсөн хувь',
+    { key: 'ontime', kind: 'up', w: 10, unit: '%', target: 95, auto: 'ontime', name: '보고 정시 제출률', name_mn: 'Тайланг цагт нь өгсөн хувь',
       method: '일일보고가 그날 21:00 전에 들어온 비율 (두 사업장, 월~토)', method_mn: 'Өдрийн тайлан тэр өдрийн 21:00-аас өмнө ирсэн хувь (2 газар, Да–Бя)' },
     { key: 'money', kind: 'cnt', w: 15, unit: '건', target: 0, auto: 'money', name: '돈 관리', name_mn: 'Мөнгөний хяналт',
       method: '전체 매출 대조 오차 + 앱 미기록 지출 건수', method_mn: 'Нийт тулгалтын зөрүү + апп-д бичээгүй зарлага' },
@@ -59,6 +59,9 @@ const ROLES = {
       method: '출근 15분 내 사진 인증한 비율', method_mn: 'Ирснээс 15 минутад зураг илгээсэн хувь' },
     { key: 'quit', kind: 'cnt', w: 5, unit: '명', target: 1, name: '퇴사자 수', name_mn: 'Ажлаас гарсан хүн',
       method: '이번 달 퇴사자 (1명 이하 만점, 2명 절반, 3명 이상 0점)', method_mn: 'Энэ сард гарсан (1 хүртэл бүтэн, 2 бол хагас, 3+ бол 0)' },
+    // 2026-12-10 B2B — 두 사업장 일일보고 B2B 칸과 연결된 월간 KPI(dfield)의 달성률 평균 (그룹 매출 25→20, 정시 제출 15→10)
+    { key: 'g_b2b', kind: 'up', w: 10, unit: '%', target: 100, auto: 'g_b2b', name: 'B2B 목표 달성률', name_mn: 'B2B зорилтын биелэлт',
+      method: '두 사업장 B2B KPI(연락한 회사·계약·기업회원·대회 팀·후원 제안) 달성률 평균, 각 최대 120% — 일일보고 숫자로 자동', method_mn: 'Хоёр газрын B2B KPI (холбогдсон компани, гэрээ, байгууллагын гишүүн, тэмцээний баг, ивээн тэтгэлгийн санал) биелэлтийн дундаж, тус бүр 120% хүртэл — өдрийн тайлангаас автоматаар' },
     { key: 'orders', kind: 'up', w: 10, unit: '%', target: 90, auto: 'orders', name: '지시사항 완료율', name_mn: 'Даалгаврын гүйцэтгэл',
       method: '대표 지시(📌) 중 완료한 비율 — 매니저 3명 합산', method_mn: 'Захирлын даалгавраас (📌) гүйцэтгэсэн хувь — 3 менежер' },
     { key: 'new_rev', kind: 'up', w: 5, unit: '건', target: 1, name: '새 매출원', name_mn: 'Шинэ орлогын эх үүсвэр',
@@ -96,7 +99,7 @@ function toNum(v, allowNeg) {
 const r1 = x => Math.round(x * 10) / 10;
 const wdayOf = d => new Date(d + 'T00:00:00Z').getUTCDay();   // 0=일
 
-module.exports = function mountMgrScore(router, db, { bizToday, daily, notify, bossRowId }) {
+module.exports = function mountMgrScore(router, db, { bizToday, daily, notify, bossRowId, monthKpi }) {
   db.exec(`CREATE TABLE IF NOT EXISTS report_mscore (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     role TEXT NOT NULL, month TEXT NOT NULL, kpi TEXT NOT NULL,
@@ -214,6 +217,19 @@ module.exports = function mountMgrScore(router, db, { bizToday, daily, notify, b
       }
       const due = days.length * sites.length;
       return { value: r1(ok / due * 100), note: `${ok}/${due}` };
+    }
+    if (key === 'g_b2b') {
+      // 월간 KPI 중 일일보고 추가 칸과 연결된 것(src dfield_*) — 목표가 있는 것만. 실적이 없으면 0%
+      if (!monthKpi) return null;
+      const rates = [];
+      for (const s of ['센터', '피트니스']) {
+        let v; try { v = monthKpi.view(s, month); } catch (e) { continue; }
+        for (const it of v.items) {
+          if (![].concat(it.src || []).some(x => /^dfield_\d+$/.test(x)) || !(it.target > 0)) continue;
+          rates.push(Math.min(120, (it.actual || 0) / it.target * 100));
+        }
+      }
+      return rates.length ? { value: r1(rates.reduce((a, b) => a + b, 0) / rates.length), note: rates.length } : null;
     }
     if (key === 'orders') {
       const ids = managers().map(u => u.id);
