@@ -2186,8 +2186,13 @@ async function mgrTodoCard() {
     if (sc.editable && !sc.editable.includes(c.role)) continue;
     line(!c.missing, c.missing ? t('mtScore', { s: LANG === 'mn' ? c.label_mn : c.label, n: c.missing }) : t('mtScoreOk', { s: LANG === 'mn' ? c.label_mn : c.label }), 'mscore');
   }
-  if (!rows.length) return '';
-  return `<div class="card mtodo"><b>🎯 ${t('mtTitle')}</b><div class="m" style="margin:2px 0 6px">${t('mtHint')}</div>${rows.join('')}</div>`;
+  // 🤝 B2B — 한눈에와 같은 칸(home.js hmB2bHtml). 총매니저는 두 사업장, 매니저는 자기 사업장 (2026-12-10)
+  const b2b = typeof hmB2bHtml === 'function' ? ((d && d.sites) || []).map(s => {
+    const h = hmB2bHtml(s, mo && mo.sites ? mo.sites.find(x => x.site === s.site) : null, LANG === 'mn');
+    return h ? `<div class="lbl" style="margin-top:8px">🏢 ${t(SITE_KEY[s.site] || 'siteFit')}</div>${h}` : '';
+  }).join('') : '';
+  if (!rows.length && !b2b) return '';
+  return `<div class="card mtodo"><b>🎯 ${t('mtTitle')}</b><div class="m" style="margin:2px 0 6px">${t('mtHint')}</div>${rows.join('')}${b2b}</div>`;
 }
 // KPI 화면에서 「저장」 버튼을 누르면 저장한 내용이 들어간 「KPI 한눈에」로 간다 (2026-12-07 대표 요청)
 //   칸에서 나갈 때의 자동 저장은 화면을 그대로 둔다 (입력 중에 화면이 바뀌면 안 되니까)
