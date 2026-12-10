@@ -307,6 +307,8 @@ module.exports = function createReportRoutes(db, opts = {}) {
   router.post('/tr', trHandler);   // 자동 번역 (로그인 필요)
   // 업데이트 소식 — 직원·매니저가 보고·KPI를 저장하면 기록 + 대표 알림 (activity.js)
   require('./activity')(router, db, { notify: opts.notify, bossRowId });
+  // 지시 진행 상황 — 시작·진행중(%·메모)·완료 기록, 마감일, 모아 보기 (asgprog.js, 2026-12-10)
+  require('./asgprog')(router, db, { bizToday, managesOwner, staffScope });
 
   // 세션 복원 — 앱을 벗어났다 돌아와도 다시 로그인하지 않도록
   router.get('/me', (req, res) => {
@@ -604,7 +606,7 @@ module.exports = function createReportRoutes(db, opts = {}) {
     const from = new Date(Date.parse(bizToday() + 'T00:00:00Z') - days * 86400000).toISOString().slice(0, 10);
     const who = req.rsess.isBoss ? "i.asg_by IS NULL" : "i.asg_by = ?";
     const args = req.rsess.isBoss ? [] : [Number(req.rsess.staff_id)];
-    const rows = db.prepare("SELECT i.id, i.staff_id, u.name, i.item_date, i.title, i.memo, i.done, i.updated_at FROM report_items i JOIN report_users u ON u.id=i.staff_id" +
+    const rows = db.prepare("SELECT i.id, i.staff_id, u.name, i.item_date, i.title, i.memo, i.done, i.updated_at, i.prog_state, i.prog_pct, i.due_date FROM report_items i JOIN report_users u ON u.id=i.staff_id" +
       " WHERE i.from_boss=1 AND " + who + " AND (i.item_date >= ? OR i.done=0) ORDER BY i.item_date DESC, i.id DESC LIMIT 2000").all(...args, from);
     for (const r of rows) r.auto = /^오늘 매니저 지시/.test(r.title || '');
     res.json({ from, today: bizToday(), items: rows });
@@ -623,9 +625,11 @@ module.exports = function createReportRoutes(db, opts = {}) {
     if (!who) return res.status(404).json({ error: 'staff_not_found' });
     if (!scope.all && !teamAllowed(scope, who)) return res.status(403).json({ error: 'not_your_staff' });
 
+    const due = String(req.body?.due_date || '');   // 마감일 (없어도 됨)
+    if (due && !/^\d{4}-\d{2}-\d{2}$/.test(due)) return res.status(400).json({ error: 'bad_due' });
     const r = db.prepare(
-      "INSERT INTO report_items (staff_id, period, item_date, title, memo, from_boss, asg_by) VALUES (?,'today',?,?,?,1,?)"
-    ).run(who.id, date, text, String(memo || '').trim(), req.rsess.isBoss ? null : Number(req.rsess.staff_id));
+      "INSERT INTO report_items (staff_id, period, item_date, title, memo, from_boss, asg_by, due_date) VALUES (?,'today',?,?,?,1,?,?)"
+    ).run(who.id, date, text, String(memo || '').trim(), req.rsess.isBoss ? null : Number(req.rsess.staff_id), due || null);
 
     // 알림은 실패해도 지시는 남는다
     let notified = false;

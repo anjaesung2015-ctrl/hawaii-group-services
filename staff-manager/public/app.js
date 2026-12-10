@@ -522,7 +522,7 @@ function multiAsgHtml(rows) {
       `<label><input type="checkbox" data-mid="${r.staff_id}"> ${escapeHtml(r.name)}</label>`).join('') + `</div>` +
     `<div class="hint">${t('multiDate', { d: `${m}/${d}` })}</div>` +
     `<div class="asgBox"><input type="text" data-mtx="1" placeholder="${t('assignWhat')}">` +
-    `<button data-mgo="1">${t('assignSend')}</button></div><div class="asgMsg" data-mmsg="1"></div></div></div>`;
+    `<button data-mgo="1">${t('assignSend')}</button></div>${typeof apgDueInput === 'function' ? apgDueInput() : ''}<div class="asgMsg" data-mmsg="1"></div></div></div>`;
 }
 function bindMultiAsg(root) {
   const box = root.querySelector('.masgBox');
@@ -549,7 +549,7 @@ function bindMultiAsg(root) {
     for (const staff_id of picked) {   // 한 명씩 — 같은 지시가 두 번 들어가지 않게 순서대로
       try {
         const r = await api('/assign', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ staff_id, title, date }) });
+          body: JSON.stringify({ staff_id, title, date, due_date: typeof apgDueOf === 'function' ? apgDueOf(box) : '' }) });
         if (r.ok) ok++; else fail++;
       } catch (e) { fail++; }
     }
@@ -571,7 +571,7 @@ function openAssign(btn, staffId, name) {
   btn.insertAdjacentHTML('afterend',
     `<div class="asgBox" style="flex-wrap:wrap"><input type="text" placeholder="${t('assignWhat')}">` +
     `<button data-go="1">${t('assignSend')}</button>` +
-    `<textarea class="asgMemo" placeholder="${t('assignMemo')}" style="flex-basis:100%;min-height:70px;margin-top:6px;padding:8px;border:1px solid #d1d5db;border-radius:8px;font-family:inherit;box-sizing:border-box"></textarea></div><div class="asgMsg"></div>`);
+    `<textarea class="asgMemo" placeholder="${t('assignMemo')}" style="flex-basis:100%;min-height:70px;margin-top:6px;padding:8px;border:1px solid #d1d5db;border-radius:8px;font-family:inherit;box-sizing:border-box"></textarea>${typeof apgDueInput === 'function' ? apgDueInput() : ''}</div><div class="asgMsg"></div>`);
   const box = btn.nextElementSibling;
   const msg = box.nextElementSibling;
   const input = box.querySelector('input');
@@ -581,7 +581,7 @@ function openAssign(btn, staffId, name) {
     if (!title) return;
     const date = (state.period === 'month' && state.calDay) ? state.calDay : itemDateFor('today');
     const r = await api('/assign', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ staff_id: staffId, title, date, memo: (box.querySelector('.asgMemo') || {}).value || '' }) });
+      body: JSON.stringify({ staff_id: staffId, title, date, memo: (box.querySelector('.asgMemo') || {}).value || '', due_date: typeof apgDueOf === 'function' ? apgDueOf(box) : '' }) });
     if (r.ok) {
       const d = await r.json();
       msg.style.color = d.notified ? '#16a34a' : '#b45309';
@@ -2111,6 +2111,7 @@ function renderCheckItem(it) {
       ${locked ? `<div class="btitle">${escapeHtml(it.title || '')}</div>` : `<textarea class="ti" rows="2" placeholder="${t('todo')}">${escapeHtml(it.title || '')}</textarea>`}
       ${(locked || frozen) ? (it.memo ? `<div class="bmemo">${escapeHtml(it.memo)}</div>` : '')
         : `<textarea class="memo bmemo" placeholder="${t('memo')}">${escapeHtml(it.memo || '')}</textarea>`}
+      ${typeof apgLine === 'function' ? apgLine(it, past) : ''}
     </div>
     ${locked ? '' : '<button class="del">×</button>'}
     ${photoBlock(it, past)}
@@ -2124,10 +2125,12 @@ function renderCheckItem(it) {
     <input class="memo" value="${escapeHtml(it.memo || '')}" placeholder="${t('memo')}" ${frozen ? 'readonly' : ''}>
     ${locked ? '' : '<button class="del">×</button>'}
     ${photoBlock(it, past)}
+    ${it.from_boss && typeof apgLine === 'function' ? apgLine(it, past) : ''}
   </div>`;
 }
 function bindCheckItem(node) {
   const id = node.dataset.id;
+  if (typeof apgBind === 'function') apgBind(node);   // 지시 진행 상황 (기록 보기는 지난 날짜도)
   if (viewLocked()) return;                     // 지난 날짜는 아무것도 연결하지 않는다
   node.querySelector('input[type=checkbox]').onchange = (e) => patch(id, { done: e.target.checked }).then(render);
   const cam = node.querySelector('.camIn');
@@ -2255,6 +2258,7 @@ async function myAssignedHtml() {
       `<button class="mk hchk" data-odone="${i.id}" data-to="${i.done ? 0 : 1}">${i.done ? '✓' : '○'}</button>` +
       `<div class="mabody"><div class="mahead"><b>${escapeHtml(i.name)}</b> <span class="m">${m}/${dd}${i.auto ? ' · ' + t('maAuto') : ''}</span></div>` +
       `<div class="matitle">${escapeHtml(i.title || '')}</div>` +
+      (typeof apgBadge === 'function' ? `<div style="margin-top:3px">${apgBadge(i)}</div>` : '') +
       (i.memo ? `<details class="bmemo-d"><summary>${t('bossMemoOpen')}</summary><div class="bmemo">${escapeHtml(i.memo)}</div></details>` : '') +
       `</div></div>`;
   }).join('');

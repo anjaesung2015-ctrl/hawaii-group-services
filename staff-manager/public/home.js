@@ -144,6 +144,9 @@ async function renderHome() {
       <button class="add" data-hmgo="rep" style="margin-top:8px">${t('hmOpenDaily')}</button></div>`;
   }
 
+  // 📌 지시 진행 상황 (asgprog.js) — 안 끝난 지시·진행률·마지막 메모 (2026-12-10)
+  if (typeof apgHomeHtml === 'function') h += await apgHomeHtml();
+
   // 💡 마케팅 아이디어
   if (typeof idaCardHtml === 'function') h += await idaCardHtml();
 
@@ -166,6 +169,7 @@ async function renderHome() {
   h += `<button class="add" data-hmgo="kpis">📊 ${t('hmOpenKpi')}</button>`;
   el.innerHTML = h;
   if (typeof idaBind === 'function') idaBind(el);
+  if (typeof apgBind === 'function') apgBind(el);
   if (typeof gmdBind === 'function') gmdBind(el, date);   // 미가 총매니저 카드의 보고 확인·코멘트
 
   el.querySelectorAll('[data-hday]').forEach(b => b.onclick = () => {
