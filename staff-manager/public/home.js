@@ -10,6 +10,26 @@ function hmSiteOf(job) {
   if (j.startsWith('피트')) return '피트니스';
   return '';
 }
+// 🤝 B2B — 일일보고 추가 항목과 연결된 KPI(src dfield_<id>)의 이번 달 진행 + 오늘 적은 값 (2026-12-10)
+//   이름은 「한국어 / 몽골어」 한 줄로 저장돼 있어 화면 언어 쪽만 보여 준다
+function hmNm(name, L) { const p = String(name || '').split(' / '); return (L && p[1]) ? p[1] : p[0]; }
+function hmB2bHtml(s, ms, L) {
+  const fields = s.fields || [];
+  const val = k => { const f = fields.find(x => x.key === k); return f ? f.value : null; };
+  const kpis = ms ? ms.items.filter(i => [].concat(i.src || []).some(x => /^dfield_\d+$/.test(x))) : [];
+  const linked = new Set(kpis.map(i => 'f' + [].concat(i.src).find(x => /^dfield_/.test(x)).slice(7)));
+  const texts = fields.filter(f => !linked.has(f.key) && f.value != null && String(f.value).trim() !== '' && f.kind === 'text' && f.by_boss);
+  if (!kpis.length && !texts.length) return '';
+  const rows = kpis.map(i => {
+    const today = val('f' + [].concat(i.src).find(x => /^dfield_/.test(x)).slice(7));
+    const st = i.status ? `<span class="st ${i.status}">${i.rate}%</span>` : '';
+    return `<div class="mtd"><span>${escapeHtml(hmNm(i.name, L))}${today != null && today !== '' ? ` <span class="m">(${L ? 'өнөөдөр' : '오늘'} +${escapeHtml(String(today))})</span>` : ''}</span>` +
+      `<span><b>${i.actual ?? 0}</b>${i.target != null ? ` / ${i.target}` : ''}${i.unit ? ' ' + escapeHtml(i.unit) : ''} ${st}</span></div>`;
+  }).join('');
+  const cut = v => { v = String(v).trim(); return v.length > 400 ? v.slice(0, 400) + '…' : v; };
+  const tx = texts.map(f => `<div class="lbl" style="margin-top:6px">${escapeHtml(hmNm(f.name, L))}</div><div class="hm-txt">${escapeHtml(cut(f.value))}</div>`).join('');
+  return `<div style="margin-top:8px;padding:8px;border-radius:8px;background:#eff6ff"><b>🤝 B2B</b> <span class="m">${L ? 'энэ сар' : '이번 달'}</span>${rows}${tx}</div>`;
+}
 function hmIsMgr(job) { return /매니저/.test(String(job || '')); }
 
 async function renderHome() {
@@ -86,6 +106,7 @@ async function renderHome() {
         <div><div class="lbl">${t('hmMonthSales')}</div><b>${msales ? `${hmMoney(msales.actual)} / ${hmMoney(msales.target)}${msales.rate != null ? ` · ${msales.rate}%` : ''}` : '-'}</b></div>
         ${sum ? `<div><div class="lbl">${t('hmMonthKpi')}</div><span class="st ok">✅ ${sum.ok}</span> <span class="st warn">⚠ ${sum.warn}</span> <span class="st bad">❌ ${sum.bad}</span></div>` : ''}
       </div>
+      ${hmB2bHtml(s, ms, L)}
       ${r && r.issues ? `<div class="lbl" style="margin-top:6px">⚠ ${t('repS_issues')}</div><div class="hm-txt">${escapeHtml(cut(r.issues))}</div>` : ''}
       ${r && r.tomorrow ? `<div class="lbl" style="margin-top:6px">${t('repS_tomorrow')}</div><div class="hm-txt">${escapeHtml(cut(r.tomorrow))}</div>` : ''}
       ${ok ? '' : `<div class="hm-txt" style="color:#b91c1c">${t('hmNoDailyYet')}</div>`}
