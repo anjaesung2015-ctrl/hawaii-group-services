@@ -998,6 +998,9 @@ const REP_TEXT = ['absent', 'main_work', 'task_result', 'progress', 'issues', 's
 const SITE_KEY = { '피트니스': 'siteFit', '센터': 'siteCen' };
 function repNums(site) { return REP_NUM.filter(k => k !== 'court_util' || site === '센터'); }
 function money(n) { return n == null ? '-' : Number(n).toLocaleString('ko-KR') + '₮'; }
+// 단위 표시 — 몽골어 화면이면 몽골어로 (값·계산은 그대로, 2026-12-10)
+const UNIT_MN = { '곳': 'компани', '명': 'хүн', '팀': 'баг', '회': 'удаа', '건': 'тохиолдол', '시간': 'цаг', '개': 'ширхэг', '일': 'өдөр' };
+function uL(u) { return (LANG === 'mn' && UNIT_MN[u]) ? UNIT_MN[u] : u; }
 function fmtNum(v) { return (v === '' || v == null) ? '' : Number(v).toLocaleString('ko-KR'); }
 function repDayBar(date) {
   const [y, m, d] = date.split('-').map(Number);
@@ -1040,16 +1043,16 @@ function repFieldsHtml(fields, edit) {
   if (!fields || !fields.length) return '';
   if (edit) return `<div class="grid">` + fields.map(f => f.kind === 'text'
     ? `<label class="full">${escapeHtml(f.name)}<textarea data-dk="${escapeHtml(f.key)}">${escapeHtml(String(f.value ?? ''))}</textarea></label>`
-    : `<label>${escapeHtml(f.name)}${f.unit ? ` (${escapeHtml(f.unit)})` : ''}<input inputmode="numeric" data-dk="${escapeHtml(f.key)}" value="${escapeHtml(fmtNum(f.value ?? ''))}"></label>`).join('') + `</div>`;
+    : `<label>${escapeHtml(f.name)}${f.unit ? ` (${escapeHtml(uL(f.unit))})` : ''}<input inputmode="numeric" data-dk="${escapeHtml(f.key)}" value="${escapeHtml(fmtNum(f.value ?? ''))}"></label>`).join('') + `</div>`;
   const shown = fields.filter(f => f.value != null && f.value !== '');
   if (!shown.length) return '';
-  return shown.map(f => `<div class="kv"><span>📌 ${escapeHtml(f.name)}</span>${escapeHtml(f.kind === 'text' ? f.value : fmtNum(f.value) + (f.unit ? ' ' + f.unit : ''))}</div>`).join('');
+  return shown.map(f => `<div class="kv"><span>📌 ${escapeHtml(f.name)}</span>${escapeHtml(f.kind === 'text' ? f.value : fmtNum(f.value) + (f.unit ? ' ' + uL(f.unit) : ''))}</div>`).join('');
 }
 // 대표: 사업장별 일일보고 설정 (기본 하루 목표 · 항목 추가/빼기)
 function repCfgHtml(s) {
   if (!canAddKpi()) return '';
   const st = 'width:100%;padding:8px;border:1px solid #d1d5db;border-radius:8px;box-sizing:border-box;font-family:inherit';
-  const list = (s.fields || []).map(f => `<div class="ov"><span class="tx">📌 ${escapeHtml(f.name)}${f.unit ? ` <span class="m">(${escapeHtml(f.unit)})</span>` : ''} <span class="tag">${t(f.kind === 'text' ? 'dKindText' : 'dKindNum')}</span> ` +
+  const list = (s.fields || []).map(f => `<div class="ov"><span class="tx">📌 ${escapeHtml(f.name)}${f.unit ? ` <span class="m">(${escapeHtml(uL(f.unit))})</span>` : ''} <span class="tag">${t(f.kind === 'text' ? 'dKindText' : 'dKindNum')}</span> ` +
     (canDelKpi(f) ? `<button data-dfdel="${f.id}" style="border:1px solid #fca5a5;background:#fff;color:#dc2626;border-radius:6px;padding:1px 8px;font-size:12px">${t('mkDel')}</button>` : `<span class="m">🔒 ${t('bossAdded')}</span>`) + `</span></div>`).join('');
   return `<details class="dcfg" style="margin-top:12px"><summary style="cursor:pointer;font-weight:600;color:#2563eb">${t('dCfgTitle')}</summary>` +
     (state.isBoss ? `<label style="display:block;margin-top:8px">${t('dDefTarget')}<input data-ddef="${escapeHtml(s.site)}" inputmode="numeric" value="${escapeHtml(fmtNum(s.def_target ?? ''))}" style="${st}"></label>` : '') +
@@ -1082,7 +1085,7 @@ function repLogHtml(r, extra) {
   const fname = Object.fromEntries(((extra && extra.fields) || []).map(f => [f.key, f]));
   const MAIN = ['main_work', 'issues', 'tomorrow'];
   const label = k => fname[k] ? fname[k].name : t(MAIN.includes(k) ? 'repS_' + k : 'rep_' + k);
-  const val = (k, v) => typeof v === 'number' ? (['cash', 'card', 'transfer', 'expense', 'balance'].includes(k) ? money(v) : fmtNum(v) + (fname[k] && fname[k].unit ? ' ' + fname[k].unit : '')) : v;
+  const val = (k, v) => typeof v === 'number' ? (['cash', 'card', 'transfer', 'expense', 'balance'].includes(k) ? money(v) : fmtNum(v) + (fname[k] && fname[k].unit ? ' ' + uL(fname[k].unit) : '')) : v;
   const total = r ? `<div class="sum"><span>${t('repS_sales')} <b>${money(r.sales)}</b></span><span>${t('repS_new')} <b>${r.new_members ?? '-'}</b></span></div>` : '';
   const rows = log.map(l => `<div class="ma"><div class="mabody"><div class="m">${escapeHtml(l.at)}${l.by ? ' · ' + escapeHtml(l.by) : ''}</div>` +
     Object.entries(l.data || {}).map(([k, v]) => `<div style="margin-top:3px"><b>${escapeHtml(label(k))}</b> <span style="white-space:pre-wrap;word-break:break-word">${escapeHtml(String(val(k, v)))}</span></div>`).join('') +
@@ -1305,7 +1308,7 @@ function kpiTaskRows(tasks, edit) {
 function wkCustomRows(customs, edit) {
   if (!customs || !customs.length) return '';
   const del = c => canDelKpi(c) ? ` <button data-wkdel="${c.id}" style="border:1px solid #fca5a5;background:#fff;color:#dc2626;border-radius:6px;padding:1px 8px;font-size:12px">${t('mkDel')}</button>` : '';
-  const nm = c => `<b>${escapeHtml(c.name)}</b>${c.unit ? ` <span class="m">(${escapeHtml(c.unit)})</span>` : ''} <span class="tag ${c.dir === 'down' ? 'dn' : ''}">${t(c.dir === 'down' ? 'mkDown' : 'mkUp')}</span>`;
+  const nm = c => `<b>${escapeHtml(c.name)}</b>${c.unit ? ` <span class="m">(${escapeHtml(uL(c.unit))})</span>` : ''} <span class="tag ${c.dir === 'down' ? 'dn' : ''}">${t(c.dir === 'down' ? 'mkDown' : 'mkUp')}</span>`;
   const res = c => `${c.rate != null ? ` <b>${c.rate}%</b>` : ''}${c.status ? ` <span class="st ${c.status}">${t('st_' + c.status)}</span>` : ''}`;
   return `<div class="ktasks"><b>📌 ${t('wkCustomTitle')}</b>` + customs.map(c => edit
     ? `<div class="ktask" data-ck="${escapeHtml(c.key)}" style="grid-template-columns:1fr 1fr"><span style="grid-column:1/-1">${nm(c)}${res(c)}${del(c)}</span>` +
@@ -1353,7 +1356,7 @@ function wkLogHtml(s) {
   const names = {};
   for (const it of s.items || []) names[it.key] = { n: L ? (it.name_mn || it.name) : it.name, u: it.unit };
   for (const c of s.customs || []) names[c.key] = { n: c.name, u: c.unit };
-  const fmt = (v, u) => v == null ? '-' : (u === '₮' ? Number(v).toLocaleString('ko-KR') + '₮' : v + (u === '%' ? '%' : (u ? ' ' + u : '')));
+  const fmt = (v, u) => v == null ? '-' : (u === '₮' ? Number(v).toLocaleString('ko-KR') + '₮' : v + (u === '%' ? '%' : (u ? ' ' + uL(u) : '')));
   const kline = o => Object.entries(o || {}).map(([k, v]) => { const nm = names[k] || { n: k, u: '' };
     return `<div style="margin-top:3px">📈 <b>${escapeHtml(nm.n)}</b> ${t('mkTarget')} ${escapeHtml(v.target == null && !('actual' in v) ? t('ylSuggest') : fmt(v.target, nm.u))}${'actual' in v ? ` · ${t('mkActual')} ${escapeHtml(fmt(v.actual, nm.u))}` : ''}</div>`; }).join('');
   const rows = log.map(l => `<div class="ma"><div class="mabody"><div class="m">${escapeHtml(l.at.replace('-', '/'))}${l.by ? ' · ' + escapeHtml(l.by) : ''}${l.data.from ? ' · ' + t(l.data.from === 'copy' ? 'mlFromCopy' : 'mlFromWeek') : ''}</div>` +
@@ -1503,7 +1506,7 @@ function kinFmt(v, unit) { return v == null ? '' : (unit === '₮' ? Number(v).t
 function kinCardHtml(d) {
   if (!d || !d.fields || !d.fields.length) return '';
   const L = LANG === 'mn';
-  const rows = d.fields.map(f => `<label>${escapeHtml(L ? f.name_mn : f.name)} <span class="m">(${escapeHtml(f.unit)})</span>` +
+  const rows = d.fields.map(f => `<label>${escapeHtml(L ? f.name_mn : f.name)} <span class="m">(${escapeHtml(uL(f.unit))})</span>` +
     `<input inputmode="decimal" data-kin="${escapeHtml(f.key)}" value="${escapeHtml(kinFmt(f.mine, f.unit))}" ${d.editable ? '' : 'readonly'}>` +
     `<span class="kh">${escapeHtml(L ? f.hint_mn : f.hint)}${f.others ? ` · ${t('kinTotal', { v: kinFmt(f.total, f.unit) })}` : ''}</span></label>`).join('');
   const saved = d.saved_at ? `✅ ${t('kinSavedAt', { at: escapeHtml(d.saved_at.slice(11, 16)) })}` : '';
@@ -1679,7 +1682,7 @@ function mkRowHtml(it, edit, week) {   // week=true: 주간KPI에서 그릴 때 
       ? t('mkAutoFrom', { v: mkFmt(it.auto_val, it.unit) + (it.unit === '₮' ? '₮' : it.unit === '%' ? '%' : ''), src: t(it.auto_from === 'att' ? 'mkSrcAtt' : it.auto_from === 'staff' ? 'mkSrcStaff' : 'mkSrcDaily', { n: it.auto_days }) })
       : t([].concat(it.src).every(x => x === 'att_late') ? 'mkAutoNoneAtt' : 'mkAutoNone')}${it.actual_src === 'manual' ? ` · ${t('mkManualWins')}` : ''}</div>` : '';
   return `<div class="mkrow ${it.status || ''}" data-key="${escapeHtml(it.key)}" data-dir="${it.dir}" data-unit="${escapeHtml(it.unit)}"${it.auto ? ` data-auto="${escapeHtml(it.auto.join(','))}"` : ''}${it.auto_val != null ? ` data-autoval="${it.auto_val}"` : ''}>
-    <div class="mkhead"><b>${escapeHtml(name)}</b>${it.unit ? ` <span class="m">(${escapeHtml(it.unit)})</span>` : ''}${it.custom ? ` <span class="tag new">${t(it.by_boss ? 'bossAdded' : 'mkCustom')}</span>` : ''}
+    <div class="mkhead"><b>${escapeHtml(name)}</b>${it.unit ? ` <span class="m">(${escapeHtml(uL(it.unit))})</span>` : ''}${it.custom ? ` <span class="tag new">${t(it.by_boss ? 'bossAdded' : 'mkCustom')}</span>` : ''}
       <span class="tag">${t('area_' + it.area)}</span><span class="tag ${it.dir === 'down' ? 'dn' : ''}">${t(it.dir === 'down' ? 'mkDown' : 'mkUp')}</span></div>
     <div class="mkmeta">${method ? escapeHtml(method) + ' · ' : ''}${t('mkOwner')} ${escapeHtml(owner)}${(it.custom && !week && canDelKpi(it)) ? ` <button class="mkdel" data-mkdel="${it.cid}" style="margin-left:6px;border:1px solid #fca5a5;background:#fff;color:#dc2626;border-radius:6px;padding:2px 8px;font-size:12px">${t('mkDel')}</button>` : ''}</div>
     ${ex ? `<div class="mkex">${t('mkExLabel')} ${escapeHtml(ex)}</div>` : ''}

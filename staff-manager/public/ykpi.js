@@ -5,7 +5,7 @@
 function ykRowHtml(it, edit) {
   const L = LANG === 'mn';
   const st = it.status === 'ok' ? 'good' : (it.status || '');
-  const unit = it.unit ? ` (${escapeHtml(it.unit)})` : '';
+  const unit = it.unit ? ` (${escapeHtml(uL(it.unit))})` : '';
   const tgt = edit
     ? `<input inputmode="decimal" data-yk="${escapeHtml(it.key)}" value="${it.target_src === 'saved' ? escapeHtml(mkFmt(it.target, it.unit)) : ''}"${it.suggest != null ? ` placeholder="${escapeHtml(mkFmt(it.suggest, it.unit))}"` : ''}>`
     : `<span class="mkv">${escapeHtml(mkFmt(it.target, it.unit) || '-')}</span>`;

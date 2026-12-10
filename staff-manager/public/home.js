@@ -55,7 +55,7 @@ function hmB2bHtml(s, ms, L) {
     const today = val('f' + [].concat(i.src).find(x => /^dfield_/.test(x)).slice(7));
     const st = i.status ? `<span class="st ${i.status}">${i.rate}%</span>` : '';
     return `<div class="mtd"><span>${escapeHtml(hmNm(i.name, L))}${today != null && today !== '' ? ` <span class="m">(${L ? 'өнөөдөр' : '오늘'} +${escapeHtml(String(today))})</span>` : ''}</span>` +
-      `<span><b>${i.actual ?? 0}</b>${i.target != null ? ` / ${i.target}` : ''}${i.unit ? ' ' + escapeHtml(i.unit) : ''} ${st}</span></div>`;
+      `<span><b>${i.actual ?? 0}</b>${i.target != null ? ` / ${i.target}` : ''}${i.unit ? ' ' + escapeHtml(typeof uL === 'function' ? uL(i.unit) : i.unit) : ''} ${st}</span></div>`;
   }).join('');
   const cut = v => { v = String(v).trim(); return v.length > 400 ? v.slice(0, 400) + '…' : v; };
   const tx = texts.map(f => `<div class="lbl" style="margin-top:6px">${escapeHtml(hmNm(f.name, L))}</div><div class="hm-txt">${escapeHtml(cut(f.value))}</div>`).join('');

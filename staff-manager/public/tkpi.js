@@ -24,7 +24,7 @@ function tkRowHtml(it, edit, year) {
     : `<span class="mkv">${escapeHtml(mkFmt(v, it.unit) || '-')}</span>`;
   const tag = it.scope === 'year' ? ` <span class="tag">${t('tkYearTag', { y: year })}</span>` : '';
   return `<div class="mkrow ${tkStatus(it.rate)}" data-key="${escapeHtml(it.key)}">
-    <div class="mkhead"><b>${escapeHtml(L ? it.name_mn : it.name)}</b> <span class="m">(${escapeHtml(it.unit)})</span>${tag}</div>
+    <div class="mkhead"><b>${escapeHtml(L ? it.name_mn : it.name)}</b> <span class="m">(${escapeHtml(uL(it.unit))})</span>${tag}</div>
     <div class="mkmeta">${escapeHtml(L ? it.hint_mn : it.hint)}</div>
     <div class="mkvals"><label>${t('mkTarget')}${inp('target', it.target)}</label><label>${t('mkActual')}${inp('actual', it.actual)}</label>
       <div class="mkres">${tkResHtml(it.rate)}</div></div>

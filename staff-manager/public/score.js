@@ -23,11 +23,11 @@ function msRowHtml(it, edit, boss) {
     : `<span class="mkv">${escapeHtml(mkFmt(it.actual, it.unit) || '-')}</span>`;
   const st = it.actual == null ? 'bad' : it.rate >= 100 ? 'good' : it.rate >= 80 ? 'warn' : 'bad';
   const auto = it.auto ? `<div class="mkauto${it.manual != null ? ' off' : ''}">🔄 ${it.auto_val != null
-    ? t('msAutoVal', { v: mkFmt(it.auto_val, it.unit) + (unit === '₮' || unit === '%' ? unit : ' ' + unit) }) + (it.auto_note != null ? ` (${escapeHtml(String(it.auto_note))})` : '')
+    ? t('msAutoVal', { v: mkFmt(it.auto_val, it.unit) + (unit === '₮' || unit === '%' ? unit : ' ' + uL(unit)) }) + (it.auto_note != null ? ` (${escapeHtml(String(it.auto_note))})` : '')
     : t('msAutoNone')}${it.manual != null ? ' · ' + t('mkManualWins') : ''}</div>` : '';
   const kind = it.kind === 'down' ? `<span class="tag dn">${t('mkDown')}</span>` : it.kind === 'cnt' ? `<span class="tag dn">${t('msCnt')}</span>` : '';
   return `<div class="mkrow ${st}" data-key="${escapeHtml(it.key)}">
-    <div class="mkhead"><b>${escapeHtml(name)}</b> <span class="m">(${escapeHtml(it.unit)})</span> <span class="tag">${t('msWeight', { w: it.w })}</span>${kind}</div>
+    <div class="mkhead"><b>${escapeHtml(name)}</b> <span class="m">(${escapeHtml(uL(it.unit))})</span> <span class="tag">${t('msWeight', { w: it.w })}</span>${kind}</div>
     <div class="mkmeta">${escapeHtml(method)}</div>
     <div class="mkvals"><label>${t('mkTarget')}${tgt}</label><label>${t('mkActual')}${act}</label>
       <div class="mkres"><span class="mkrate">${msPts(it.pts)}<span class="m">/${it.w}</span></span><span class="m">${it.actual == null ? t('msNoActual') : (it.rate == null ? t('msNoTarget') : it.rate + '%')}</span></div></div>
