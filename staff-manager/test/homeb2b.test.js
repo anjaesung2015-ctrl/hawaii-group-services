@@ -33,6 +33,9 @@ test('한눈에 B2B: 연결된 KPI 이번 달 실적/목표·오늘 값, 대표 
   assert.ok(!ko.includes('안 보임') && !ko.includes('월 총매출'));
   const mn = c.hmB2bHtml(s, ms, true);
   assert.ok(mn.includes('Гэрээ байгуулсан') && mn.includes('өнөөдөр +1'));
+  // 접힌 설명 — 화면 언어대로
+  assert.ok(ko.includes('<details') && ko.includes('B2B란?') && ko.includes('누적 아님') && !ko.includes('B2B гэж'));
+  assert.ok(mn.includes('B2B гэж юу вэ?') && mn.includes('нийлбэр биш') && !mn.includes('B2B란'));
   // 아무것도 없으면 칸 자체가 없다
   assert.strictEqual(c.hmB2bHtml({ fields: [] }, { items: [ms.items[0]] }, false), '');
   assert.strictEqual(c.hmB2bHtml({}, null, false), '');

@@ -13,6 +13,37 @@ function hmSiteOf(job) {
 // 🤝 B2B — 일일보고 추가 항목과 연결된 KPI(src dfield_<id>)의 이번 달 진행 + 오늘 적은 값 (2026-12-10)
 //   이름은 「한국어 / 몽골어」 한 줄로 저장돼 있어 화면 언어 쪽만 보여 준다
 function hmNm(name, L) { const p = String(name || '').split(' / '); return (L && p[1]) ? p[1] : p[0]; }
+// 직원들이 B2B가 생소할 수 있어 칸 안에 설명을 접어 둔다 (2026-12-10 대표 요청)
+const HM_B2B_HELP = {
+  ko: { q: 'B2B란? (칸 쓰는 법)', body: [
+    '<b>B2B</b> = Business to Business. 개인이 아니라 <b>회사(기관)와 계약</b>하는 것.',
+    '예: 이마트와 계약 → 이마트 직원 20명이 회사 가격으로 피트니스 이용, 비용은 회사가 전부 또는 일부 냄.',
+    '왜? 계약 한 번에 회원이 여러 명 들어오고, 매달 매출이 안정된다.',
+    '<b>칸 쓰는 법</b> — 숫자는 <b>그날 한 것만</b> (누적 아님). 없으면 0.',
+    '• 연락한 회사: 오늘 전화·방문·메시지로 접촉한 회사 수',
+    '• 계약: 오늘 계약서에 사인한 회사 수',
+    '• 신규 기업회원: 기업 계약으로 오늘 새로 등록한 직원 수',
+    '• 후원 제안한 회사: 오늘 대회 후원 제안서를 전달한 회사 수',
+    '• 대회 신청 팀: 오늘 새로 신청한 팀 수',
+    '• 진행 내용: 어느 회사, 누구(직책)를 만났는지, 다음 단계와 날짜',
+    '월 합계·목표 달성률은 KPI에 자동으로 계산된다.'] },
+  mn: { q: 'B2B гэж юу вэ? (хэрхэн бөглөх)', body: [
+    '<b>B2B</b> = Business to Business. Хувь хүнтэй биш, <b>компани (байгууллага)-тай гэрээ</b> хийх.',
+    'Жишээ: И-марттай гэрээ хийвэл → И-мартын 20 ажилтан байгууллагын үнээр фитнесст хамрагдана, төлбөрийг компани бүтэн эсвэл хэсэгчлэн төлнө.',
+    'Яагаад? Нэг гэрээгээр олон гишүүн орж, сар бүр орлого тогтвортой болно.',
+    '<b>Хэрхэн бөглөх</b> — тоо нь <b>зөвхөн тухайн өдрийнх</b> (нийлбэр биш). Байхгүй бол 0.',
+    '• Холбогдсон компани: өнөөдөр утас, уулзалт, мессежээр холбогдсон компанийн тоо',
+    '• Гэрээ байгуулсан: өнөөдөр гэрээнд гарын үсэг зурсан компанийн тоо',
+    '• Шинэ байгууллагын гишүүн: байгууллагын гэрээгээр өнөөдөр шинээр бүртгүүлсэн ажилтны тоо',
+    '• Санал өгсөн компани: өнөөдөр тэмцээний ивээн тэтгэлгийн санал хүргүүлсэн компанийн тоо',
+    '• Тэмцээний баг: өнөөдөр шинээр бүртгүүлсэн багийн тоо',
+    '• B2B явц: аль компани, хэнтэй (албан тушаал) уулзсан, дараагийн алхам ба огноо',
+    'Сарын нийлбэр, зорилтын биелэлтийг KPI автоматаар тооцно.'] },
+};
+function hmB2bHelp(L) {
+  const h = HM_B2B_HELP[L ? 'mn' : 'ko'];
+  return `<details style="margin-top:6px"><summary class="m" style="cursor:pointer">❓ ${h.q}</summary><div class="hm-txt" style="line-height:1.6">${h.body.join('<br>')}</div></details>`;
+}
 function hmB2bHtml(s, ms, L) {
   const fields = s.fields || [];
   const val = k => { const f = fields.find(x => x.key === k); return f ? f.value : null; };
@@ -28,7 +59,7 @@ function hmB2bHtml(s, ms, L) {
   }).join('');
   const cut = v => { v = String(v).trim(); return v.length > 400 ? v.slice(0, 400) + '…' : v; };
   const tx = texts.map(f => `<div class="lbl" style="margin-top:6px">${escapeHtml(hmNm(f.name, L))}</div><div class="hm-txt">${escapeHtml(cut(f.value))}</div>`).join('');
-  return `<div style="margin-top:8px;padding:8px;border-radius:8px;background:#eff6ff"><b>🤝 B2B</b> <span class="m">${L ? 'энэ сар' : '이번 달'}</span>${rows}${tx}</div>`;
+  return `<div style="margin-top:8px;padding:8px;border-radius:8px;background:#eff6ff"><b>🤝 B2B</b> <span class="m">${L ? 'энэ сар' : '이번 달'}</span>${rows}${tx}${hmB2bHelp(L)}</div>`;
 }
 function hmIsMgr(job) { return /매니저/.test(String(job || '')); }
 
