@@ -93,12 +93,12 @@ module.exports = function mountAsgProgress(router, db, { bizToday, managesOwner,
     .map(l => ({ ...l, name: l.name || null }));
 
   // 지시 진행 상황 모아 보기 — 대표: 모든 지시, 매니저·총매니저: 자기가 보냈거나 맡은 사람이 받은 것
-  //   안 끝난 것 전부 + 최근 7일 안에 끝난 것. 아침 자동 지시는 뺀다.
+  //   안 끝난 것 전부 + 최근 30일 안에 끝난 것(2026-12-15: 7→30, 한눈에 그래프의 마무리 건수). 아침 자동 지시는 뺀다.
   router.get('/asg-progress', (req, res) => {
     const scope = staffScope(req);
     if (!scope) return res.status(403).json({ error: 'manager_only' });
     const today = bizToday();
-    const since = new Date(Date.parse(today + 'T00:00:00Z') - 7 * 86400000).toISOString().slice(0, 10);
+    const since = new Date(Date.parse(today + 'T00:00:00Z') - 30 * 86400000).toISOString().slice(0, 10);
     const rows = db.prepare(
       "SELECT i.id, i.staff_id, u.name, u.job, i.item_date, i.title, i.memo, i.done, i.prog_state, i.prog_pct, i.due_date, i.asg_by, s.name AS by_name, i.updated_at" +
       " FROM report_items i JOIN report_users u ON u.id=i.staff_id LEFT JOIN report_users s ON s.id=i.asg_by" +

@@ -2,14 +2,16 @@
 //   직원: 받은 📌 지시에 ▶ 시작 / 📝 진행 상황(%·메모) / 완료 체크
 //   대표·매니저: 한눈에 「📌 지시 진행 상황」 카드, 지시할 때 마감일
 const APG_T = {
-  ko: { todo: '안 시작', doing: '진행중', done: '완료', start: '▶ 시작', upd: '📝 진행 상황 적기', save: '저장', pct: '진행률', note: '오늘 한 것·막힌 것·다음 할 것',
-    due: '마감', overdue: '마감 지남', dueOpt: '마감일 (선택)', log: '진행 기록', logNone: '기록 없음', title: '지시 진행 상황', hint: '안 끝난 지시 + 최근 7일 완료. 마감 지난 것·안 시작한 것이 위에.',
+  ko: { todo: '안 시작', doing: '진행중', done: '마무리', start: '▶ 시작', upd: '📝 진행 상황 적기', save: '저장', pct: '진행률', note: '오늘 한 것·막힌 것·다음 할 것',
+    due: '마감', overdue: '마감 지남', dueOpt: '마감일 (선택)', log: '진행 기록', logNone: '기록 없음', title: '지시 진행 상황', hint: '안 끝난 지시 + 최근 30일 마무리. 마감 지난 것·안 시작한 것이 위에.',
     dayN: '{n}일째', none: '진행 중인 지시가 없습니다', last: '마지막', by: '보냄', fail: '저장 실패', needNote: '진행률이나 내용을 적어 주세요', doneHint: '다 끝나면 ☑ 체크하세요',
-    k_start: '시작', k_note: '진행', k_done: '완료', k_reopen: '다시 열림', more: '완료 {n}건 보기', rest: '나머지 {n}건 보기', boss: '대표' },
+    k_start: '시작', k_note: '진행', k_done: '마무리', k_reopen: '다시 열림', more: '마무리 {n}건 보기', rest: '나머지 {n}건 보기', boss: '대표',
+    all: '전체', graph: '📊 그래프로 보기', byPerson: '사람별', avg: '진행중 평균 진행률 {n}%', cnt: '{n}건', noneF: '해당 지시가 없습니다' },
   mn: { todo: 'Эхлээгүй', doing: 'Хийгдэж байна', done: 'Дууссан', start: '▶ Эхлэх', upd: '📝 Явцаа бичих', save: 'Хадгалах', pct: 'Гүйцэтгэл', note: 'Өнөөдөр юу хийсэн, юу саад болсон, дараа юу хийх',
-    due: 'Хугацаа', overdue: 'Хугацаа хэтэрсэн', dueOpt: 'Дуусах хугацаа (заавал биш)', log: 'Явцын түүх', logNone: 'Түүх алга', title: 'Даалгаврын явц', hint: 'Дуусаагүй даалгавар + сүүлийн 7 хоногт дууссан. Хугацаа хэтэрсэн, эхлээгүй нь дээр.',
+    due: 'Хугацаа', overdue: 'Хугацаа хэтэрсэн', dueOpt: 'Дуусах хугацаа (заавал биш)', log: 'Явцын түүх', logNone: 'Түүх алга', title: 'Даалгаврын явц', hint: 'Дуусаагүй даалгавар + сүүлийн 30 хоногт дууссан. Хугацаа хэтэрсэн, эхлээгүй нь дээр.',
     dayN: '{n} дэх өдөр', none: 'Хийгдэж буй даалгавар алга', last: 'Сүүлд', by: 'илгээсэн', fail: 'Хадгалж чадсангүй', needNote: 'Гүйцэтгэл эсвэл тайлбар бичнэ үү', doneHint: 'Бүрэн дуусвал ☑ тэмдэглэнэ үү',
-    k_start: 'Эхэлсэн', k_note: 'Явц', k_done: 'Дууссан', k_reopen: 'Дахин нээсэн', more: 'Дууссан {n}-г харах', rest: 'Үлдсэн {n}-г харах', boss: 'Захирал' },
+    k_start: 'Эхэлсэн', k_note: 'Явц', k_done: 'Дууссан', k_reopen: 'Дахин нээсэн', more: 'Дууссан {n}-г харах', rest: 'Үлдсэн {n}-г харах', boss: 'Захирал',
+    all: 'Бүгд', graph: '📊 Графикаар харах', byPerson: 'Хүн тус бүр', avg: 'Хийгдэж буй дундаж гүйцэтгэл {n}%', cnt: '{n}', noneF: 'Ийм даалгавар алга' },
 };
 function apgT(k, v) {
   let s = (APG_T[typeof LANG !== 'undefined' && LANG === 'mn' ? 'mn' : 'ko'] || APG_T.ko)[k] || k;
@@ -63,6 +65,7 @@ async function apgPost(id, body) {
   return r.ok;
 }
 function apgBind(root) {
+  apgBindFilter(root);
   root.querySelectorAll('[data-apg]').forEach(box => {
     if (box.dataset.apgBound) return; box.dataset.apgBound = '1';
     const id = box.dataset.apg;
@@ -119,14 +122,66 @@ async function apgHomeHtml() {
       `<div data-apg="${i.id}"><button class="add" data-apglog="1" style="width:auto;padding:3px 10px;margin:4px 0 0;background:#fff">🕘 ${apgT('log')}</button><div class="apglog" style="display:none;margin-top:4px"></div></div>` +
       `</div>`;
   };
+  // 상태 버튼(전체·안 시작·진행중·마무리) — 누르면 그 상태 지시만 전부 보인다 (2026-12-15)
+  const tab = (f, label, n, cls) => `<button type="button" class="st ${cls}" data-apgf="${f}" style="border:2px solid ${f === 'all' ? '#374151' : 'transparent'};cursor:pointer;font-family:inherit${f === 'all' ? ';background:#f3f4f6;color:#374151' : ''}">${label} ${n}</button>`;
+  const view = (f, list) => `<div data-apgv="${f}" style="display:none">${list.length ? list.map(row).join('') : `<div class="empty">${apgT('noneF')}</div>`}</div>`;
   return `<div class="card" id="apgCard" style="border:2px solid #fbbf24"><h3>📌 ${apgT('title')}</h3>` +
-    `<div style="margin:4px 0;line-height:2"><span class="st bad">⬜ ${apgT('todo')} ${s.todo}</span> <span class="st warn">🔄 ${apgT('doing')} ${s.doing}</span> ` +
-    `<span class="st ok">✅ ${apgT('done')} ${s.done}</span>${s.overdue ? ` <span class="st bad">📅 ${apgT('overdue')} ${s.overdue}</span>` : ''}</div>` +
+    `<div style="margin:4px 0;line-height:2.2;display:flex;flex-wrap:wrap;gap:4px">` +
+    tab('all', '📋 ' + apgT('all'), items.length, 'apgall') +
+    tab('todo', '⬜ ' + apgT('todo'), s.todo, 'bad') + tab('doing', '🔄 ' + apgT('doing'), s.doing, 'warn') + tab('done', '✅ ' + apgT('done'), s.done, 'ok') +
+    (s.overdue ? `<span class="st bad">📅 ${apgT('overdue')} ${s.overdue}</span>` : '') + `</div>` +
+    apgGraphHtml(items) +
     `<div class="m">${apgT('hint')}</div>` +
+    `<div data-apgv="all">` +
     (open.length ? open.slice(0, APG_SHOW).map(row).join('') : `<div class="empty">${apgT('none')}</div>`) +
     (open.length > APG_SHOW ? `<details style="margin-top:6px"><summary class="m" style="cursor:pointer">${apgT('rest', { n: open.length - APG_SHOW })}</summary>${open.slice(APG_SHOW).map(row).join('')}</details>` : '') +
     (done.length ? `<details style="margin-top:6px"><summary class="m" style="cursor:pointer">${apgT('more', { n: done.length })}</summary>${done.map(row).join('')}</details>` : '') +
+    `</div>` +
+    view('todo', items.filter(i => i.state === 'todo')) + view('doing', items.filter(i => i.state === 'doing')) + view('done', done) +
     `</div>`;
 }
 
-if (typeof module !== 'undefined') module.exports = { APG_T, apgBadge, apgLine, apgHomeHtml, apgLogHtml };
+// 📊 그래프 — 전체 비율 막대 + 사람별 막대 (상태색: 안 시작 빨강 · 진행중 노랑 · 마무리 초록, 글자·아이콘 같이)
+const APG_COL = { todo: '#ef4444', doing: '#f59e0b', done: '#16a34a' };
+const APG_ICON = { todo: '⬜', doing: '🔄', done: '✅' };
+function apgGraphHtml(items) {
+  if (!items.length) return '';
+  const ks = ['todo', 'doing', 'done'];
+  const cnt = { todo: 0, doing: 0, done: 0 };
+  items.forEach(i => cnt[i.state]++);
+  const tot = items.length;
+  const seg = (k, n, tip) => n ? `<i title="${escapeHtml(tip)}" style="flex:${n} 1 0;background:${APG_COL[k]};border-radius:4px;min-width:6px"></i>` : '';
+  const bar = (c, h, tipPre) => `<div style="display:flex;gap:2px;height:${h}px">${ks.map(k => seg(k, c[k], `${tipPre}${apgT(k)} ${apgT('cnt', { n: c[k] })}`)).join('')}</div>`;
+  // 사람별 — 안 끝난 것 많은 사람이 위
+  const by = {};
+  items.forEach(i => { const p = by[i.name] || (by[i.name] = { name: i.name, todo: 0, doing: 0, done: 0 }); p[i.state]++; });
+  const ppl = Object.values(by).sort((a, b) => (b.todo + b.doing) - (a.todo + a.doing) || (b.todo + b.doing + b.done) - (a.todo + a.doing + a.done));
+  const max = Math.max(...ppl.map(p => p.todo + p.doing + p.done));
+  const doing = items.filter(i => i.state === 'doing');
+  const avg = doing.length ? Math.round(doing.reduce((a, i) => a + (Number(i.prog_pct) || 0), 0) / doing.length) : null;
+  const legend = ks.map(k => `<span style="white-space:nowrap"><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${APG_COL[k]};vertical-align:middle"></i> ${APG_ICON[k]} ${apgT(k)} <b>${cnt[k]}</b> <span class="m">(${Math.round(cnt[k] * 100 / tot)}%)</span></span>`).join(' ');
+  return `<details class="apggraph" open style="margin:6px 0;padding:8px;background:#f9fafb;border-radius:8px"><summary style="cursor:pointer;font-weight:600">${apgT('graph')}</summary>` +
+    `<div style="margin-top:8px">${bar(cnt, 20, '')}</div>` +
+    `<div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px">${legend}</div>` +
+    (avg != null ? `<div class="m" style="margin-top:4px">${apgT('avg', { n: avg })}</div>` : '') +
+    `<div style="margin-top:10px;font-weight:600;font-size:13px">${apgT('byPerson')}</div>` +
+    ppl.map(p => {
+      const t = p.todo + p.doing + p.done;
+      return `<div style="display:grid;grid-template-columns:72px 1fr 34px;gap:6px;align-items:center;margin-top:5px;font-size:13px">` +
+        `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(p.name)}</span>` +
+        `<div><div style="width:${Math.max(8, Math.round(t * 100 / max))}%">${bar(p, 14, p.name + ' · ')}</div></div>` +
+        `<span class="m" style="text-align:right">${t}</span></div>`;
+    }).join('') +
+    `</details>`;
+}
+function apgBindFilter(root) {
+  const card = root.querySelector('#apgCard');
+  if (!card || card.dataset.apgfBound) return; card.dataset.apgfBound = '1';
+  card.querySelectorAll('[data-apgf]').forEach(b => b.onclick = () => {
+    const f = b.dataset.apgf;
+    card.querySelectorAll('[data-apgf]').forEach(x => x.style.borderColor = x === b ? '#374151' : 'transparent');
+    card.querySelectorAll('[data-apgv]').forEach(v => v.style.display = v.dataset.apgv === f ? '' : 'none');
+  });
+}
+
+if (typeof module !== 'undefined') module.exports = { APG_T, apgBadge, apgLine, apgHomeHtml, apgLogHtml, apgGraphHtml };
