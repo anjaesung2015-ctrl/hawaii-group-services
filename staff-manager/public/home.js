@@ -112,7 +112,7 @@ async function renderHome() {
     const seen = new Set(), uniq = [];
     for (const a of list) { const k = a.name + '|' + a.kind; if (seen.has(k)) continue; seen.add(k); uniq.push(a); }   // 같은 사람·같은 화면은 마지막 것만
     h += `<div class="card" style="border:2px solid #a7f3d0"><h3>🔔 ${t(off ? 'hmActPast' : 'hmActTitle')} <span class="cnt">${uniq.length}</span></h3>` +
-      (uniq.length ? uniq.slice(0, 20).map(a => `<div class="mtd ok" style="color:#111827"><span><b>${escapeHtml(a.at.slice(11, 16))}</b> ${escapeHtml(a.name)} — ${escapeHtml(t('act_' + a.kind) || a.label)}${a.detail ? ` <span class="m">(${escapeHtml(a.detail)})</span>` : ''}</span>` +
+      (uniq.length ? uniq.slice(0, 20).map(a => `<div class="mtd ok" style="color:#111827"><span><b>${escapeHtml(a.at.slice(11, 16))}</b> ${a.staff_id ? `<a data-hmp="${Number(a.staff_id)}" style="color:#065f46;font-weight:600;text-decoration:underline;cursor:pointer">${escapeHtml(a.name)} ›</a>` : escapeHtml(a.name)} — ${escapeHtml(t('act_' + a.kind) || a.label)}${a.detail ? ` <span class="m">(${escapeHtml(a.detail)})</span>` : ''}</span>` +
         `${['daily', 'weekly', 'month', 'year', 'score', 'trainer'].includes(a.kind) ? `<button data-hmgo="${{ daily: 'rep', weekly: 'kpi', month: 'mkpi', year: 'ykpi', score: 'mscore', trainer: 'tkpi' }[a.kind]}">${t('bcSee')}</button>` : ''}</div>`).join('')
         : `<div class="m">${t('hmActNone')}</div>`) + `</div>`;
   }
