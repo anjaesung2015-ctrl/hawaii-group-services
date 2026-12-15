@@ -47,13 +47,33 @@ module.exports = function mountActivity(router, db, { notify, bossRowId, now }) 
       const b = req.body || {};
       if (kind === 'item' && !b.done) return;   // 체크 해제·메모 고침은 소식 아님
       let detail = [b.site, b.month || b.week || b.date || b.year].filter(Boolean).join(' ').slice(0, 80) || null;
+      // 지시 보고 (2026-12-15 대표: "진행이 될 때마다 계속 쓸 수 있게, 나한테 보고가 오도록")
+      //   ▶ 시작 · 📝 진행(%·메모) · ✅ 지시 마무리 — 지시 제목과 적은 내용까지 폰으로, 30분 묶음 없이 매번
+      let asgMsg = null;
       if (kind === 'item') {
-        const it = db.prepare("SELECT staff_id, title FROM report_items WHERE id=?").get(Number(req.path.split('/')[2]));
+        const it = db.prepare("SELECT staff_id, title, from_boss FROM report_items WHERE id=?").get(Number(req.path.split('/')[2]));
         if (!it || it.staff_id !== sid) return;   // 매니저가 남의 것 체크한 건 빼고, 본인 할 일만
         detail = String(it.title || '').slice(0, 80) || null;
+        if (it.from_boss) asgMsg = `✅ ${name} — 지시 마무리\n「${String(it.title || '').slice(0, 200)}」`;
+      }
+      if (kind === 'asgprog') {
+        const id = Number(req.path.split('/')[2]);
+        const it = db.prepare("SELECT title, prog_pct FROM report_items WHERE id=?").get(id);
+        let lg = null;
+        try { lg = db.prepare("SELECT kind, pct, note FROM report_asg_log WHERE item_id=? ORDER BY id DESC LIMIT 1").get(id); } catch (e) { /* 표 없음 */ }
+        if (it) {
+          const pct = lg && lg.pct != null ? lg.pct : it.prog_pct;
+          detail = String(it.title || '').slice(0, 80) || null;
+          asgMsg = (lg && lg.kind === 'start' && !lg.note && lg.pct == null ? `▶ ${name} — 지시 시작` : `📝 ${name} — 지시 진행${pct != null ? ' ' + pct + '%' : ''}`) +
+            `\n「${String(it.title || '').slice(0, 200)}」` + (lg && lg.note ? `\n${String(lg.note).slice(0, 1000)}` : '');
+        }
       }
       if (kind === 'idea') detail = String(b.title || '').slice(0, 80) || detail;
       try { db.prepare("INSERT INTO report_activity (staff_id, name, kind, detail) VALUES (?,?,?,?)").run(sid, name, kind, detail); } catch (e) { /* 기록 실패해도 저장은 됨 */ }
+      if (asgMsg) {
+        if (notify) Promise.resolve().then(() => notify(bossRowId(), asgMsg, '지시 보고')).catch(() => {});
+        return;
+      }
       const key = sid + '|' + kind, t = clock();
       if (body && body.notified) { last.set(key, t); return; }   // 화면이 이미 알림을 보냄 — 이어서 고치는 건 30분 뒤부터
       if (!notify || QUIET.has(kind)) return;
