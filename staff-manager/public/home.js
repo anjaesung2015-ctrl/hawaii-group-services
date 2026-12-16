@@ -106,6 +106,7 @@ async function renderHome() {
     <div class="bar" style="margin-top:6px"><i style="width:${allPct}%"></i></div></div>`;
   // 📋 매니저 일일보고 최근 14일 (drecent.js) — 오늘 보고가 아직 없어도 최근 보고가 바로 보이게
   if (typeof drcHtml === 'function') h += await drcHtml(date, { noDone: true });   // 오늘 한 일은 일일보고 탭에서만
+  if (typeof sdrViewHtml === 'function') h += await sdrViewHtml(date).catch(() => '');   // 📝 직원 일일보고 (staffdaily.js, 2026-12-16)
   // 🔔 오늘 업데이트 — 누가 언제 무엇을 저장했나 (알림을 놓쳐도 여기 남는다)
   {
     const list = acts || [];

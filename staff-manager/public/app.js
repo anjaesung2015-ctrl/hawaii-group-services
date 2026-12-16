@@ -336,7 +336,8 @@ async function render() {
   // 대표가 매니저 이름을 고르면 그 사업장 일일보고를 할 일 위에 같이 보여 준다
   const bossRepOn = period === 'today' && state.isBoss && state.targetStaff !== ALL && state.targetStaff !== state.myId;
   const myAsgOn = period === 'today' && state.isBoss && state.targetStaff === state.myId;
-  const [r, kr, gr, mgrCard, bossRep] = await Promise.all([api('/items' + qs(period)), kinOn ? api('/kpi-input?date=' + itemDateFor('today')) : null, kinOn ? api('/coach/mine') : null, mgrOn ? Promise.all([typeof idaCardHtml === 'function' ? idaCardHtml() : '', mgrTodoCard()]).then(a => a.join('')) : '', bossRepOn ? bossMgrDailyHtml(state.targetStaff, itemDateFor('today')) : (myAsgOn ? Promise.all([bossCheckHtml(), myAssignedHtml()]).then(x => x.join('')) : ''), loadGuide(), ensureJobTable()]);
+  const sdrOn = period === 'today' && !state.isBoss && !state.managerSite && typeof sdrMineHtml === 'function';   // 직원 일일보고 카드 (staffdaily.js)
+  const [r, kr, gr, mgrCard, bossRep, , , sdrCard] = await Promise.all([api('/items' + qs(period)), kinOn ? api('/kpi-input?date=' + itemDateFor('today')) : null, kinOn ? api('/coach/mine') : null, mgrOn ? Promise.all([typeof idaCardHtml === 'function' ? idaCardHtml() : '', mgrTodoCard()]).then(a => a.join('')) : '', bossRepOn ? bossMgrDailyHtml(state.targetStaff, itemDateFor('today')) : (myAsgOn ? Promise.all([bossCheckHtml(), myAssignedHtml()]).then(x => x.join('')) : ''), loadGuide(), ensureJobTable(), sdrOn ? sdrMineHtml(itemDateFor('today')).catch(() => '') : '']);
   if (r.status === 401) { location.reload(); return; }
   const items = await r.json();
   const kin = (kr && kr.ok) ? await kr.json().catch(() => null) : null;
@@ -344,11 +345,12 @@ async function render() {
   const el = $('#content');
   if (CHECK_PERIODS.includes(period)) {
     const locked = viewLocked();
-    el.innerHTML = dayBarHtml() + (period === 'today' ? '<div id="pushBanner"></div>' : '') + (mgrCard || '') + (bossRep || '') + growCardHtml(grow) + kinCardHtml(kin) + chkHead(items) + items.map(renderCheckItem).join('') +
+    el.innerHTML = dayBarHtml() + (period === 'today' ? '<div id="pushBanner"></div>' : '') + (sdrCard || '') + (mgrCard || '') + (bossRep || '') + growCardHtml(grow) + kinCardHtml(kin) + chkHead(items) + items.map(renderCheckItem).join('') +
       (locked ? `<div class="hint">🔒 ${t('pastLocked')}</div>`
               : `<button class="add" id="addBtn">${t('addItem')}</button>` +
                 (period === 'today' ? `<div class="repadd"><input id="repIn" maxlength="200" placeholder="${t('repeatAddPh')}"><button id="repBtn">${t('repeatAddBtn')}</button></div><div class="hint">${t('repeatHint')}</div>` : ''));
     bindDayBar();
+    if (sdrCard && typeof sdrBind === 'function') sdrBind(el);
     if (!locked) $('#addBtn').onclick = addCheckItem;
     bindRepeat(el);
     el.querySelectorAll('[data-brgo]').forEach(b => b.onclick = () => { state.repOffset = state.dayOffset || 0; state.period = 'rep'; render(); });
@@ -1175,11 +1177,11 @@ function collect(box) {
 async function renderDaily() {
   const el = $('#content');
   const date = kst(state.repOffset);
-  const [r, , gmd, drc] = await Promise.all([api(`/daily?date=${date}`), loadGuide(), typeof gmdHtml === 'function' ? gmdHtml(date) : '', (state.isBoss && typeof drcHtml === 'function') ? drcHtml(date, { only: true }) : '']);   // drc = 매니저별 최근 일일보고 (drecent.js, 대표만)   // gmd = 총괄 일일보고 (gmd.js)
+  const [r, , gmd, drc, sdv] = await Promise.all([api(`/daily?date=${date}`), loadGuide(), typeof gmdHtml === 'function' ? gmdHtml(date) : '', (state.isBoss && typeof drcHtml === 'function') ? drcHtml(date, { only: true }) : '', typeof sdrViewHtml === 'function' ? sdrViewHtml(date).catch(() => '') : '']);   // sdv = 직원 일일보고 (staffdaily.js)   // drc = 매니저별 최근 일일보고 (drecent.js, 대표만)   // gmd = 총괄 일일보고 (gmd.js)
   if (r.status === 401) { location.reload(); return; }
   if (!r.ok) { el.innerHTML = `<div class="empty">${t('noEntry')}</div>`; return; }
   const d = await r.json();
-  el.innerHTML = repDayBar(date) + (drc || '') + (gmd || '') + d.sites.map(s => {
+  el.innerHTML = repDayBar(date) + (drc || '') + (gmd || '') + (sdv || '') + d.sites.map(s => {
     const rep = s.report;
     const edit = (d.editable || []).includes(s.site);
     const badge = rep ? `<span class="badge ${rep.boss_ok ? 'on' : ''}">${rep.boss_ok ? t('repChecked') : t('repSubmitted')}</span>`

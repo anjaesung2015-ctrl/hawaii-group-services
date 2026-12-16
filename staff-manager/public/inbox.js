@@ -63,6 +63,12 @@ function inbTarget(it) {
   const link = it.link || '';
   const isMgr = state.isBoss || !!state.managerSite;
   if (link.startsWith('rep:') && isMgr) return { p: 'rep', date: link.slice(4) };
+  if (link.startsWith('staff:')) {   // 직원 일일보고 — 대표는 한눈에(그날), 매니저는 일일보고 탭, 직원은 그날 「오늘」
+    const date = link.slice(6);
+    if (state.isBoss) return { p: 'home', date };
+    if (isMgr) return { p: 'rep', date };
+    return { p: 'today', date };
+  }
   if (state.isBoss) return { p: 'home' };
   return { p: 'today' };
 }
@@ -80,6 +86,10 @@ function inbGo(it) {
     state.repOffset = Math.min(0, isNaN(diff) ? 0 : diff);
   }
   if (tg.p === 'today' || tg.p === 'home') { state.dayOffset = 0; state.homeOff = 0; }
+  if (tg.date && (tg.p === 'today' || tg.p === 'home')) {
+    const diff = Math.min(0, Math.round((Date.parse(tg.date + 'T00:00:00Z') - Date.parse(kst(0) + 'T00:00:00Z')) / 86400000) || 0);
+    if (tg.p === 'today') state.dayOffset = diff; else state.homeOff = diff;
+  }
   if (typeof syncActiveTab === 'function') syncActiveTab();
   render();
   window.scrollTo(0, 0);

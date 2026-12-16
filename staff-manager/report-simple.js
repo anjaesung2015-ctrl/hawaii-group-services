@@ -948,7 +948,9 @@ module.exports = function createReportRoutes(db, opts = {}) {
   });
 
   // 일일보고 글마다 답글 — 대표 ↔ 글 쓴 매니저 (replies.js, 2026-12-16)
-  const replies = require('./replies')(router, db, { notify: opts.notify, bossRowId, staffScope, translateAll });
+  const replies = require('./replies')(router, db, { notify: opts.notify, bossRowId, staffScope, translateAll, chk });
+  // 직원 일일보고 — 일반 직원이 「오늘」 화면에서 글로 보고 (staffdaily.js, 2026-12-16)
+  require('./staffdaily')(router, db, { bizToday, chk, notify: opts.notify, bossRowId, staffScope, replies });
   // 알림함 — 보낸 폰 알림 목록 (notifs.js, 2026-12-16)
   require('./notifs')(router, db, { bossRowId });
   // 매니저 일일 보고 (/daily)
