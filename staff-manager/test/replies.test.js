@@ -105,3 +105,26 @@ test('🔔 알림함 — 보낸 알림이 쌓이고(받을 곳 없어도), 안 �
     assert.equal(n.items.length, 1);
   } finally { server.close(); }
 });
+
+test('미가 총괄 보고에도 답글 — 대표가 달면 미가 /gm-daily 에 보이고, 미가가 답하면 대표에게 알림', async () => {
+  const sent = [];
+  const { db, server, call } = makeServer(sent);
+  try {
+    db.prepare("INSERT INTO report_users (name, pin_hash, job) VALUES ('미가','x','총매니저')").run();
+    const mid = db.prepare("SELECT id FROM report_users WHERE name='미가'").get().id;
+    const M = 'report_sess=' + jwt.sign({ staff_id: mid, name: '미가', isBoss: false }, SECRET, { expiresIn: '1d' });
+    assert.equal((await call('POST', '/gm-daily', M, { date: '2026-12-16', done: '두 사업장 점검' })).status, 200);
+    const gid = db.prepare("SELECT id FROM report_gm_daily").get().id;
+    assert.equal((await call('POST', '/daily/reply', B, { kind: 'gm', ref_id: gid, text: '수고했어요' })).status, 200);
+    await wait();
+    assert.ok(sent.some(s => s.to === mid && /수고했어요/.test(s.text)));
+    const g = await (await call('GET', '/gm-daily?date=2026-12-16', M)).json();
+    assert.equal(g.cards[0].entries[0].replies.length, 1);
+    assert.equal((await call('POST', '/daily/reply', M, { kind: 'gm', ref_id: gid, text: 'Ойлголоо' })).status, 200);
+    await wait();
+    const boss = db.prepare("SELECT id FROM report_users WHERE role='boss'").get().id;
+    assert.ok(sent.some(s => s.to === boss && /Ойлголоо/.test(s.text)));
+    // 다른 직원은 총괄 보고에 못 단다
+    assert.equal((await call('POST', '/daily/reply', O, { kind: 'gm', ref_id: gid, text: 'x' })).status, 403);
+  } finally { server.close(); }
+});

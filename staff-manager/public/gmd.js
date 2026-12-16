@@ -16,7 +16,8 @@ function gmdEntriesHtml(entries) {
   return `<div class="gmdLog"><div class="m" style="margin:8px 0 4px">📋 ${gmdL('저장된 보고', 'Хадгалсан тайлан')} (${entries.length})</div>` +
     entries.map(e => `<div class="gmdE"><b>${escapeHtml(e.at)}</b>` +
       GMD_F.filter(([k]) => e.data[k]).map(([k, ko, mn]) =>
-        `<div class="gmdKv"><span>${gmdL(ko, mn)}</span>${escapeHtml(e.data[k])}</div>`).join('') + `</div>`).join('') + `</div>`;
+        `<div class="gmdKv"><span>${gmdL(ko, mn)}</span>${escapeHtml(e.data[k])}</div>`).join('') +
+      (typeof rplBlock === 'function' ? rplBlock('gm', e.id, e.replies) : '') + `</div>`).join('') + `</div>`;   // 글마다 답글 (reply.js, 2026-12-16)
 }
 
 async function gmdHtml(date) {
