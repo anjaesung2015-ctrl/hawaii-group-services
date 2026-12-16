@@ -15,7 +15,7 @@ function addDays(iso, n) {
   return t.toISOString().slice(0, 10);
 }
 
-module.exports = function mountDailyReport(router, db, { bizToday, notify, bossRowId, chk, photos, clock, photoAlert }) {
+module.exports = function mountDailyReport(router, db, { bizToday, notify, bossRowId, chk, photos, clock, photoAlert, replies }) {
   db.exec(`CREATE TABLE IF NOT EXISTS report_daily (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     site TEXT NOT NULL,
@@ -89,8 +89,9 @@ module.exports = function mountDailyReport(router, db, { bizToday, notify, bossR
     data TEXT NOT NULL
   )`);
   db.exec(`CREATE INDEX IF NOT EXISTS idx_daily_log ON report_daily_log(site, rdate)`);
-  const logOf = (site, date) => db.prepare("SELECT l.id, l.at, l.data, u.name FROM report_daily_log l LEFT JOIN report_users u ON u.id=l.staff_id WHERE l.site=? AND l.rdate=? ORDER BY l.id DESC")
-    .all(site, date).map(l => ({ id: l.id, at: String(l.at || '').slice(11, 16), by: l.name || null, data: parseObj(l.data) }));
+  const logOf = (site, date, req) => db.prepare("SELECT l.id, l.at, l.data, u.name FROM report_daily_log l LEFT JOIN report_users u ON u.id=l.staff_id WHERE l.site=? AND l.rdate=? ORDER BY l.id DESC")
+    .all(site, date).map(l => ({ id: l.id, at: String(l.at || '').slice(11, 16), by: l.name || null, data: parseObj(l.data),
+      replies: replies ? replies.of('site', l.id, req) : [] }));   // 글마다 답글 (replies.js, 2026-12-16)
 
   const SITES = chk.sites();
   const isDate = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
@@ -183,7 +184,7 @@ module.exports = function mountDailyReport(router, db, { bizToday, notify, bossR
       editable: canWrite(date) ? dailyWritable(req) : [],
       photoable: canWrite(date) ? photoSites(req) : [],
       sites: sites.map(site => { const rep = get.get(site, date); return { site, report: withCalc(rep), checklist: checklistOf(site, date), photos: photoList(site, date),
-        checked: siteChecked(site, date), by_check: !rep && mgrCheckCount(site, date) > 0, def_target: defTarget(site), fields: fieldsOf(site, rep ? parseObj(rep.custom) : {}), log: logOf(site, date),
+        checked: siteChecked(site, date), by_check: !rep && mgrCheckCount(site, date) > 0, def_target: defTarget(site), fields: fieldsOf(site, rep ? parseObj(rep.custom) : {}), log: logOf(site, date, req),
         tasks: chk.managerDayTasks(site, date).map(t => ({ ko: t.ko, mn: t.mn, out: t.out || '', ex: t.ex || null })) }; }),
     });
   });

@@ -175,15 +175,19 @@ module.exports = function createAlarm(db, opts = {}) {
   });
 
   // 다른 기능(사장님 지시 등)이 특정 직원에게 즉시 알릴 때 쓴다
-  async function notify(staffId, text, title = '사장님 지시') {
+  // 보낸 알림은 알림함(report_notif)에도 남긴다 — 앱 🔔 에서 다시 볼 수 있게 (notifs.js, 2026-12-16)
+  require('./notifs').ensure(db);
+  const logNotif = db.prepare("INSERT INTO report_notif (staff_id, title, body, link) VALUES (?,?,?,?)");
+  async function notify(staffId, text, title = '사장님 지시', opt = {}) {
     let ok = false;
+    try { if (staffId) logNotif.run(Number(staffId), String(title || ''), String(text || ''), opt.link || null); } catch (e) { /* 기록 실패해도 알림은 보냄 */ }
     const row = db.prepare("SELECT chat_id FROM report_alarm WHERE staff_id=? AND enabled=1").get(staffId);
     if (row && row.chat_id) {
       try { await send(row.chat_id, text); ok = true; }
       catch (e) { console.error('[notify] 텔레그램 실패:', e.message); }
     }
     if (pushTo) {
-      try { if (await pushTo(staffId, { title, body: text.replace(/^📌[^\n]*\n/, '') })) ok = true; }
+      try { if (await pushTo(staffId, { title, body: text.replace(/^📌[^\n]*\n/, ''), url: '/staff-manager/?inbox=1' })) ok = true; }
       catch (e) { console.error('[notify] 폰 알림 실패:', e.message); }
     }
     if (!ok) throw new Error('알림 보낼 곳 없음');

@@ -1,0 +1,107 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const express = require('express');
+const cookieParser = require('cookie-parser');
+const Database = require('better-sqlite3');
+const jwt = require('jsonwebtoken');
+const bcrypt = require('bcryptjs');
+const createReportRoutes = require('../report-simple');
+const createAlarm = require('../alarm');
+
+// 일일보고 글 답글 + 🔔 알림함 (2026-12-16 대표: "구엔이 여자 사우나 문 고장났다고 올렸는데 그 글에 답을 할 수가 없다",
+//   "폰 아이콘에 숫자가 보이는데 들어가면 안 보인다")
+const SECRET = 'test-secret';
+function makeServer(sent, useAlarm) {
+  const db = new Database(':memory:');
+  db.exec(`CREATE TABLE report_users (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE NOT NULL, pin_hash TEXT NOT NULL, is_active INTEGER DEFAULT 1)`);
+  db.prepare("INSERT INTO report_users (name, pin_hash) VALUES (?,?)").run('구엔', bcrypt.hashSync('x', 10));
+  db.prepare("INSERT INTO report_users (name, pin_hash) VALUES (?,?)").run('잉해', bcrypt.hashSync('x', 10));
+  const fake = async (to, text, title, opt) => { sent.push({ to, text, title, opt }); return true; };
+  const notify = useAlarm ? createAlarm(db, { secret: SECRET, send: async () => true, pushTo: async () => 0 }).notify : fake;
+  const app = express();
+  app.use(express.json());
+  app.use(cookieParser());
+  app.use('/api/report', createReportRoutes(db, { secret: SECRET, bossPw: 'b', today: () => '2026-12-16', notify, translate: async (t) => '[번역] ' + t }));
+  const server = app.listen(0);
+  const base = `http://127.0.0.1:${server.address().port}/api/report`;
+  const call = (method, p, cookie, body) => fetch(base + p, { method, headers: { 'Content-Type': 'application/json', cookie }, body: body ? JSON.stringify(body) : undefined });
+  // 구엔 = 피트니스 매니저
+  db.prepare("UPDATE report_users SET job='피트-매니저' WHERE id=1").run();
+  db.prepare("INSERT INTO report_daily_log (site, rdate, staff_id, data) VALUES ('피트니스','2026-12-12',1,?)")
+    .run(JSON.stringify({ main_work: 'Эмэгтэй сауны хаалга эвдэрсэн' }));
+  return { db, server, call };
+}
+const B = 'report_sess=' + jwt.sign({ isBoss: true }, SECRET, { expiresIn: '1d' });
+const S = 'report_sess=' + jwt.sign({ staff_id: 1, name: '구엔', isBoss: false }, SECRET, { expiresIn: '1d' });
+const O = 'report_sess=' + jwt.sign({ staff_id: 2, name: '잉해', isBoss: false }, SECRET, { expiresIn: '1d' });
+const wait = () => new Promise(r => setTimeout(r, 50));
+
+test('대표가 구엔 보고 글에 답글 → 구엔에게 알림(그날 일일보고 링크), 한눈에·일일보고 목록에 답글이 붙는다', async () => {
+  const sent = [];
+  const { db, server, call } = makeServer(sent);
+  try {
+    const logId = db.prepare("SELECT id FROM report_daily_log").get().id;
+    const r = await call('POST', '/daily/reply', B, { kind: 'site', ref_id: logId, text: '내일 수리 기사 부르세요' });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.replies.length, 1);
+    assert.equal(j.replies[0].by_boss, true);
+    assert.equal(j.replies[0].mine, true);
+    await wait();
+    const toG = sent.filter(s => s.to === 1);
+    assert.equal(toG.length, 1);
+    assert.match(toG[0].text, /사우나|сауны/);
+    assert.match(toG[0].text, /내일 수리 기사/);
+    assert.equal(toG[0].opt.link, 'rep:2026-12-12');
+
+    const rec = await (await call('GET', '/daily/recent?date=2026-12-12', B)).json();
+    const e = rec.items.find(x => x.id === logId);
+    assert.equal(e.replies.length, 1);
+
+    // 구엔도 자기 일일보고 탭에서 답글을 보고, 다시 답할 수 있다 → 대표에게 알림
+    const d = await (await call('GET', '/daily?date=2026-12-12', S)).json();
+    const site = d.sites.find(s => s.site === '피트니스');
+    assert.equal(site.log[0].replies.length, 1);
+    assert.equal(site.log[0].replies[0].mine, false);
+    const boss = db.prepare("SELECT id FROM report_users WHERE role='boss'").get().id;
+    const r2 = await call('POST', '/daily/reply', S, { kind: 'site', ref_id: logId, text: 'Маргааш засуулна' });
+    assert.equal(r2.status, 200);
+    await wait();
+    assert.ok(sent.some(s => s.to === boss && /Маргааш/.test(s.text)));
+  } finally { server.close(); }
+});
+
+test('다른 직원은 남의 보고에 답글 못 단다 · 빈 글 400 · 지우기는 본인(대표)만', async () => {
+  const sent = [];
+  const { db, server, call } = makeServer(sent);
+  try {
+    const logId = db.prepare("SELECT id FROM report_daily_log").get().id;
+    assert.equal((await call('POST', '/daily/reply', O, { kind: 'site', ref_id: logId, text: 'x' })).status, 403);
+    assert.equal((await call('POST', '/daily/reply', B, { kind: 'site', ref_id: logId, text: '  ' })).status, 400);
+    assert.equal((await call('POST', '/daily/reply', B, { kind: 'site', ref_id: 9999, text: 'x' })).status, 404);
+    const { replies } = await (await call('POST', '/daily/reply', B, { kind: 'site', ref_id: logId, text: '확인' })).json();
+    assert.equal((await call('DELETE', `/daily/reply/${replies[0].id}`, S)).status, 403);
+    const del = await call('DELETE', `/daily/reply/${replies[0].id}`, B);
+    assert.equal(del.status, 200);
+    assert.equal((await del.json()).replies.length, 0);
+  } finally { server.close(); }
+});
+
+test('🔔 알림함 — 보낸 알림이 쌓이고(받을 곳 없어도), 안 읽은 수 → 읽음 처리', async () => {
+  const { db, server, call } = makeServer([], true);
+  try {
+    const logId = db.prepare("SELECT id FROM report_daily_log").get().id;
+    await call('POST', '/daily/reply', B, { kind: 'site', ref_id: logId, text: '내일 수리 기사 부르세요' });
+    await wait();
+    let n = await (await call('GET', '/notifs', S)).json();
+    assert.equal(n.unread, 1);
+    assert.equal(n.items[0].link, 'rep:2026-12-12');
+    assert.match(n.items[0].title, /대표 답글/);
+    // 남의 알림은 안 보인다
+    assert.equal((await (await call('GET', '/notifs', O)).json()).items.length, 0);
+    await call('POST', '/notifs/read', S);
+    n = await (await call('GET', '/notifs', S)).json();
+    assert.equal(n.unread, 0);
+    assert.equal(n.items.length, 1);
+  } finally { server.close(); }
+});

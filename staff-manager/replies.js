@@ -1,0 +1,111 @@
+'use strict';
+// 일일보고 글에 답글 (2026-12-16 대표: "구엔이 여자 사우나 문 고장났다고 올렸는데 그 글에 답을 할 수가 없다")
+//   보고 한 건(사업장 보고 report_daily_log · 총매니저 보고 report_gm_daily)마다 답글을 단다.
+//   대표가 달면 글 쓴 사람에게 알림, 글 쓴 사람(매니저)이 달면 대표에게 알림. 알림에는 번역(한↔몽)도 붙인다.
+//   답글 목록은 GET /daily/recent(대표 한눈에) · GET /daily(일일보고 탭 「저장된 것」) 각 글에 replies 로 붙는다.
+module.exports = function mountReplies(router, db, { notify, bossRowId, staffScope, translateAll }) {
+  db.exec(`CREATE TABLE IF NOT EXISTS report_daily_reply (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL,            -- 'site' (report_daily_log) | 'gm' (report_gm_daily)
+    ref_id INTEGER NOT NULL,
+    staff_id INTEGER,              -- 단 사람 (대표는 대표 행 id)
+    by_boss INTEGER DEFAULT 0,
+    at TEXT DEFAULT (datetime('now','localtime')),
+    text TEXT NOT NULL
+  )`);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_daily_reply ON report_daily_reply(kind, ref_id)`);
+
+  const TBL = { site: 'report_daily_log', gm: 'report_gm_daily' };
+  const has = t => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(t);
+  const meId = req => req.rsess.isBoss ? (req.rsess.admin ? Number(req.rsess.staff_id) : bossRowId()) : Number(req.rsess.staff_id);
+
+  function entryOf(kind, id) {
+    if (!TBL[kind] || !has(TBL[kind])) return null;
+    const cols = kind === 'site' ? 'id, site, rdate, staff_id, data' : "id, '' AS site, rdate, staff_id, data";
+    return db.prepare(`SELECT ${cols} FROM ${TBL[kind]} WHERE id=?`).get(Number(id)) || null;
+  }
+  // 대표 · 글 쓴 본인 · 그 사업장을 맡은 매니저(총매니저는 전부)
+  function canSee(req, e, kind) {
+    if (req.rsess.isBoss) return true;
+    if (Number(e.staff_id) === Number(req.rsess.staff_id)) return true;
+    const sc = staffScope(req);
+    if (!sc) return false;
+    if (sc.all || sc.gm) return true;
+    return kind === 'site' && (sc.sites || []).includes(e.site);
+  }
+
+  const listStmt = db.prepare(`SELECT r.id, r.ref_id, r.staff_id, r.by_boss, r.at, r.text, u.name FROM report_daily_reply r
+    LEFT JOIN report_users u ON u.id=r.staff_id WHERE r.kind=? AND r.ref_id=? ORDER BY r.id`);
+  // 화면용 — req 가 있으면 mine(지울 수 있음) 표시
+  function of(kind, refId, req) {
+    const me = req ? meId(req) : null;
+    return listStmt.all(kind, Number(refId)).map(r => ({
+      id: r.id, at: String(r.at || '').slice(5, 16), text: r.text, by_boss: !!r.by_boss,
+      name: r.by_boss ? '대표' : (r.name || ''),
+      mine: !!req && (req.rsess.isBoss ? !!r.by_boss || Number(r.staff_id) === me : Number(r.staff_id) === me),
+    }));
+  }
+
+  const parse = s => { try { return JSON.parse(s) || {}; } catch (e) { return {}; } };
+  // 알림에 붙일 원문 앞부분 — 어떤 글에 단 답글인지 알 수 있게
+  function snippet(e) {
+    const d = parse(e.data);
+    const s = ['main_work', 'issues', 'done', 'issue', 'repair', 'decision', 'decide', 'tomorrow', 'note', 'check']
+      .map(k => d[k]).find(v => v && String(v).trim());
+    const t = String(s || '').replace(/\s+/g, ' ').trim();
+    return t.length > 70 ? t.slice(0, 70) + '…' : t;
+  }
+  async function trOf(text, to) {
+    if (!translateAll) return '';
+    try {
+      const m = await Promise.race([translateAll([text], to), new Promise(r => setTimeout(() => r(null), 8000))]);
+      return (m && m.get(text)) || '';
+    } catch (e) { return ''; }
+  }
+
+  router.post('/daily/reply', async (req, res) => {
+    const kind = String(req.body?.kind || 'site');
+    const text = String(req.body?.text || '').trim();
+    if (!TBL[kind]) return res.status(400).json({ error: 'bad_kind' });
+    if (!text) return res.status(400).json({ error: 'empty' });
+    if (text.length > 2000) return res.status(400).json({ error: 'too_long' });
+    const e = entryOf(kind, req.body?.ref_id);
+    if (!e) return res.status(404).json({ error: 'not_found' });
+    if (!canSee(req, e, kind)) return res.status(403).json({ error: 'forbidden' });
+    const boss = !!req.rsess.isBoss;
+    const me = meId(req);
+    db.prepare("INSERT INTO report_daily_reply (kind, ref_id, staff_id, by_boss, text) VALUES (?,?,?,?,?)").run(kind, e.id, me, boss ? 1 : 0, text);
+    res.json({ ok: true, replies: of(kind, e.id, req) });
+
+    // 알림 — 응답은 먼저 보내고 뒤에서 (번역 기다리느라 화면이 멈추지 않게)
+    if (!notify) return;
+    const [, m, d] = String(e.rdate).split('-').map(Number);
+    const where = kind === 'gm' ? '총매니저 보고' : e.site;
+    const link = 'rep:' + e.rdate;
+    const snip = snippet(e);
+    const myName = boss ? '대표' : (db.prepare("SELECT name FROM report_users WHERE id=?").get(me)?.name || '');
+    const targets = new Set();
+    if (!boss) { const b = bossRowId(); if (b) targets.add(b); }
+    if (e.staff_id && Number(e.staff_id) !== me) targets.add(Number(e.staff_id));
+    if (!targets.size) return;
+    const to = /[Ѐ-ӿ]/.test(text) ? 'ko' : 'mn';
+    const tr = await trOf(text, to);
+    for (const sid of targets) {
+      const toBoss = sid === bossRowId();
+      const title = boss ? '💬 대표 답글 / Захирлын хариу' : `💬 ${myName} 답글`;
+      const body = `${m}/${d} ${where} ${toBoss ? '보고' : '/ тайлан'}${snip ? `\n「${snip}」` : ''}\n→ ${text}` + (tr ? `\n🌐 ${tr}` : '');
+      Promise.resolve().then(() => notify(sid, body, title, { link })).catch(() => {});
+    }
+  });
+
+  router.delete('/daily/reply/:id', (req, res) => {
+    const r = db.prepare("SELECT id, kind, ref_id, staff_id, by_boss FROM report_daily_reply WHERE id=?").get(Number(req.params.id));
+    if (!r) return res.status(404).json({ error: 'not_found' });
+    const mine = req.rsess.isBoss ? true : (!r.by_boss && Number(r.staff_id) === meId(req));
+    if (!mine) return res.status(403).json({ error: 'forbidden' });
+    db.prepare("DELETE FROM report_daily_reply WHERE id=?").run(r.id);
+    res.json({ ok: true, replies: of(r.kind, r.ref_id, req) });
+  });
+
+  return { of };
+};

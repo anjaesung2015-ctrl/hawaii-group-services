@@ -36,8 +36,9 @@ function drcEntry(e) {
   const txt = F.filter(([k]) => d[k] && String(d[k]).trim()).map(([k, ko, mn]) =>
     `<div style="margin-top:4px"><div class="lbl">${drcL(ko, mn)}</div><div class="hm-txt" style="white-space:pre-wrap;word-break:break-word">${escapeHtml(String(d[k]))}</div></div>`).join('') +
     (Array.isArray(d.custom) ? d.custom.map(c => `<div style="margin-top:4px"><div class="lbl">${escapeHtml(c.name)}</div><div class="hm-txt">${escapeHtml(String(c.value))}</div></div>`).join('') : '');
-  return `<div class="ma" style="padding:8px 0;border-top:1px solid #e5e7eb">${head}` +
-    (nums.length ? `<div style="margin-top:3px">${nums.join(' · ')}</div>` : '') + txt + `</div>`;
+  return `<div class="ma" style="display:block;padding:8px 0;border-top:1px solid #e5e7eb">${head}` +
+    (nums.length ? `<div style="margin-top:3px">${nums.join(' · ')}</div>` : '') + txt +
+    (typeof rplBlock === 'function' ? rplBlock(e.kind, e.id, e.replies) : '') + `</div>`;   // 글마다 답글 (reply.js, 2026-12-16)
 }
 
 // 할 일 체크 → 「오늘 한 일」 자동 (2026-12-09). 체크한 할 일 목록 — 일일보고 탭(app.js)에서도 쓴다

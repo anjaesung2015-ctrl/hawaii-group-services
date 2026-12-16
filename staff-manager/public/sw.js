@@ -19,7 +19,8 @@ self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const url = (event.notification.data && event.notification.data.url) || '/staff-manager/';
   event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
-    for (const c of list) if (c.url.includes('/staff-manager') && 'focus' in c) return c.focus();
+    // 이미 열린 앱이면 🔔 알림함을 열라고 알려 준다 (inbox.js, 2026-12-16)
+    for (const c of list) if (c.url.includes('/staff-manager') && 'focus' in c) { try { c.postMessage({ type: 'inbox' }); } catch (e) { } return c.focus(); }
     return self.clients.openWindow(url);
   }));
 });

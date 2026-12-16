@@ -947,12 +947,16 @@ module.exports = function createReportRoutes(db, opts = {}) {
     res.json({ ok: true });
   });
 
+  // 일일보고 글마다 답글 — 대표 ↔ 글 쓴 매니저 (replies.js, 2026-12-16)
+  const replies = require('./replies')(router, db, { notify: opts.notify, bossRowId, staffScope, translateAll });
+  // 알림함 — 보낸 폰 알림 목록 (notifs.js, 2026-12-16)
+  require('./notifs')(router, db, { bossRowId });
   // 매니저 일일 보고 (/daily)
-  const daily = mountDailyReport(router, db, { bizToday, notify: opts.notify, bossRowId, chk, photos, clock: opts.clock, photoAlert });
+  const daily = mountDailyReport(router, db, { bizToday, notify: opts.notify, bossRowId, chk, photos, clock: opts.clock, photoAlert, replies });
   // 총괄 일일보고 — 총매니저가 대표에게 (gmdaily.js, 2026-12-08)
   const gmDaily = require('./gmdaily')(router, db, { bizToday, chk, checkedOf: daily.checkedOf });
   // 매니저 일일보고 최근 목록 — 대표 한눈에 (dailyrecent.js, 2026-12-09)
-  require('./dailyrecent')(router, db, { bizToday, checkedOf: daily.checkedOf });
+  require('./dailyrecent')(router, db, { bizToday, checkedOf: daily.checkedOf, replies });
   // 주간 KPI (월요일 목표·과제 3개 → 대표 승인, 토요일 결산)
   mountHR(router, db, { bizToday, notify: opts.notify, bossRowId, staffScope, userAllowed, chk });
   // 월간 KPI (사업장별 KPI 8개 — 목표·실적 → 달성률·상태)

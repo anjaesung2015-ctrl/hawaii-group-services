@@ -202,6 +202,7 @@ function enterApp() {
   restoreView();
   render();
   if (state.isBoss && typeof apStart === 'function') apStart();   // 직원 업데이트 팝업 (popup.js)
+  if (typeof inbLoad === 'function') setTimeout(inbLoad, 0);   // 🔔 알림함 (inbox.js)
 }
 
 // ---- 렌더 ----
@@ -1089,6 +1090,7 @@ function repLogHtml(r, extra) {
   const total = r ? `<div class="sum"><span>${t('repS_sales')} <b>${money(r.sales)}</b></span><span>${t('repS_new')} <b>${r.new_members ?? '-'}</b></span></div>` : '';
   const rows = log.map(l => `<div class="ma"><div class="mabody"><div class="m">${escapeHtml(l.at)}${l.by ? ' · ' + escapeHtml(l.by) : ''}</div>` +
     Object.entries(l.data || {}).map(([k, v]) => `<div style="margin-top:3px"><b>${escapeHtml(label(k))}</b> <span style="white-space:pre-wrap;word-break:break-word">${escapeHtml(String(val(k, v)))}</span></div>`).join('') +
+    (typeof rplBlock === 'function' ? rplBlock('site', l.id, l.replies) : '') +   // 글마다 답글 (reply.js, 2026-12-16)
     `</div></div>`).join('');
   // 예전 방식으로 올린 보고(기록 없음)는 그날 보고 내용을 한 건으로 보여 준다
   const legacy = (!log.length && r) ? `<div class="ma"><div class="mabody"><div class="m">${escapeHtml(String(r.updated_at || r.submitted_at || '').slice(11, 16))}${r.by ? ' · ' + escapeHtml(r.by) : ''}</div>` +

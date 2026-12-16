@@ -2,7 +2,7 @@
 // 매니저 일일보고 최근 목록 (2026-12-09 대표 요청: "매니저들 일일보고가 나한테 보이게")
 //   날짜를 넘기지 않아도 최근 며칠 동안 올라온 보고(사업장 보고 report_daily_log + 총괄 보고 report_gm_daily)를
 //   최신 것부터 한 번에 보여 준다. 대표 전용, 보기만.
-module.exports = function mountDailyRecent(router, db, { bizToday, checkedOf }) {
+module.exports = function mountDailyRecent(router, db, { bizToday, checkedOf, replies }) {
   const parse = s => { try { return JSON.parse(s) || {}; } catch (e) { return {}; } };
   router.get('/daily/recent', (req, res) => {
     if (!req.rsess.isBoss) return res.status(403).json({ error: 'boss_only' });
@@ -21,12 +21,12 @@ module.exports = function mountDailyRecent(router, db, { bizToday, checkedOf }) 
           data.custom = Object.entries(data.custom).filter(([, v]) => v != null && String(v).trim() !== '')
             .map(([k, v]) => ({ name: fields.get(String(k).replace(/^x/, '')) || k, value: v }));
         }
-        out.push({ kind: 'site', staff_id: r.staff_id, site: r.site, rdate: r.rdate, at: r.at, name: r.name || '', data });
+        out.push({ kind: 'site', id: r.id, replies: replies ? replies.of('site', r.id, req) : [], staff_id: r.staff_id, site: r.site, rdate: r.rdate, at: r.at, name: r.name || '', data });
       }
     }
     if (has('report_gm_daily')) {
       for (const r of db.prepare("SELECT g.id, g.rdate, g.at, g.data, g.staff_id, u.name FROM report_gm_daily g LEFT JOIN report_users u ON u.id=g.staff_id WHERE g.rdate BETWEEN ? AND ? ORDER BY g.at DESC, g.id DESC LIMIT 100").all(from, to)) {
-        out.push({ kind: 'gm', staff_id: r.staff_id, rdate: r.rdate, at: r.at, name: r.name || '', data: parse(r.data) });
+        out.push({ kind: 'gm', id: r.id, replies: replies ? replies.of('gm', r.id, req) : [], staff_id: r.staff_id, rdate: r.rdate, at: r.at, name: r.name || '', data: parse(r.data) });
       }
     }
     out.sort((a, b) => String(b.at).localeCompare(String(a.at)));

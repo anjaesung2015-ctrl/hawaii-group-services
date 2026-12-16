@@ -1,0 +1,134 @@
+// ---- 🔔 알림함 (2026-12-16 대표: "폰 바탕화면 앱에 숫자가 보이는데 들어가면 안 보인다 — 숫자 의미를 누르면 볼 수 있게") ----
+// 폰 아이콘 숫자 = 아직 안 본 폰 알림. 앱 위쪽 🔔(숫자)를 누르면 받은 알림 목록이 보이고,
+// 열면 읽음 처리 + 폰 알림창·아이콘 숫자도 지운다. 알림을 누르면 앱이 열리면서 바로 이 목록이 뜬다 (sw.js → ?inbox=1 / postMessage).
+// 서버 GET /notifs · POST /notifs/read (notifs.js). 함수 이름은 inb 로 시작
+const inbL = (ko, mn) => (typeof LANG !== 'undefined' && LANG === 'mn') ? mn : ko;
+let inbItems = [];
+let inbUnread = 0;
+let inbWantOpen = /[?&]inbox=1/.test(location.search);
+
+function inbEnsureUi() {
+  if (document.getElementById('inbBtn')) return true;
+  const hdr = document.querySelector('#appView header');
+  if (!hdr) return false;
+  const reload = document.getElementById('reloadBtn');
+  const b = document.createElement('button');
+  b.id = 'inbBtn'; b.type = 'button'; b.title = inbL('받은 알림', 'Мэдэгдэл');
+  b.style.position = 'relative';
+  b.innerHTML = '🔔<span id="inbCnt" style="display:none;position:absolute;top:-6px;right:-6px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:#dc2626;color:#fff;font-size:11px;line-height:18px;text-align:center;font-weight:700"></span>';
+  hdr.insertBefore(b, reload || null);
+  b.onclick = () => inbToggle();
+  const panel = document.createElement('div');
+  panel.id = 'inbPanel';
+  panel.style.cssText = 'display:none;padding:10px 12px;background:#fff7ed;border-bottom:1px solid #fed7aa;max-width:640px;margin:0 auto;max-height:70vh;overflow:auto';
+  hdr.insertAdjacentElement('afterend', panel);
+  return true;
+}
+
+function inbPaintCount() {
+  const c = document.getElementById('inbCnt');
+  if (c) { c.textContent = inbUnread > 99 ? '99+' : String(inbUnread); c.style.display = inbUnread ? '' : 'none'; }
+  try {
+    if (inbUnread && navigator.setAppBadge) navigator.setAppBadge(inbUnread).catch(() => {});
+    else if (!inbUnread && navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {});
+  } catch (e) { /* 지원 안 하는 폰 */ }
+}
+
+async function inbLoad() {
+  const app = document.getElementById('appView');
+  if (!app || app.style.display === 'none') return;
+  if (!inbEnsureUi()) return;
+  try {
+    const r = await api('/notifs');
+    if (!r.ok) return;
+    const j = await r.json();
+    inbItems = j.items || []; inbUnread = j.unread || 0;
+    inbPaintCount();
+    if (inbWantOpen) { inbWantOpen = false; inbOpen(); }
+    else if (document.getElementById('inbPanel').style.display !== 'none') inbRender();
+  } catch (e) { /* 오프라인 */ }
+}
+
+// 폰 알림창에 쌓인 업무보고 알림 지우기 → 아이콘 숫자도 사라진다
+async function inbClearSystem() {
+  try {
+    const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration('/staff-manager/');
+    if (reg && reg.getNotifications) (await reg.getNotifications()).forEach(n => n.close());
+  } catch (e) { /* 무시 */ }
+  try { if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {}); } catch (e) { }
+}
+
+// 알림을 누르면 갈 곳 — 'rep:YYYY-MM-DD' 는 그날 일일보고, 지시는 「오늘」, 대표의 보고·업데이트 알림은 「한눈에」
+function inbTarget(it) {
+  const link = it.link || '';
+  const isMgr = state.isBoss || !!state.managerSite;
+  if (link.startsWith('rep:') && isMgr) return { p: 'rep', date: link.slice(4) };
+  if (state.isBoss) return { p: 'home' };
+  return { p: 'today' };
+}
+function inbGo(it) {
+  const tg = inbTarget(it);
+  document.getElementById('inbPanel').style.display = 'none';
+  if (state.isBoss && typeof ALL !== 'undefined') {   // 직원을 골라 둔 채면 한눈에·일일보고 탭이 숨는다 (popup.js 와 같은 처리)
+    state.targetStaff = ALL; state.autoMine = false;
+    const sel = document.getElementById('bossStaffSel'); if (sel) sel.value = ALL;
+  }
+  state.calDay = null; state.fromHome = false;
+  state.period = tg.p;
+  if (tg.p === 'rep') {
+    const diff = Math.round((Date.parse(tg.date + 'T00:00:00Z') - Date.parse(kst(0) + 'T00:00:00Z')) / 86400000);
+    state.repOffset = Math.min(0, isNaN(diff) ? 0 : diff);
+  }
+  if (tg.p === 'today' || tg.p === 'home') { state.dayOffset = 0; state.homeOff = 0; }
+  if (typeof syncActiveTab === 'function') syncActiveTab();
+  render();
+  window.scrollTo(0, 0);
+}
+
+function inbRender() {
+  const p = document.getElementById('inbPanel');
+  if (!p) return;
+  const rows = inbItems.map((it, i) => `<div data-inbi="${i}" style="padding:8px 10px;margin-top:6px;border-radius:8px;cursor:pointer;background:${it.unread ? '#fff' : '#fafafa'};border:1px solid ${it.unread ? '#fb923c' : '#e5e7eb'}">` +
+    `<div class="m" style="font-size:12px">${it.unread ? '🟠 ' : ''}${escapeHtml(it.at.replace('-', '/'))} · <b>${escapeHtml(it.title)}</b></div>` +
+    `<div style="white-space:pre-wrap;word-break:break-word;font-size:14px;margin-top:2px">${escapeHtml(it.body)}</div></div>`).join('');
+  p.innerHTML = `<div style="display:flex;align-items:center;gap:8px"><b>🔔 ${inbL('받은 알림 (최근 30일)', 'Ирсэн мэдэгдэл (30 хоног)')}</b><span class="grow" style="flex:1"></span>` +
+    `<button type="button" id="inbClose">✕</button></div>` +
+    `<div class="m" style="font-size:12px;margin-top:2px">${inbL('폰 아이콘의 숫자 = 아직 안 본 알림입니다. 누르면 해당 화면으로 갑니다.', 'Утасны дүрс дээрх тоо = уншаагүй мэдэгдэл. Дарвал тухайн хэсэг рүү орно.')}</div>` +
+    (rows || `<div class="m" style="margin-top:8px">${inbL('받은 알림이 없습니다', 'Мэдэгдэл алга')}</div>`);
+  p.querySelector('#inbClose').onclick = () => { p.style.display = 'none'; };
+  p.querySelectorAll('[data-inbi]').forEach(d => d.onclick = () => inbGo(inbItems[Number(d.dataset.inbi)]));
+}
+
+async function inbOpen() {
+  if (!inbEnsureUi()) return;
+  const p = document.getElementById('inbPanel');
+  p.style.display = '';
+  inbRender();
+  inbClearSystem();
+  if (inbUnread && !state.viewAs) {
+    inbUnread = 0; inbPaintCount();
+    try { await api('/notifs/read', { method: 'POST' }); } catch (e) { }
+  }
+  if (/[?&]inbox=1/.test(location.search)) { try { history.replaceState(history.state, '', location.pathname); } catch (e) { } }
+}
+function inbToggle() {
+  const p = document.getElementById('inbPanel');
+  if (p && p.style.display !== 'none') { p.style.display = 'none'; return; }
+  inbOpen();
+  inbLoad();
+}
+
+// 알림을 눌러 이미 열린 앱으로 돌아올 때 (sw.js 가 보냄)
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.addEventListener('message', (e) => {
+    if (e.data && e.data.type === 'inbox') { inbWantOpen = true; inbLoad(); }
+  });
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') inbLoad(); });
+setInterval(() => { if (document.visibilityState === 'visible') inbLoad(); }, 60000);
+// 로그인·세션 복원 뒤 앱 화면이 뜨면 바로 한 번
+(function inbWaitApp(n) {
+  const app = document.getElementById('appView');
+  if (app && app.style.display !== 'none') return inbLoad();
+  if (n < 120) setTimeout(() => inbWaitApp(n + 1), 500);
+})(0);
