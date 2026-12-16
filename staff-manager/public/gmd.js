@@ -29,7 +29,8 @@ async function gmdHtml(date) {
     const n = c.entries.length;
     const badge = `<span class="badge ${c.boss_ok ? 'on' : ''}">${c.boss_ok ? t('repChecked') : (n || c.by_check) ? t('repSubmitted') : t('repMissing')}</span>`;
     // 그날 체크한 할 일·체크리스트 (체크만 해도 보고 처리, 2026-12-09)
-    const chkHtml = typeof drcCheckedHtml === 'function' ? drcCheckedHtml(c.checked || []) : '';
+    const chkHtml = (typeof drcCheckedHtml === 'function' ? drcCheckedHtml(c.checked || []) : '') +
+      ((c.checked || []).length && c.day_replies && typeof rplBlock === 'function' ? rplBlock('day', c.staff_id, c.day_replies, date) : '');   // 체크한 일에 대표 답글 (2026-12-16)
     let body;
     if (state.isBoss) {
       body = chkHtml + (n ? gmdEntriesHtml(c.entries) : (c.by_check ? '' : `<div class="m">${gmdL('아직 보고가 없습니다', 'Тайлан ирээгүй')}</div>`)) +

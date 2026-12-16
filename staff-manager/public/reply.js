@@ -11,10 +11,10 @@ function rplListHtml(list) {
 }
 
 // kind: 'site' | 'gm', id: 보고 글 id
-function rplBlock(kind, id, list) {
+function rplBlock(kind, id, list, date) {   // date: kind 'day'(그날 체크한 일) 일 때
   if (id == null || (typeof state !== 'undefined' && state.viewAs)) return list && list.length ? `<div class="rpl">${rplListHtml(list)}</div>` : '';
   const n = (list || []).length;
-  return `<div class="rpl" data-rk="${kind}" data-rid="${id}" style="margin-top:4px">` +
+  return `<div class="rpl" data-rk="${kind}" data-rid="${id}"${date ? ` data-rdate="${date}"` : ''} style="margin-top:4px">` +
     `<div class="rplList">${rplListHtml(list)}</div>` +
     `<button type="button" data-rplopen style="margin-top:5px;border:1px solid #c7d2fe;background:#fff;color:#4338ca;border-radius:14px;padding:3px 12px;font-size:13px;cursor:pointer">💬 ${rplL('답글 달기', 'Хариу бичих')}${n ? ` (${n})` : ''}</button>` +
     `<div class="rplForm" style="display:none;margin-top:5px"><textarea data-notr rows="2" style="width:100%;box-sizing:border-box" placeholder="${rplL('답글 / 지시를 적으세요 — 글 쓴 사람에게 알림이 갑니다', 'Хариу бичнэ үү — бичсэн хүнд мэдэгдэл очно')}"></textarea>` +
@@ -47,7 +47,7 @@ document.addEventListener('click', async (ev) => {
     if (!text) { msg.textContent = rplL('내용을 적어 주세요', 'Бичнэ үү'); return; }
     send.disabled = true; msg.textContent = '…';
     try {
-      const r = await api('/daily/reply', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: box.dataset.rk, ref_id: Number(box.dataset.rid), text }) });
+      const r = await api('/daily/reply', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: box.dataset.rk, ref_id: Number(box.dataset.rid), date: box.dataset.rdate || undefined, text }) });
       if (!r.ok) { msg.textContent = r.status === 403 ? rplL('권한 없음', 'Эрхгүй') : rplL('저장 실패', 'Хадгалж чадсангүй'); return; }
       const j = await r.json();
       ta.value = ''; form.style.display = 'none';

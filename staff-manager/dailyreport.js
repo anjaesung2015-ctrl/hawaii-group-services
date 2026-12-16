@@ -185,6 +185,7 @@ module.exports = function mountDailyReport(router, db, { bizToday, notify, bossR
       photoable: canWrite(date) ? photoSites(req) : [],
       sites: sites.map(site => { const rep = get.get(site, date); return { site, report: withCalc(rep), checklist: checklistOf(site, date), photos: photoList(site, date),
         checked: siteChecked(site, date), by_check: !rep && mgrCheckCount(site, date) > 0, def_target: defTarget(site), fields: fieldsOf(site, rep ? parseObj(rep.custom) : {}), log: logOf(site, date, req),
+        day_replies: (replies && !req.rsess.isBoss && managerSite(Number(req.rsess.staff_id)) === site) ? replies.of('day', Number(req.rsess.staff_id), req, date) : null,
         tasks: chk.managerDayTasks(site, date).map(t => ({ ko: t.ko, mn: t.mn, out: t.out || '', ex: t.ex || null })) }; }),
     });
   });

@@ -14,13 +14,21 @@ module.exports = function mountReplies(router, db, { notify, bossRowId, staffSco
     text TEXT NOT NULL
   )`);
   db.exec(`CREATE INDEX IF NOT EXISTS idx_daily_reply ON report_daily_reply(kind, ref_id)`);
+  // kind 'day' = 매니저 그날 체크한 할 일 묶음 (ref_id = 그 사람 id, rdate = 날짜) — 2026-12-16 대표: "미가 체크 목록에도 답글"
+  if (!db.prepare("PRAGMA table_info(report_daily_reply)").all().some(c => c.name === 'rdate')) db.exec("ALTER TABLE report_daily_reply ADD COLUMN rdate TEXT");
 
-  const TBL = { site: 'report_daily_log', gm: 'report_gm_daily' };
+  const TBL = { site: 'report_daily_log', gm: 'report_gm_daily', day: 'report_users' };
+  const isDate = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
   const has = t => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(t);
   const meId = req => req.rsess.isBoss ? (req.rsess.admin ? Number(req.rsess.staff_id) : bossRowId()) : Number(req.rsess.staff_id);
 
-  function entryOf(kind, id) {
+  function entryOf(kind, id, date) {
     if (!TBL[kind] || !has(TBL[kind])) return null;
+    if (kind === 'day') {
+      if (!isDate(date)) return null;
+      const u = db.prepare("SELECT id, name FROM report_users WHERE id=?").get(Number(id));
+      return u ? { id: u.id, site: '', rdate: date, staff_id: u.id, data: JSON.stringify({ main_work: '체크한 할 일 / Чагталсан ажил' }) } : null;
+    }
     const cols = kind === 'site' ? 'id, site, rdate, staff_id, data' : "id, '' AS site, rdate, staff_id, data";
     return db.prepare(`SELECT ${cols} FROM ${TBL[kind]} WHERE id=?`).get(Number(id)) || null;
   }
@@ -31,15 +39,16 @@ module.exports = function mountReplies(router, db, { notify, bossRowId, staffSco
     const sc = staffScope(req);
     if (!sc) return false;
     if (sc.all || sc.gm) return true;
+    if (kind === 'day') return false;
     return kind === 'site' && (sc.sites || []).includes(e.site);
   }
 
   const listStmt = db.prepare(`SELECT r.id, r.ref_id, r.staff_id, r.by_boss, r.at, r.text, u.name FROM report_daily_reply r
-    LEFT JOIN report_users u ON u.id=r.staff_id WHERE r.kind=? AND r.ref_id=? ORDER BY r.id`);
+    LEFT JOIN report_users u ON u.id=r.staff_id WHERE r.kind=? AND r.ref_id=? AND (r.kind<>'day' OR r.rdate=?) ORDER BY r.id`);
   // 화면용 — req 가 있으면 mine(지울 수 있음) 표시
-  function of(kind, refId, req) {
+  function of(kind, refId, req, rdate) {
     const me = req ? meId(req) : null;
-    return listStmt.all(kind, Number(refId)).map(r => ({
+    return listStmt.all(kind, Number(refId), rdate || '').map(r => ({
       id: r.id, at: String(r.at || '').slice(5, 16), text: r.text, by_boss: !!r.by_boss,
       name: r.by_boss ? '대표' : (r.name || ''),
       mine: !!req && (req.rsess.isBoss ? !!r.by_boss || Number(r.staff_id) === me : Number(r.staff_id) === me),
@@ -69,18 +78,19 @@ module.exports = function mountReplies(router, db, { notify, bossRowId, staffSco
     if (!TBL[kind]) return res.status(400).json({ error: 'bad_kind' });
     if (!text) return res.status(400).json({ error: 'empty' });
     if (text.length > 2000) return res.status(400).json({ error: 'too_long' });
-    const e = entryOf(kind, req.body?.ref_id);
+    const e = entryOf(kind, req.body?.ref_id, req.body?.date);
     if (!e) return res.status(404).json({ error: 'not_found' });
     if (!canSee(req, e, kind)) return res.status(403).json({ error: 'forbidden' });
     const boss = !!req.rsess.isBoss;
     const me = meId(req);
-    db.prepare("INSERT INTO report_daily_reply (kind, ref_id, staff_id, by_boss, text) VALUES (?,?,?,?,?)").run(kind, e.id, me, boss ? 1 : 0, text);
-    res.json({ ok: true, replies: of(kind, e.id, req) });
+    const rdate = kind === 'day' ? e.rdate : null;
+    db.prepare("INSERT INTO report_daily_reply (kind, ref_id, staff_id, by_boss, text, rdate) VALUES (?,?,?,?,?,?)").run(kind, e.id, me, boss ? 1 : 0, text, rdate);
+    res.json({ ok: true, replies: of(kind, e.id, req, rdate) });
 
     // 알림 — 응답은 먼저 보내고 뒤에서 (번역 기다리느라 화면이 멈추지 않게)
     if (!notify) return;
     const [, m, d] = String(e.rdate).split('-').map(Number);
-    const where = kind === 'gm' ? '총매니저 보고' : e.site;
+    const where = kind === 'gm' ? '총매니저 보고' : kind === 'day' ? '체크한 일' : e.site;
     const link = 'rep:' + e.rdate;
     const snip = snippet(e);
     const myName = boss ? '대표' : (db.prepare("SELECT name FROM report_users WHERE id=?").get(me)?.name || '');
@@ -99,12 +109,12 @@ module.exports = function mountReplies(router, db, { notify, bossRowId, staffSco
   });
 
   router.delete('/daily/reply/:id', (req, res) => {
-    const r = db.prepare("SELECT id, kind, ref_id, staff_id, by_boss FROM report_daily_reply WHERE id=?").get(Number(req.params.id));
+    const r = db.prepare("SELECT id, kind, ref_id, staff_id, by_boss, rdate FROM report_daily_reply WHERE id=?").get(Number(req.params.id));
     if (!r) return res.status(404).json({ error: 'not_found' });
     const mine = req.rsess.isBoss ? true : (!r.by_boss && Number(r.staff_id) === meId(req));
     if (!mine) return res.status(403).json({ error: 'forbidden' });
     db.prepare("DELETE FROM report_daily_reply WHERE id=?").run(r.id);
-    res.json({ ok: true, replies: of(r.kind, r.ref_id, req) });
+    res.json({ ok: true, replies: of(r.kind, r.ref_id, req, r.rdate) });
   });
 
   return { of };

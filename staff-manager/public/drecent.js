@@ -81,7 +81,7 @@ async function drcHtml(date, opt) {
   if (!j) return '';
   const list = j.items || [];
   // 2026-12-09 대표 요청: "미가·구엔·톨가는 따로 보이게" — 사람마다 카드 하나 (보고 없어도 카드는 보임)
-  const people = (j.managers || []).map(m => ({ id: m.id, name: m.name, job: m.job, checked: m.checked || [] }));   // checked 빠뜨려 체크가 안 보이던 버그 (2026-12-09)
+  const people = (j.managers || []).map(m => ({ id: m.id, name: m.name, job: m.job, checked: m.checked || [], dayReplies: m.day_replies || {} }));   // checked 빠뜨려 체크가 안 보이던 버그 (2026-12-09)
   for (const e of list) if (!people.some(p => p.id === e.staff_id)) people.push({ id: e.staff_id, name: e.name, job: '' });
   const today = date;   // 배지(오늘 체크·보고)는 보고 있는 날짜 기준
   const card = p => {
@@ -91,7 +91,8 @@ async function drcHtml(date, opt) {
     // 날짜마다: 체크한 할 일(자동) + 그날 올린 보고
     const dates = [...new Set([...mine.map(e => e.rdate), ...(opt.noDone ? [] : chk.map(i => i.date))])].sort().reverse();
     const day = dt => { const [, m, dd] = dt.split('-').map(Number);
-      return `<div style="padding:8px 0;border-top:1px solid #e5e7eb"><b>📅 ${m}/${dd}</b>` + (opt.noDone ? '' : drcCheckedHtml(chk.filter(i => i.date === dt), false, true)) +
+      return `<div style="padding:8px 0;border-top:1px solid #e5e7eb"><b>📅 ${m}/${dd}</b>` + (opt.noDone ? '' : drcCheckedHtml(chk.filter(i => i.date === dt), false, true) +
+          (chk.some(i => i.date === dt) && typeof rplBlock === 'function' ? rplBlock('day', p.id, (p.dayReplies || {})[dt], dt) : '')) +   // 그날 체크한 일에 답글 (2026-12-16)
         mine.filter(e => e.rdate === dt).map(drcEntry).join('') + `</div>`; };
     const top = dates.slice(0, 2), rest = dates.slice(2);
     const fm = mine.length || chk.length;

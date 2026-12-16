@@ -1188,6 +1188,7 @@ async function renderDaily() {
     const extra = repTasks(s.tasks) + repChecklist(s.checklist) + repPhotoBlock(s.site, s.photos, (d.photoable || []).includes(s.site)) + repCfgHtml(s);
     return `<div class="card rep"><h3>📊 ${t(SITE_KEY[s.site] || 'siteFit')}${badge}</h3>` +
       (typeof drcCheckedHtml === 'function' ? drcCheckedHtml(s.checked, true) : '') +   // 체크한 할 일 → 오늘 한 일 자동 (drecent.js)
+      (s.day_replies && typeof rplBlock === 'function' ? rplBlock('day', state.staffId, s.day_replies, date) : '') +   // 내 체크한 일에 대표 답글 (2026-12-16)
       (edit ? `<div class="hint">${t('repS_hint')}</div>` + repForm(s.site, rep, date, s) : repView(s.site, rep, date, s.fields)) +
       `<details class="repmore"><summary>${t('repS_more')}</summary>${extra}</details></div>`;
   }).join('') + (!(d.editable || []).length && !state.isBoss ? `<div class="hint">🔒 ${t('pastLocked')}</div>` : '');

@@ -37,6 +37,11 @@ module.exports = function mountDailyRecent(router, db, { bizToday, checkedOf, re
       : [];
     // 매니저마다 그동안 완료 체크한 할 일 — 화면에서 날짜별 「오늘 한 일」에 자동으로 붙는다
     if (checkedOf) for (const m of managers) m.checked = checkedOf(m.id, from, to);
+    // 그날 체크한 일 묶음마다 답글 (replies.js kind 'day', 2026-12-16 대표: "미가 체크 목록에도 답글")
+    if (replies) for (const m of managers) {
+      m.day_replies = {};
+      for (const dt of new Set((m.checked || []).map(i => i.date))) m.day_replies[dt] = replies.of('day', m.id, req, dt);
+    }
     res.json({ from, managers, items: out.slice(0, 200) });
   });
 };

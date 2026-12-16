@@ -128,3 +128,25 @@ test('미가 총괄 보고에도 답글 — 대표가 달면 미가 /gm-daily �
     assert.equal((await call('POST', '/daily/reply', O, { kind: 'gm', ref_id: gid, text: 'x' })).status, 403);
   } finally { server.close(); }
 });
+
+test('그날 체크한 일에 답글(kind day) — 날짜별로 따로, 본인·대표만, 알림 링크 그날', async () => {
+  const sent = [];
+  const { db, server, call } = makeServer(sent);
+  try {
+    const r = await call('POST', '/daily/reply', B, { kind: 'day', ref_id: 1, date: '2026-12-16', text: '오늘 체크 잘했어요' });
+    assert.equal(r.status, 200);
+    assert.equal((await r.json()).replies.length, 1);
+    await wait();
+    const m = sent.find(s => s.to === 1);
+    assert.ok(m && /체크한 일/.test(m.text) && m.opt.link === 'rep:2026-12-16');
+    // 다른 날짜엔 안 섞인다
+    const r2 = await call('POST', '/daily/reply', B, { kind: 'day', ref_id: 1, date: '2026-12-15', text: '어제 것' });
+    assert.equal((await r2.json()).replies.length, 1);
+    // 구엔 본인 /daily 에 그날 답글
+    const d = await (await call('GET', '/daily?date=2026-12-16', S)).json();
+    assert.equal(d.sites.find(s => s.site === '피트니스').day_replies.length, 1);
+    assert.equal((await call('POST', '/daily/reply', S, { kind: 'day', ref_id: 1, date: '2026-12-16', text: 'Баярлалаа' })).status, 200);
+    assert.equal((await call('POST', '/daily/reply', O, { kind: 'day', ref_id: 1, date: '2026-12-16', text: 'x' })).status, 403);
+    assert.equal((await call('POST', '/daily/reply', B, { kind: 'day', ref_id: 1, text: 'x' })).status, 404);   // 날짜 없음
+  } finally { server.close(); }
+});
