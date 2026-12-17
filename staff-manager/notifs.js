@@ -29,7 +29,11 @@ function mountNotifs(router, db, { bossRowId }) {
   });
   router.post('/notifs/read', (req, res) => {
     const me = meId(req);
-    if (me) db.prepare("UPDATE report_notif SET read_at=datetime('now','localtime') WHERE staff_id=? AND read_at IS NULL").run(me);
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(Number).filter(Number.isInteger).slice(0, 100) : null;
+    if (me && ids && ids.length) {   // 알림 하나만 (화면 아래 띄운 알림을 눌렀을 때)
+      const st = db.prepare("UPDATE report_notif SET read_at=datetime('now','localtime') WHERE staff_id=? AND id=? AND read_at IS NULL");
+      for (const id of ids) st.run(me, id);
+    } else if (me) db.prepare("UPDATE report_notif SET read_at=datetime('now','localtime') WHERE staff_id=? AND read_at IS NULL").run(me);
     res.json({ ok: true });
   });
 }

@@ -5,6 +5,7 @@
 const inbL = (ko, mn) => (typeof LANG !== 'undefined' && LANG === 'mn') ? mn : ko;
 let inbItems = [];
 let inbUnread = 0;
+let inbTopSeen = null;   // 마지막으로 본 가장 최근 알림 id
 let inbWantOpen = /[?&]inbox=1/.test(location.search);
 
 function inbEnsureUi() {
@@ -44,6 +45,13 @@ async function inbLoad() {
     const j = await r.json();
     inbItems = j.items || []; inbUnread = j.unread || 0;
     inbPaintCount();
+    // 새로 온 알림은 화면 아래에 잠깐 띄운다 — 누르면 그 글로 (처음 불러올 때는 안 띄움)
+    const top = inbItems.length ? inbItems[0].id : 0;
+    if (inbTopSeen != null && top > inbTopSeen) {
+      const fresh = inbItems.filter(it => it.id > inbTopSeen && it.unread);
+      if (fresh.length) inbToast(fresh[0], fresh.length);
+    }
+    inbTopSeen = Math.max(inbTopSeen || 0, top);
     if (inbWantOpen) { inbWantOpen = false; inbOpen(); }
     else if (document.getElementById('inbPanel').style.display !== 'none') inbRender();
   } catch (e) { /* 오프라인 */ }
@@ -60,7 +68,13 @@ async function inbClearSystem() {
 
 // 알림을 누르면 갈 곳 — 'rep:YYYY-MM-DD' 는 그날 일일보고, 지시는 「오늘」, 대표의 보고·업데이트 알림은 「한눈에」
 function inbTarget(it) {
-  const link = it.link || '';
+  const raw = it.link || '';
+  const link = raw.split('#')[0], anchor = raw.split('#')[1] || null;
+  const tg = inbTarget0(link);
+  tg.anchor = anchor;
+  return tg;
+}
+function inbTarget0(link) {
   const isMgr = state.isBoss || !!state.managerSite;
   if (link.startsWith('rep:') && isMgr) return { p: 'rep', date: link.slice(4) };
   if (link.startsWith('staff:')) {   // 직원 일일보고 — 대표는 한눈에(그날), 매니저는 일일보고 탭, 직원은 그날 「오늘」
@@ -91,8 +105,42 @@ function inbGo(it) {
     if (tg.p === 'today') state.dayOffset = diff; else state.homeOff = diff;
   }
   if (typeof syncActiveTab === 'function') syncActiveTab();
-  render();
   window.scrollTo(0, 0);
+  Promise.resolve(render()).then(() => tg.anchor && inbScrollTo(tg.anchor));
+}
+// 그 글의 답글 칸으로 내려가 잠깐 강조 (화면이 늦게 그려질 수 있어 몇 번 다시 찾는다)
+function inbScrollTo(anchor, n = 0) {
+  const [k, id, date] = anchor.split(':');
+  const sel = `.rpl[data-rk="${k}"][data-rid="${id}"]` + (date ? `[data-rdate="${date}"]` : '');
+  const box = document.querySelector(sel);
+  if (!box) { if (n < 16) setTimeout(() => inbScrollTo(anchor, n + 1), 400); return; }
+  box.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  const host = box.parentElement || box;
+  host.style.transition = 'background .4s'; host.style.background = '#fff7ed';
+  setTimeout(() => { host.style.background = ''; }, 2500);
+  if (typeof rplPoll === 'function') rplPoll();
+}
+
+function inbToast(it, n) {
+  let el = document.getElementById('inbToast');
+  if (!el) {
+    el = document.createElement('div'); el.id = 'inbToast';
+    el.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:9999;max-width:92vw;width:420px;background:#1f2937;color:#fff;border-radius:12px;padding:10px 14px;box-shadow:0 6px 20px rgba(0,0,0,.3);cursor:pointer;font-size:14px';
+    document.body.appendChild(el);
+  }
+  const first = String(it.body || '').split('\n').find(x => x.startsWith('→')) || String(it.body || '').split('\n')[0] || '';
+  el.innerHTML = `<div style="font-weight:700">${escapeHtml(it.title)}${n > 1 ? ` <span style="opacity:.7">+${n - 1}</span>` : ''}</div>` +
+    `<div style="opacity:.9;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(first)}</div>` +
+    `<div style="font-size:12px;opacity:.7;margin-top:3px">${inbL('눌러서 보기', 'Дарж харах')}</div>`;
+  el.style.display = 'block';
+  clearTimeout(el._t); el._t = setTimeout(() => { el.style.display = 'none'; }, 12000);
+  el.onclick = async () => {
+    el.style.display = 'none';
+    inbUnread = Math.max(0, inbUnread - 1); inbPaintCount();
+    if (!state.viewAs) try { await api('/notifs/read', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: [it.id] }) }); } catch (e) { }
+    inbGo(it);
+  };
+  if (typeof rplPoll === 'function') rplPoll();   // 지금 보고 있는 글이면 답글도 바로
 }
 
 function inbRender() {
@@ -135,7 +183,7 @@ if ('serviceWorker' in navigator) {
   });
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') inbLoad(); });
-setInterval(() => { if (document.visibilityState === 'visible') inbLoad(); }, 60000);
+setInterval(() => { if (document.visibilityState === 'visible') inbLoad(); }, 20000);   // 새 답글·알림을 바로 (2026-12-17)
 // 로그인·세션 복원 뒤 앱 화면이 뜨면 바로 한 번
 (function inbWaitApp(n) {
   const app = document.getElementById('appView');

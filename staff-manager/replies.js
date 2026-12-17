@@ -97,7 +97,7 @@ module.exports = function mountReplies(router, db, { notify, bossRowId, staffSco
     if (!notify) return;
     const [, m, d] = String(e.rdate).split('-').map(Number);
     const where = kind === 'gm' ? '총매니저 보고' : kind === 'day' ? '체크한 일' : kind === 'staff' ? '일일보고' : e.site;
-    const link = (kind === 'staff' ? 'staff:' : 'rep:') + e.rdate;
+    const link = (kind === 'staff' ? 'staff:' : 'rep:') + e.rdate + '#' + kind + ':' + e.id;   // # 뒤 = 그 글로 바로 이동 (inbox.js)
     const snip = snippet(e);
     const myName = boss ? '대표' : (db.prepare("SELECT name FROM report_users WHERE id=?").get(me)?.name || '');
     const targets = new Set();
@@ -112,6 +112,20 @@ module.exports = function mountReplies(router, db, { notify, bossRowId, staffSco
       const body = `${m}/${d} ${where} ${toBoss ? '보고' : '/ тайлан'}${snip ? `\n「${snip}」` : ''}\n→ ${text}` + (tr ? `\n🌐 ${tr}` : '');
       Promise.resolve().then(() => notify(sid, body, title, { link })).catch(() => {});
     }
+  });
+
+  // 화면에 떠 있는 글들의 답글을 한꺼번에 — 답글이 달리면 새로고침 없이 바로 보이게 (reply.js 가 15초마다, 2026-12-17)
+  //   ?k=site:4,gm:3,staff:7,day:55:2026-12-16 → { 'site:4': [...], ... } (볼 수 없는 글은 빠짐)
+  router.get('/daily/replies', (req, res) => {
+    const out = {};
+    for (const key of String(req.query.k || '').split(',').slice(0, 80)) {
+      const [kind, id, date] = key.split(':');
+      if (!TBL[kind] || !/^\d+$/.test(id || '')) continue;
+      const e = entryOf(kind, id, date);
+      if (!e || !canSee(req, e, kind)) continue;
+      out[key] = of(kind, e.id, req, kind === 'day' ? e.rdate : null);
+    }
+    res.json(out);
   });
 
   router.delete('/daily/reply/:id', (req, res) => {

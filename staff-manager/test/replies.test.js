@@ -52,7 +52,7 @@ test('대표가 구엔 보고 글에 답글 → 구엔에게 알림(그날 일�
     assert.equal(toG.length, 1);
     assert.match(toG[0].text, /사우나|сауны/);
     assert.match(toG[0].text, /내일 수리 기사/);
-    assert.equal(toG[0].opt.link, 'rep:2026-12-12');
+    assert.equal(toG[0].opt.link, 'rep:2026-12-12#site:' + logId);
 
     const rec = await (await call('GET', '/daily/recent?date=2026-12-12', B)).json();
     const e = rec.items.find(x => x.id === logId);
@@ -95,7 +95,7 @@ test('🔔 알림함 — 보낸 알림이 쌓이고(받을 곳 없어도), 안 �
     await wait();
     let n = await (await call('GET', '/notifs', S)).json();
     assert.equal(n.unread, 1);
-    assert.equal(n.items[0].link, 'rep:2026-12-12');
+    assert.equal(n.items[0].link, 'rep:2026-12-12#site:' + logId);
     assert.match(n.items[0].title, /대표 답글/);
     // 남의 알림은 안 보인다
     assert.equal((await (await call('GET', '/notifs', O)).json()).items.length, 0);
@@ -138,7 +138,7 @@ test('그날 체크한 일에 답글(kind day) — 날짜별로 따로, 본인·
     assert.equal((await r.json()).replies.length, 1);
     await wait();
     const m = sent.find(s => s.to === 1);
-    assert.ok(m && /체크한 일/.test(m.text) && m.opt.link === 'rep:2026-12-16');
+    assert.ok(m && /체크한 일/.test(m.text) && m.opt.link === 'rep:2026-12-16#day:1');
     // 다른 날짜엔 안 섞인다
     const r2 = await call('POST', '/daily/reply', B, { kind: 'day', ref_id: 1, date: '2026-12-15', text: '어제 것' });
     assert.equal((await r2.json()).replies.length, 1);
@@ -148,5 +148,23 @@ test('그날 체크한 일에 답글(kind day) — 날짜별로 따로, 본인·
     assert.equal((await call('POST', '/daily/reply', S, { kind: 'day', ref_id: 1, date: '2026-12-16', text: 'Баярлалаа' })).status, 200);
     assert.equal((await call('POST', '/daily/reply', O, { kind: 'day', ref_id: 1, date: '2026-12-16', text: 'x' })).status, 403);
     assert.equal((await call('POST', '/daily/reply', B, { kind: 'day', ref_id: 1, text: 'x' })).status, 404);   // 날짜 없음
+  } finally { server.close(); }
+});
+
+test('답글 바로 보기 — GET /daily/replies 로 여러 글 답글 한 번에(볼 수 없는 글은 빠짐), 알림 링크에 글 위치, 알림 하나만 읽음', async () => {
+  const sent = [];
+  const { db, server, call } = makeServer(sent);
+  try {
+    const logId = db.prepare("SELECT id FROM report_daily_log").get().id;
+    await call('POST', '/daily/reply', B, { kind: 'site', ref_id: logId, text: '수리 기사 불러요' });
+    await call('POST', '/daily/reply', B, { kind: 'day', ref_id: 1, date: '2026-12-16', text: '체크 굿' });
+    await wait();
+    assert.equal(sent.find(s => s.to === 1).opt.link, 'rep:2026-12-12#site:' + logId);
+    const k = encodeURIComponent(`site:${logId},day:1:2026-12-16,site:9999,bad`);
+    const j = await (await call('GET', '/daily/replies?k=' + k, S)).json();
+    assert.equal(j['site:' + logId].length, 1);
+    assert.equal(j['day:1:2026-12-16'].length, 1);
+    assert.ok(!('site:9999' in j));
+    assert.deepEqual(await (await call('GET', '/daily/replies?k=' + k, O)).json(), {});   // 남의 글
   } finally { server.close(); }
 });

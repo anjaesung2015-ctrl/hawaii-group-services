@@ -59,7 +59,7 @@ module.exports = function mountStaffDaily(router, db, { bizToday, chk, notify, b
     if (notify) {
       const [, m, d] = date.split('-').map(Number);
       const body = `📝 ${me.name} — 일일보고 ${m}/${d}\n` + FIELDS.filter(k => data[k]).map(k => `■ ${LABEL[k]}\n${data[k]}`).join('\n');
-      Promise.resolve().then(() => notify(bossRowId(), body, '직원 일일보고', { link: 'staff:' + date })).catch(() => {});
+      Promise.resolve().then(() => notify(bossRowId(), body, '직원 일일보고', { link: 'staff:' + date + '#staff:' + id })).catch(() => {});
       notified = true;
     }
     res.json({ ok: true, id, notified, entries: entries(me.id, date, req) });

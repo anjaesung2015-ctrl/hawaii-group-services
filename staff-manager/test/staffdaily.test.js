@@ -45,7 +45,7 @@ test('직원이 글로 보고 → 대표 알림(내용), 대표는 전원·매�
     await wait();
     const boss = db.prepare("SELECT id FROM report_users WHERE role='boss'").get().id;
     const m = sent.find(s => s.to === boss);
-    assert.ok(m && /가나/.test(m.text) && /수건 부족/.test(m.text) && m.opt.link === 'staff:2026-12-16');
+    assert.ok(m && /가나/.test(m.text) && /수건 부족/.test(m.text) && m.opt.link === 'staff:2026-12-16#staff:' + (await r.clone().json()).id);
     assert.equal(sent.filter(s => s.to === boss).length, 1);   // activity 가 또 보내지 않는다
 
     const bv = await (await call('GET', '/staff-daily?date=2026-12-16', B)).json();
@@ -63,7 +63,7 @@ test('직원이 글로 보고 → 대표 알림(내용), 대표는 전원·매�
     // 대표 답글 → 가나 알림, 가나 화면에 답글
     assert.equal((await call('POST', '/daily/reply', B, { kind: 'staff', ref_id: entry.id, text: '수건 오늘 주문할게요' })).status, 200);
     await wait();
-    assert.ok(sent.some(s => s.to === 2 && /수건 오늘 주문/.test(s.text) && s.opt.link === 'staff:2026-12-16'));
+    assert.ok(sent.some(s => s.to === 2 && /수건 오늘 주문/.test(s.text) && s.opt.link === 'staff:2026-12-16#staff:' + entry.id));
     const mine = await (await call('GET', '/staff-daily', K)).json();
     assert.equal(mine.entries[0].replies.length, 1);
     // 같은 사업장 매니저 구엔은 답할 수 있고, 다른 사업장 Tulgaa 는 못 한다
