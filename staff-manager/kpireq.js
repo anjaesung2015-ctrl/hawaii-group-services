@@ -1,6 +1,7 @@
 'use strict';
 // KPI·일일보고 추가 항목 수정·삭제 + 대표 승인 (2026-12-18 대표: "KPI B2B 지울 수 있게, 수정도. 지울 때나 수정할 때 나한테 인증을 받아야")
 //   대상: 월간 추가 KPI(report_kpi_custom, 키 x<id>) · 일일보고 추가 항목(report_daily_field, 키 f<id>)
+//         · 주간 추가 KPI(report_weekly_custom, 키 w<id>) — 2026-12-18 대표 "주간 항목도 똑같이"
 //   - 대표가 하면 바로 적용
 //   - 매니저가 대표가 추가한 항목(by_boss=1, B2B 칸 전부)을 고치거나 지우면 → 요청으로 저장, 대표에게 알림 → 대표 승인해야 적용
 //   - 매니저가 자기가 추가한 항목은 바로 적용 (예전 빼기와 같음)
@@ -8,7 +9,7 @@
 module.exports = function mountKpiReq(router, db, { bizToday, whoSees, notify, bossRowId }) {
   db.exec(`CREATE TABLE IF NOT EXISTS report_kpi_req (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    kind TEXT NOT NULL,          -- 'kpi' | 'field'
+    kind TEXT NOT NULL,          -- 'kpi' | 'field' | 'week'
     ref_id INTEGER NOT NULL,
     site TEXT,
     action TEXT NOT NULL,        -- 'edit' | 'del'
@@ -20,7 +21,11 @@ module.exports = function mountKpiReq(router, db, { bizToday, whoSees, notify, b
     decided_at TEXT
   )`);
 
-  const TBL = { kpi: 'report_kpi_custom', field: 'report_daily_field' };
+  const TBL = { kpi: 'report_kpi_custom', field: 'report_daily_field', week: 'report_weekly_custom' };
+  const HAS_TARGET = { kpi: true, week: true };
+  const KIND_KO = { kpi: '월간 KPI', field: '일일보고 칸', week: '주간 KPI' };
+  // 이번 주 월요일 (주간 KPI 이번 주 목표)
+  const thisMonday = () => { const d = new Date(bizToday() + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7); return d.toISOString().slice(0, 10); };
   const toNum = v => {
     if (v === null || v === undefined || String(v).trim() === '') return null;
     const n = Number(String(v).replace(/[,\s₮%]/g, ''));
@@ -30,14 +35,14 @@ module.exports = function mountKpiReq(router, db, { bizToday, whoSees, notify, b
   const linkedKpi = fid => db.prepare("SELECT * FROM report_kpi_custom WHERE dfield=? AND is_active=1").all(Number(fid));
   const nameOf = id => db.prepare("SELECT name FROM report_users WHERE id=?").get(Number(id))?.name || '?';
   const meId = req => req.rsess.isBoss ? null : Number(req.rsess.staff_id);
-  const label = (kind, it) => `${kind === 'kpi' ? 'KPI' : '일일보고 칸'} 「${it.name}」(${it.site})`;
+  const label = (kind, it) => `${KIND_KO[kind]} 「${it.name}」(${it.site})`;
 
   // 받은 값 정리 — 빈 칸은 그대로 두기
   function cleanEdit(kind, it, b) {
     const d = {};
     if (b.name != null && String(b.name).trim()) d.name = String(b.name).trim().slice(0, 40);
     if (b.unit != null) d.unit = String(b.unit).trim().slice(0, 10);
-    if (kind === 'kpi' && b.target !== undefined) {
+    if (HAS_TARGET[kind] && b.target !== undefined) {
       const t = toNum(b.target);
       if (t === undefined) return { error: 'bad_number' };
       d.target = t;
@@ -51,6 +56,20 @@ module.exports = function mountKpiReq(router, db, { bizToday, whoSees, notify, b
     const it = itemOf(kind, id);
     if (!it) return false;
     const month = bizToday().slice(0, 7);
+    if (kind === 'week') {   // 주간 KPI — 연결된 칸 없음. 목표는 기본 목표 + 이번 주에 저장된 목표
+      db.transaction(() => {
+        if (action === 'del') { db.prepare("UPDATE report_weekly_custom SET is_active=0 WHERE id=?").run(it.id); return; }
+        if ('name' in d) db.prepare("UPDATE report_weekly_custom SET name=? WHERE id=?").run(d.name, it.id);
+        if ('unit' in d) db.prepare("UPDATE report_weekly_custom SET unit=? WHERE id=?").run(d.unit, it.id);
+        if ('target' in d) {
+          db.prepare("UPDATE report_weekly_custom SET target=? WHERE id=?").run(d.target, it.id);
+          const w = db.prepare("SELECT id, custom FROM report_weekly WHERE site=? AND week_start=?").get(it.site, thisMonday());
+          let c = {}; try { c = JSON.parse(w && w.custom || '{}') || {}; } catch (e) { c = {}; }
+          if (w && c['w' + it.id]) { c['w' + it.id].target = d.target; db.prepare("UPDATE report_weekly SET custom=? WHERE id=?").run(JSON.stringify(c), w.id); }
+        }
+      })();
+      return true;
+    }
     // 같이 움직일 짝: KPI ↔ 연결된 일일보고 칸
     const kpis = kind === 'kpi' ? [it] : linkedKpi(it.id);
     const fids = kind === 'field' ? [it.id] : (it.dfield ? [it.dfield] : []);
@@ -110,7 +129,7 @@ module.exports = function mountKpiReq(router, db, { bizToday, whoSees, notify, b
     // 매니저 → 대표 승인 요청 (같은 항목에 기다리는 요청이 있으면 새 것으로 바꾼다)
     const sid = meId(req);
     db.prepare("UPDATE report_kpi_req SET status='no', note='새 요청으로 바뀜', decided_at=datetime('now','localtime') WHERE kind=? AND ref_id=? AND status='wait'").run(kind, it.id);
-    const data = { ...d, old: { name: it.name, unit: it.unit, target: kind === 'kpi' ? it.target : undefined } };
+    const data = { ...d, old: { name: it.name, unit: it.unit, target: HAS_TARGET[kind] ? it.target : undefined } };
     const r = db.prepare("INSERT INTO report_kpi_req (kind, ref_id, site, action, data, staff_id) VALUES (?,?,?,?,?,?)")
       .run(kind, it.id, it.site, action, JSON.stringify(data), sid);
     if (notify) {

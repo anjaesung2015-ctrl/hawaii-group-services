@@ -1313,7 +1313,7 @@ function kpiTaskRows(tasks, edit) {
 // 대표가 추가한 주간 KPI 줄 — 매니저는 목표·실적 입력, 나머지는 보기
 function wkCustomRows(customs, edit) {
   if (!customs || !customs.length) return '';
-  const del = c => canDelKpi(c) ? ` <button data-wkdel="${c.id}" style="border:1px solid #fca5a5;background:#fff;color:#dc2626;border-radius:6px;padding:1px 8px;font-size:12px">${t('mkDel')}</button>` : '';
+  const del = c => (canDelKpi(c) ? ` <button data-wkdel="${c.id}" style="border:1px solid #fca5a5;background:#fff;color:#dc2626;border-radius:6px;padding:1px 8px;font-size:12px">${t('mkDel')}</button>` : '') + (canAddKpi() ? krqBtnHtml('week', c.id, c) : '');
   const nm = c => `<b>${escapeHtml(c.name)}</b>${c.unit ? ` <span class="m">(${escapeHtml(uL(c.unit))})</span>` : ''} <span class="tag ${c.dir === 'down' ? 'dn' : ''}">${t(c.dir === 'down' ? 'mkDown' : 'mkUp')}</span>`;
   const res = c => `${c.rate != null ? ` <b>${c.rate}%</b>` : ''}${c.status ? ` <span class="st ${c.status}">${t('st_' + c.status)}</span>` : ''}`;
   return `<div class="ktasks"><b>📌 ${t('wkCustomTitle')}</b>` + customs.map(c => edit

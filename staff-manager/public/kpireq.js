@@ -25,8 +25,8 @@ document.addEventListener('click', async (e) => {
   const btn = e.target.closest && e.target.closest('[data-krq]');
   if (!btn) return;
   e.preventDefault();
-  const host = btn.closest('.mkrow, .ov') || btn.parentElement;
-  const isOv = host.classList.contains('ov');   // 일일보고 설정 줄은 가로 배치라 줄 밑에 붙인다
+  const host = btn.closest('.mkrow, .ktask, .ov') || btn.parentElement;
+  const isOv = host.classList.contains('ov') || host.classList.contains('ktask');   // 일일보고 설정 줄은 가로 배치라 줄 밑에 붙인다
   const nx = host.nextElementSibling;
   const old = isOv ? (nx && nx.classList.contains('krqbox') ? nx : null) : host.querySelector(':scope > .krqbox');
   if (old) { old.remove(); return; }
@@ -45,7 +45,7 @@ document.addEventListener('click', async (e) => {
     `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">` +
     `<label style="grid-column:1/-1">${krqL('이름', 'Нэр')}<input data-kf="name" maxlength="40" value="${krqEsc(cur.name)}" style="${st}"></label>` +
     `<label>${krqL('단위', 'Нэгж')}<input data-kf="unit" maxlength="10" value="${krqEsc(cur.unit)}" style="${st}"></label>` +
-    (kind === 'kpi' ? `<label>${krqL('목표 (매달)', 'Зорилт (сар бүр)')}<input data-kf="target" inputmode="decimal" value="${krqEsc(cur.target)}" style="${st}"></label>` : '') +
+    (kind !== 'field' ? `<label>${kind === 'week' ? krqL('목표 (매주)', 'Зорилт (долоо хоног бүр)') : krqL('목표 (매달)', 'Зорилт (сар бүр)')}<input data-kf="target" inputmode="decimal" value="${krqEsc(cur.target)}" style="${st}"></label>` : '') +
     `</div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">` +
     `<button type="button" class="save" data-kgo="edit">${needOk ? '✋ ' + krqL('수정 요청', 'Засах хүсэлт') : '💾 ' + krqL('수정 저장', 'Хадгалах')}</button>` +
     `<button type="button" data-kgo="del" style="border:1px solid #fca5a5;background:#fff;color:#dc2626;border-radius:8px;padding:6px 12px">${needOk ? '✋ ' + krqL('삭제 요청', 'Устгах хүсэлт') : '🗑 ' + krqL('삭제', 'Устгах')}</button>` +
@@ -121,7 +121,7 @@ function krqRender() {
   const p = document.getElementById('krqPanel'); if (!p) return;
   const L = krqList || { wait: [], done: [] };
   const card = (r, act) => `<div style="border:1px solid #e5e7eb;border-radius:10px;padding:10px;margin:8px 0;background:#fff">
-    <div><b>${krqEsc(r.by)}</b> <span class="m">· ${krqEsc(r.site)} · ${r.kind === 'kpi' ? 'KPI' : krqL('일일보고 칸', 'Өдрийн тайлангийн мөр')} · ${krqEsc((r.created_at || '').slice(5, 16))}</span></div>
+    <div><b>${krqEsc(r.by)}</b> <span class="m">· ${krqEsc(r.site)} · ${r.kind === 'kpi' ? krqL('월간 KPI', 'Сарын KPI') : r.kind === 'week' ? krqL('주간 KPI', 'Долоо хоногийн KPI') : krqL('일일보고 칸', 'Өдрийн тайлангийн мөр')} · ${krqEsc((r.created_at || '').slice(5, 16))}</span></div>
     <div style="margin:4px 0">「${krqEsc(r.name)}」</div>${krqChange(r)}
     ${act ? `<input data-knote="${r.id}" placeholder="${krqL('메모 (선택)', 'Тэмдэглэл')}" style="width:100%;margin-top:6px;padding:6px;border:1px solid #d1d5db;border-radius:8px;box-sizing:border-box">
       <div style="display:flex;gap:8px;margin-top:6px"><button type="button" data-kdec="${r.id}" data-ok="1" style="flex:1;background:#16a34a;color:#fff;border:0;border-radius:8px;padding:8px;font-weight:700">✅ ${krqL('승인', 'Зөвшөөрөх')}</button>

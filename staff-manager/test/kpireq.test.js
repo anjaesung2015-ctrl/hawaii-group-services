@@ -102,3 +102,26 @@ test('대표는 바로 적용, 매니저 자기 항목도 바로, 남의 사업�
     assert.strictEqual((await call('GET', '/kpi-req', ck(staff))).status, 403);
   });
 });
+
+test('주간 추가 KPI도 같다 — 대표 추가는 승인 요청, 승인하면 이름·기본 목표·이번 주 저장 목표 바뀜, 삭제 승인하면 빠짐, 매니저 자기 것은 바로', async () => {
+  await withServer(async ({ db, call, ck, ids, B, sent }) => {
+    const w = db.prepare("INSERT INTO report_weekly_custom (site, name, unit, target, by_boss) VALUES ('피트니스','B2B 연락','곳',3,1)").run().lastInsertRowid;
+    db.prepare("INSERT INTO report_weekly (site, week_start, custom) VALUES ('피트니스','2026-12-14',?)").run(JSON.stringify({ ['w' + w]: { target: 3, actual: 1 } }));
+    const G = ck(ids.guen);
+    const a = await (await call('POST', '/kpi-req', G, { kind: 'week', id: w, action: 'edit', name: 'B2B 연락한 회사', target: 4 })).json();
+    assert.ok(a.requested);
+    assert.ok(sent.some(s => s.title === 'KPI 승인 요청' && /주간 KPI/.test(s.text)));
+    assert.strictEqual(db.prepare("SELECT target FROM report_weekly_custom WHERE id=?").get(w).target, 3);
+    assert.strictEqual((await (await call('POST', `/kpi-req/${a.id}/decide`, B, { ok: true })).json()).status, 'ok');
+    assert.deepStrictEqual(db.prepare("SELECT name, target FROM report_weekly_custom WHERE id=?").get(w), { name: 'B2B 연락한 회사', target: 4 });
+    assert.deepStrictEqual(JSON.parse(db.prepare("SELECT custom FROM report_weekly WHERE week_start='2026-12-14'").get().custom)['w' + w], { target: 4, actual: 1 });
+
+    const d = await (await call('POST', '/kpi-req', G, { kind: 'week', id: w, action: 'del' })).json();
+    await call('POST', `/kpi-req/${d.id}/decide`, B, { ok: true });
+    assert.strictEqual(db.prepare("SELECT is_active FROM report_weekly_custom WHERE id=?").get(w).is_active, 0);
+
+    const mine = (await (await call('POST', '/weekly/custom', G, { site: '피트니스', name: '체험', target: 2 })).json()).key.slice(1);
+    assert.ok((await (await call('POST', '/kpi-req', G, { kind: 'week', id: mine, action: 'del' })).json()).applied);
+    assert.strictEqual((await call('POST', '/kpi-req', ck(ids.tol), { kind: 'week', id: mine, action: 'edit', name: 'z' })).status, 404);   // 이미 빠짐
+  });
+});
