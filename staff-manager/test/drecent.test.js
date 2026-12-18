@@ -72,3 +72,27 @@ test('?date= 이면 그날 하루만 (일일보고 탭: 고른 날짜 것만)', 
     assert.deepStrictEqual(j.items.map(i => [i.name, i.rdate]), [['Tulgaa', '2026-12-08']]);
   } finally { server.close(); }
 });
+
+test('대표 확인 여부(boss_ok)가 보고마다 붙는다 — 사업장은 사업장·날짜, 총매니저는 날짜·사람', async () => {
+  const db = new Database(':memory:');
+  db.exec(`CREATE TABLE report_users (id INTEGER PRIMARY KEY, name TEXT);
+    CREATE TABLE report_daily_log (id INTEGER PRIMARY KEY AUTOINCREMENT, site TEXT, rdate TEXT, staff_id INTEGER, at TEXT, data TEXT);
+    CREATE TABLE report_gm_daily (id INTEGER PRIMARY KEY AUTOINCREMENT, rdate TEXT, staff_id INTEGER, at TEXT, data TEXT);
+    CREATE TABLE report_daily (id INTEGER PRIMARY KEY, site TEXT, rdate TEXT, boss_ok INTEGER DEFAULT 0);
+    CREATE TABLE report_gm_daily_boss (rdate TEXT, staff_id INTEGER, boss_ok INTEGER DEFAULT 0);
+    INSERT INTO report_users VALUES (54,'미가'),(111,'Tulgaa'),(55,'구엔');
+    INSERT INTO report_daily (site, rdate, boss_ok) VALUES ('센터','2026-12-08',1),('피트니스','2026-12-08',0);
+    INSERT INTO report_gm_daily_boss VALUES ('2026-12-09',54,1);`);
+  const ins = db.prepare("INSERT INTO report_daily_log (site, rdate, staff_id, at, data) VALUES (?,?,?,?,'{}')");
+  ins.run('센터', '2026-12-08', 111, '2026-12-08 21:00:00'); ins.run('피트니스', '2026-12-08', 55, '2026-12-08 21:01:00');
+  db.prepare("INSERT INTO report_gm_daily (rdate, staff_id, at, data) VALUES ('2026-12-09',54,'2026-12-09 20:00:00','{}')").run();
+  const app = express(); app.use(cookieParser());
+  const router = express.Router();
+  router.use((req, res, next) => { req.rsess = jwt.verify(req.cookies.s, 'k'); next(); });
+  mount(router, db, { bizToday: () => '2026-12-09' });
+  app.use(router);
+  const server = app.listen(0);
+  const j = await (await get(`http://127.0.0.1:${server.address().port}`, { isBoss: true })).json();
+  assert.deepStrictEqual(j.items.map(i => [i.name, i.boss_ok]), [['미가', true], ['구엔', false], ['Tulgaa', true]]);
+  server.close();
+});

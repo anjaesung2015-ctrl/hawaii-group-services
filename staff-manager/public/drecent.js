@@ -74,7 +74,7 @@ async function drcHtml(date, opt) {
   date = date || kst(0);
   // 총괄 일일보고는 따로 카드 없이 「미가 총매니저」 카드 안에서 확인·코멘트 (2026-12-09 대표 요청)
   // opt.only: 고른 날짜 하루만 (일일보고 탭)
-  const [r, gr] = await Promise.all([api(opt.only ? `/daily/recent?date=${date}` : '/daily/recent?days=14').catch(() => null), api(`/gm-daily?date=${date}`).catch(() => null)]);
+  const [r, gr] = await Promise.all([api((opt.only || (opt.home && date !== kst(0))) ? `/daily/recent?date=${date}` : '/daily/recent?days=14')   /* 한눈에 지난 날짜는 그날 것만 (14일 넘어도) */.catch(() => null), api(`/gm-daily?date=${date}`).catch(() => null)]);
   const gm = gr && gr.ok ? await gr.json().catch(() => null) : null;
   const gmCard = id => (gm && gm.cards || []).find(c => c.staff_id === id);
   const j = r && r.ok ? await r.json().catch(() => null) : null;
@@ -108,5 +108,46 @@ async function drcHtml(date, opt) {
       drcGmBoss(gmCard(p.id), date) +
       `</div>`;
   };
-  return people.map(card).join('');
+  // ---- 한눈에용 (opt.home) — 2026-12-18 대표: "보고는 그날 것만, 전 것은 날짜 넘기면, 내가 확인 누른 건 안 보이게, 확인 안 된 건 계속 노출" ----
+  //   보는 날짜의 보고만. 오늘을 볼 때는 지난 14일 중 확인 안 한 보고도 위에 계속 붙는다(📌). 확인한 보고는 접어 둔다.
+  const cardHome = p => {
+    const isToday = date === kst(0);
+    const mine = list.filter(e => e.staff_id === p.id && e.rdate <= date);
+    const cur = mine.filter(e => e.rdate === date);
+    const old = isToday ? mine.filter(e => e.rdate < date && !e.boss_ok) : [];
+    const dates = [...new Set(old.map(e => e.rdate))].sort().reverse();
+    const okBtn = (dt, l) => {
+      const sites = [...new Set(l.filter(e => e.kind === 'site').map(e => e.site))].join(',');
+      const gm = l.some(e => e.kind === 'gm') ? p.id : '';
+      return `<button type="button" class="save" data-drcok="${dt}" data-sites="${escapeHtml(sites)}" data-gm="${gm}" style="margin-top:6px;background:#16a34a">✓ ${drcL('확인 (다 봤어요)', 'Шалгасан')}</button>`;
+    };
+    const md = dt => { const [, m, dd] = dt.split('-').map(Number); return `${m}/${dd}`; };
+    const oldHtml = dates.map(dt => { const l = old.filter(e => e.rdate === dt);
+      return `<div style="padding:8px;margin-top:6px;border-radius:8px;background:#fff7ed;border:1px solid #fdba74"><b style="color:#c2410c">📌 ${md(dt)} ${drcL('보고 — 아직 확인 안 함', 'тайлан — шалгаагүй')}</b>` +
+        l.map(drcEntry).join('') + okBtn(dt, l) + `</div>`; }).join('');
+    const open = cur.filter(e => !e.boss_ok), done = cur.filter(e => e.boss_ok);
+    const curHtml = (open.length ? `<div style="padding-top:6px"><b>📅 ${md(date)}</b>${open.map(drcEntry).join('')}${okBtn(date, open)}</div>` : '') +
+      (done.length ? `<details style="margin-top:6px"><summary class="m" style="cursor:pointer">✓ ${drcL(`확인한 보고 ${done.length}건`, `Шалгасан тайлан ${done.length}`)}</summary>${done.map(drcEntry).join('')}</details>` : '');
+    const chkN = (p.checked || []).filter(i => i.date === date).length;
+    const badge = (chkN ? `<span class="badge on">✅ ${drcL(`체크 ${chkN}개`, `${chkN} чагт`)}</span> ` : '') +
+      (cur.length ? `<span class="badge on">${drcL('보고 글 ✓', 'Тайлан ✓')}</span> ` : '') +
+      (old.length ? `<span class="badge" style="background:#ffedd5;color:#c2410c">📌 ${drcL(`확인 안 한 지난 보고 ${dates.length}일`, `Шалгаагүй ${dates.length} өдөр`)}</span>` : '');
+    return `<div class="card" style="border:2px solid #bfdbfe"><h3>📋 ${escapeHtml(p.name)} <span class="m">${escapeHtml(p.job || '')}</span> ${badge}</h3>` +
+      oldHtml + curHtml + drcGmBoss(gmCard(p.id), date) + `</div>`;
+  };
+  return people.map(opt.home ? cardHome : card).join('');
 }
+// ✓ 확인 — 그날 그 사람 보고를 확인 처리(사업장 보고·총매니저 보고) → 다시 그리면 안 보인다
+if (typeof document !== 'undefined') document.addEventListener('click', async (e) => {
+  const b = e.target.closest && e.target.closest('[data-drcok]');
+  if (!b) return;
+  e.preventDefault();
+  b.disabled = true;
+  const date = b.dataset.drcok, jobs = [];
+  for (const site of (b.dataset.sites || '').split(',').filter(Boolean))
+    jobs.push(api('/daily/boss', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ site, date, boss_ok: true }) }));
+  if (b.dataset.gm) jobs.push(api('/gm-daily/boss', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ staff_id: Number(b.dataset.gm), date, boss_ok: true }) }));
+  const rs = await Promise.all(jobs.map(j => j.catch(() => null)));
+  if (rs.every(r => r && r.ok)) { if (typeof flashSaved === 'function') flashSaved(); render(); }
+  else { b.disabled = false; b.textContent = '⚠ ' + drcL('저장 실패 — 다시 누르기', 'Хадгалж чадсангүй'); }
+});

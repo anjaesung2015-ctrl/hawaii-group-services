@@ -29,6 +29,14 @@ module.exports = function mountDailyRecent(router, db, { bizToday, checkedOf, re
         out.push({ kind: 'gm', id: r.id, replies: replies ? replies.of('gm', r.id, req) : [], staff_id: r.staff_id, rdate: r.rdate, at: r.at, name: r.name || '', data: parse(r.data) });
       }
     }
+    // 대표 확인 여부 — 사업장 보고는 report_daily(사업장·날짜), 총매니저 보고는 report_gm_daily_boss(날짜·사람)
+    //   2026-12-18 대표: "내가 확인 누른 건 안 보이게, 체크 안 된 건 계속 노출"
+    const okSite = has('report_daily') ? db.prepare("SELECT boss_ok FROM report_daily WHERE site=? AND rdate=?") : null;
+    const okGm = has('report_gm_daily_boss') ? db.prepare("SELECT boss_ok FROM report_gm_daily_boss WHERE rdate=? AND staff_id=?") : null;
+    for (const e of out) {
+      const row = e.kind === 'site' ? (okSite && okSite.get(e.site, e.rdate)) : (okGm && okGm.get(e.rdate, e.staff_id));
+      e.boss_ok = !!(row && row.boss_ok);
+    }
     out.sort((a, b) => String(b.at).localeCompare(String(a.at)));
     // 보고하는 사람 (총매니저·매니저) — 화면에서 사람마다 따로 칸을 만든다. 보고가 없어도 칸은 보인다
     const cols = db.prepare("PRAGMA table_info(report_users)").all().map(c => c.name);
