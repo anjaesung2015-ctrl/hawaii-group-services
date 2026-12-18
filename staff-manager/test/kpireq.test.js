@@ -78,7 +78,7 @@ test('매니저 삭제 요청 → 거절하면 그대로, 다시 요청 후 승�
   });
 });
 
-test('대표는 바로 적용, 매니저 자기 항목도 바로, 남의 사업장·바뀐 것 없음·이상한 숫자는 거절, 같은 항목 새 요청은 이전 요청 대체', async () => {
+test('대표는 바로 적용, 매니저 자기 월간 KPI는 승인 요청·일일보고 칸은 바로, 남의 사업장·바뀐 것 없음·이상한 숫자는 거절, 같은 항목 새 요청은 이전 요청 대체', async () => {
   await withServer(async ({ db, call, ck, ids, B }) => {
     const { k } = seedB2b(db);
     const r = await (await call('POST', '/kpi-req', B, { kind: 'kpi', id: k, action: 'edit', unit: '건' })).json();
@@ -87,7 +87,9 @@ test('대표는 바로 적용, 매니저 자기 항목도 바로, 남의 사업�
 
     const G = ck(ids.guen), T = ck(ids.tol);
     const mine = (await (await call('POST', '/kpi-month/custom', G, { site: '피트니스', name: 'PT', target: 5 })).json()).key.slice(1);
-    assert.ok((await (await call('POST', '/kpi-req', G, { kind: 'kpi', id: mine, action: 'edit', name: 'PT 등록' })).json()).applied);
+    assert.ok((await (await call('POST', '/kpi-req', G, { kind: 'kpi', id: mine, action: 'edit', name: 'PT 등록' })).json()).requested);   // 월간도 자기 것까지 승인 (2026-12-18)
+    const fmine = (await (await call('POST', '/daily/field', G, { site: '피트니스', name: '방문' })).json()).key.slice(1);
+    assert.ok((await (await call('POST', '/kpi-req', G, { kind: 'field', id: fmine, action: 'edit', name: '방문자' })).json()).applied);   // 일일보고 칸 자기 것은 바로
     assert.strictEqual((await call('POST', '/kpi-req', T, { kind: 'kpi', id: k, action: 'del' })).status, 403);
     assert.strictEqual((await call('POST', '/kpi-req', G, { kind: 'kpi', id: k, action: 'edit', name: 'B2B 계약' })).status, 400);
     assert.strictEqual((await call('POST', '/kpi-req', G, { kind: 'kpi', id: k, action: 'edit', target: 'abc' })).status, 400);
@@ -95,8 +97,9 @@ test('대표는 바로 적용, 매니저 자기 항목도 바로, 남의 사업�
     await call('POST', '/kpi-req', G, { kind: 'kpi', id: k, action: 'edit', target: 4 });
     await call('POST', '/kpi-req', G, { kind: 'kpi', id: k, action: 'del' });
     const bl = await (await call('GET', '/kpi-req', B)).json();
-    assert.strictEqual(bl.wait.length, 1);
-    assert.strictEqual(bl.wait[0].action, 'del');
+    const onK = bl.wait.filter(r => r.kind === 'kpi' && r.ref_id === Number(k));   // 같은 항목은 마지막 요청 하나만
+    assert.strictEqual(onK.length, 1);
+    assert.strictEqual(onK[0].action, 'del');
     // 일반 직원은 목록도 못 봄
     const staff = db.prepare("INSERT INTO report_users (name, pin_hash, role, job) VALUES ('가나','x','staff','피트-프런트')").run().lastInsertRowid;
     assert.strictEqual((await call('GET', '/kpi-req', ck(staff))).status, 403);

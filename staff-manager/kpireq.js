@@ -123,7 +123,8 @@ module.exports = function mountKpiReq(router, db, { bizToday, whoSees, notify, b
       d = c.d;
     }
     // 주간 추가 KPI는 매니저가 추가한 것도 늘 승인 (2026-12-18 대표 "둘 다")
-    if (req.rsess.isBoss || (!it.by_boss && kind !== 'week')) {
+    // 월간 KPI도 매니저가 추가한 것까지 늘 승인 (2026-12-18 대표 "월간 KPI도 내가 추가한 것도 승인받게"). 일일보고 칸만 매니저 자기 것은 바로
+    if (req.rsess.isBoss || (!it.by_boss && kind === 'field')) {
       apply(kind, it.id, action, d);
       return res.json({ ok: true, applied: true });
     }

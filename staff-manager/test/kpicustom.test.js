@@ -49,7 +49,8 @@ test('매니저는 자기 사업장만 KPI 추가·빼기, 이름 없으면 거�
     const mine = (await (await call('POST', '/kpi-month/custom', ck(ids.guen), { site: '피트니스', name: 'PT', target: 5 })).json()).key;
     assert.ok((await items(call, B, '피트니스')).some(i => i.key === mine));
     assert.strictEqual((await call('DELETE', `/kpi-month/custom/${mine.slice(1)}`, ck(ids.tol))).status, 403);
-    assert.strictEqual((await call('DELETE', `/kpi-month/custom/${mine.slice(1)}`, ck(ids.guen))).status, 200);
+    assert.strictEqual((await call('DELETE', `/kpi-month/custom/${mine.slice(1)}`, ck(ids.guen))).status, 403);   // 자기 것도 승인 요청으로 (2026-12-18)
+    assert.strictEqual((await call('DELETE', `/kpi-month/custom/${mine.slice(1)}`, B)).status, 200);
     assert.strictEqual((await call('POST', '/kpi-month/custom', B, { site: '피트니스', name: '  ' })).status, 400);
     assert.strictEqual((await call('POST', '/kpi-month/custom', B, { site: '없음', name: 'a' })).status, 400);
     const { key } = await (await call('POST', '/kpi-month/custom', B, { site: '센터', name: '카페 매출', unit: '₮' })).json();
@@ -154,8 +155,8 @@ test('대표가 추가한 건 매니저가 못 뺀다 (월간·주간·일일), 
       const r = await call('DELETE', `${url}/${boss}`, G);
       assert.strictEqual(r.status, 403, url);
       assert.strictEqual((await r.json()).error, 'boss_added');
-      // 주간은 매니저 자기 것도 승인 요청으로만 (2026-12-18)
-      assert.strictEqual((await call('DELETE', `${url}/${mine}`, G)).status, url === '/weekly/custom' ? 403 : 200, url);
+      // 월간·주간은 매니저 자기 것도 승인 요청으로만 (2026-12-18)
+      assert.strictEqual((await call('DELETE', `${url}/${mine}`, G)).status, url === '/daily/field' ? 200 : 403, url);
       assert.strictEqual((await call('DELETE', `${url}/${boss}`, B)).status, 200, url);
     }
     // 화면용 표시
@@ -171,7 +172,8 @@ test('화면: 매니저에겐 대표 추가 항목의 빼기 버튼이 없다', 
   const it = { key: 'x1', cid: 1, custom: true, by_boss: true, name: 'PT', unit: '', dir: 'up', area: 'sales', method: '', owner: '대표', target: null, actual: null };
   ctx.state.isBoss = false; ctx.state.managerSite = '피트니스';
   assert.ok(!row(it, true).includes('data-mkdel'));
-  assert.ok(row({ ...it, by_boss: false }, true).includes('data-mkdel'));
+  // 2026-12-18부터 매니저는 자기가 추가한 월간 KPI도 빼기 버튼 없이 ✎ → 대표 승인 요청
+  assert.ok(!row({ ...it, by_boss: false }, true).includes('data-mkdel') && row({ ...it, by_boss: false }, true).includes('data-boss="1"'));
   const wk = vm.runInContext('wkCustomRows', ctx);
   assert.ok(!wk([{ key: 'w1', id: 1, name: 'a', dir: 'up', by_boss: true }], true).includes('data-wkdel'));
   const cfg = vm.runInContext('repCfgHtml', ctx)({ site: '피트니스', fields: [{ key: 'f1', id: 1, name: 'a', kind: 'num', by_boss: true }] });
