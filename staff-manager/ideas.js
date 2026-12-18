@@ -26,6 +26,9 @@ module.exports = function mountIdeas(router, db, { bizToday, staffScope, chk, no
     } })();
   }
   const BIZ_GOAL = 1;
+  // 아이디어를 같이 보는 사람 = 매니저·총매니저 (활성)
+  const managers = () => db.prepare("SELECT id, job FROM report_users WHERE is_active=1 AND role='staff'").all()
+    .filter(u => { const j = chk.job(u.job); return j && (j.role === '매니저' || j.role === '총매니저'); });
   const KINDS = ['mkt', 'biz'];
   const me = req => Number(req.rsess.staff_id) || bossRowId();
   const okMonth = m => /^\d{4}-\d{2}$/.test(String(m || ''));
@@ -53,10 +56,17 @@ module.exports = function mountIdeas(router, db, { bizToday, staffScope, chk, no
     const memo = String(b.memo || '').trim().slice(0, 2000);
     const sid = me(req);
     const r = db.prepare("INSERT INTO report_ideas (staff_id, month, kind, title, memo) VALUES (?,?,?,?,?)").run(sid, bizToday().slice(0, 7), kind, title, memo);
-    if (!req.rsess.isBoss && notify) {
+    // 알림 — 대표 + 다른 매니저들 (2026-12-18 대표: "마케팅 아이디어를 매니저들이 공유할 수 있게")
+    if (notify) {
       const u = db.prepare("SELECT name FROM report_users WHERE id=?").get(sid);
-      const tag = kind === 'biz' ? '💰 새 수익사업' : '💡 마케팅 아이디어';
-      try { await notify(bossRowId(), `${tag} — ${u ? u.name : ''}\n${title}` + (memo ? `\n${memo}` : ''), tag); } catch (e) { /* 알림 실패해도 저장됨 */ }
+      const who = req.rsess.isBoss ? '대표' : (u ? u.name : '');
+      const tag = kind === 'biz' ? '💰 새 수익사업 / Шинэ орлогын санаа' : '💡 마케팅 아이디어 / Маркетингийн санаа';
+      const body = `${tag} — ${who}\n${title}` + (memo ? `\n${memo}` : '') + `\n💬 회신으로 의견 주세요 / «Хариулах» дээр санал бичнэ үү`;
+      const link = 'idea:' + r.lastInsertRowid + '#idea:' + r.lastInsertRowid;
+      const to = new Set(managers().map(m => m.id));
+      if (!req.rsess.isBoss) to.add(bossRowId());
+      to.delete(sid);
+      for (const id of to) { try { await notify(id, body, tag, { link }); } catch (e) { /* 알림 실패해도 저장됨 */ } }
     }
     res.json({ ok: true, id: r.lastInsertRowid });
   });

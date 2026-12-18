@@ -34,8 +34,10 @@ test('마케팅 아이디어: 매니저 이상만, 서로 보이고, 미가 수�
 
     const a = await (await call('POST', '/ideas', G, { title: '인스타 PT 후기 이벤트', memo: '후기 쓰면 1회 무료' })).json();
     const b = await (await call('POST', '/ideas', M, { kind: 'biz', title: '주말 테니스 원데이 클래스' })).json();
-    assert.strictEqual(sent.length, 2);
-    assert.match(sent[1].text, /새 수익사업/);
+    // 구엔 글 → 대표·미가, 미가 글 → 대표·구엔 (매니저끼리 공유)
+    assert.strictEqual(sent.length, 4);
+    assert.match(sent[3].text, /새 수익사업/);
+    assert.deepStrictEqual(sent.slice(0, 2).map(s => s.id).sort(), [ids.gm, Number(sent.find(s => s.id !== ids.gm && s.id !== ids.guen).id)].sort());
 
     d = await (await call('GET', '/ideas', G)).json();
     assert.deepStrictEqual(d.items.map(i => i.title), ['주말 테니스 원데이 클래스', '인스타 PT 후기 이벤트']);
@@ -76,5 +78,20 @@ test('아이디어 답글: 대표가 달면 저장되고 쓴 사람에게 알림
     const boss = db.prepare("SELECT id FROM report_users WHERE role='boss'").get().id;
     assert.ok(sent.some(s => s.id === boss));
     assert.strictEqual((await call('POST', '/daily/reply', R, { kind: 'idea', ref_id: a.id, text: 'x' })).status, 403);
+  });
+});
+
+test('아이디어 공유: 대표가 올려도 매니저 전원에게, 채팅에 낀 다른 매니저도 회신 알림', async () => {
+  await withServer(async ({ call, ck, ids, sent }) => {
+    const B = ck(0, '', true), G = ck(ids.guen, '구엔'), M = ck(ids.gm, '미가');
+    const a = await (await call('POST', '/ideas', B, { title: '연말 이벤트' })).json();
+    assert.deepStrictEqual(sent.map(s => s.id).sort(), [ids.guen, ids.gm].sort());
+    sent.length = 0;
+    assert.strictEqual((await call('POST', '/daily/reply', G, { kind: 'idea', ref_id: a.id, text: '좋아요' })).status, 200);
+    const until = async f => { for (let n = 0; n < 100 && !f(); n++) await new Promise(x => setTimeout(x, 100)); };
+    sent.length = 0;
+    assert.strictEqual((await call('POST', '/daily/reply', M, { kind: 'idea', ref_id: a.id, text: '저도 찬성' })).status, 200);
+    await until(() => sent.some(s => s.id === ids.guen));
+    assert.ok(sent.some(s => s.id === ids.guen));   // 먼저 대화한 구엔도 받음
   });
 });

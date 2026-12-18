@@ -107,6 +107,10 @@ module.exports = function mountReplies(router, db, { notify, bossRowId, staffSco
     const targets = new Set();
     if (!boss) { const b = bossRowId(); if (b) targets.add(b); }
     if (e.staff_id && Number(e.staff_id) !== me) targets.add(Number(e.staff_id));
+    if (kind === 'idea') {   // 아이디어 채팅 — 이미 대화에 낀 매니저들도 (2026-12-18 "매니저들이 공유")
+      for (const x of db.prepare("SELECT DISTINCT staff_id FROM report_daily_reply WHERE kind='idea' AND ref_id=? AND by_boss=0").all(e.id))
+        if (Number(x.staff_id) !== me) targets.add(Number(x.staff_id));
+    }
     if (!targets.size) return;
     const to = /[Ѐ-ӿ]/.test(text) ? 'ko' : 'mn';
     const tr = await trOf(text, to);
