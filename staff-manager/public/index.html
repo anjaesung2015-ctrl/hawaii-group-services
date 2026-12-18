@@ -15,8 +15,12 @@
   header{background:#fff;padding:12px 16px;display:flex;gap:8px;align-items:center;border-bottom:1px solid #e5e7eb;position:sticky;top:0}
   header select,header button{padding:8px 10px;border:1px solid #d1d5db;border-radius:8px;font-size:14px;background:#fff;cursor:pointer}
   header .grow{flex:1}
+  /* 폰·PC 같은 모양 (2026-12-18): 넓은 화면에서도 머리줄·탭을 본문과 같은 640px 가운데 칸에, 좁으면 버튼이 두 줄로 */
+  header{flex-wrap:wrap;row-gap:6px;padding-left:max(16px,calc((100% - 640px)/2 + 12px));padding-right:max(16px,calc((100% - 640px)/2 + 12px));z-index:50}
+  header>*{flex-shrink:0;white-space:nowrap}
+  header select{max-width:60vw}
   .boss-btn{cursor:pointer}
-  .tabs{display:flex;gap:4px;padding:10px 12px;overflow-x:auto}
+  .tabs{display:flex;gap:4px;padding:10px max(12px,calc((100% - 640px)/2 + 12px));overflow-x:auto}
   .tabs button{white-space:nowrap;padding:8px 14px;border:0;border-radius:20px;background:#e5e7eb;font-size:14px;cursor:pointer}
   .tabs button.active{background:#2563eb;color:#fff}
   main{padding:0 12px 40px;max-width:640px;margin:0 auto}
@@ -316,7 +320,8 @@
   .langBtn{padding:6px 11px!important;font-size:13px!important;background:#fff!important;color:#374151!important;border:1px solid #d1d5db!important;border-radius:8px;cursor:pointer;width:auto!important;align-self:flex-end}
   /* 직원 현황판 (읽기 전용) */
   .card{background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:12px 14px;margin:8px 0}
-  .card h3{margin:0 0 8px;font-size:15px;display:flex;align-items:center;gap:8px}
+  .card h3{margin:0 0 8px;font-size:15px;display:flex;align-items:center;gap:4px 8px;flex-wrap:wrap}
+  .card h3>*{flex-shrink:0}
   .card .cnt{margin-left:auto;font-size:12px;color:#6b7280;font-weight:400}
   .bar{height:5px;background:#eef0f3;border-radius:3px;overflow:hidden;margin-bottom:8px}
   .bar i{display:block;height:100%;background:#22c55e}
