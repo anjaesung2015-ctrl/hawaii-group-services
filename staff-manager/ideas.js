@@ -4,7 +4,7 @@
 //   kind: 'mkt' 마케팅 아이디어 · 'biz' 새 수익사업
 //   총매니저는 매달 새 수익사업(biz) 1개 이상이 목표 — goals 에 이번 달 개수가 나온다.
 //   매니저가 새로 올리면 대표에게 알림. 대표는 한 줄 코멘트.
-module.exports = function mountIdeas(router, db, { bizToday, staffScope, chk, notify, bossRowId }) {
+module.exports = function mountIdeas(router, db, { bizToday, staffScope, chk, notify, bossRowId, replies }) {
   db.exec(`CREATE TABLE IF NOT EXISTS report_ideas (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     staff_id INTEGER NOT NULL,
@@ -16,6 +16,15 @@ module.exports = function mountIdeas(router, db, { bizToday, staffScope, chk, no
     created_at TEXT DEFAULT (datetime('now','localtime')),
     updated_at TEXT
   )`);
+  // 2026-12-18 대표: "아이디어에 답글을 남기면 저장하고 직원에게 가게" — 답글은 replies.js kind 'idea'(알림 감).
+  //   예전 한 줄 코멘트(boss_comment, 알림 없었음)는 대표 답글로 한 번 옮긴다
+  if (replies && db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='report_daily_reply'").get()) {
+    const old = db.prepare("SELECT id, boss_comment, coalesce(updated_at, created_at) AS at FROM report_ideas WHERE boss_comment<>''").all();
+    if (old.length) db.transaction(() => { for (const o of old) {
+      db.prepare("INSERT INTO report_daily_reply (kind, ref_id, staff_id, by_boss, at, text) VALUES ('idea',?,?,1,?,?)").run(o.id, bossRowId(), o.at, o.boss_comment);
+      db.prepare("UPDATE report_ideas SET boss_comment='' WHERE id=?").run(o.id);
+    } })();
+  }
   const BIZ_GOAL = 1;
   const KINDS = ['mkt', 'biz'];
   const me = req => Number(req.rsess.staff_id) || bossRowId();
@@ -27,7 +36,7 @@ module.exports = function mountIdeas(router, db, { bizToday, staffScope, chk, no
     const items = db.prepare("SELECT i.id, i.staff_id, u.name, u.role, i.month, i.kind, i.title, i.memo, i.boss_comment, i.created_at FROM report_ideas i" +
       " LEFT JOIN report_users u ON u.id=i.staff_id WHERE i.month=? ORDER BY i.id DESC").all(month);
     const my = me(req);
-    for (const i of items) { i.mine = i.staff_id === my; if (i.role === 'boss') i.name = '대표'; delete i.role; }
+    for (const i of items) { i.mine = i.staff_id === my; if (i.role === 'boss') i.name = '대표'; delete i.role; i.replies = replies ? replies.of('idea', i.id, req) : []; }
     // 총매니저: 이번 달 새 수익사업 개수
     const goals = db.prepare("SELECT id, name, job FROM report_users WHERE is_active=1 AND role='staff'").all()
       .filter(u => { const j = chk.job(u.job); return j && j.role === '총매니저'; })

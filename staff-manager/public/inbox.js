@@ -83,6 +83,8 @@ function inbTarget0(link) {
     if (isMgr) return { p: 'rep', date };
     return { p: 'today', date };
   }
+  // 아이디어 답글 — 대표는 한눈에, 매니저는 「오늘」(아이디어 카드가 있는 곳)
+  if (link.startsWith('idea:')) return { p: state.isBoss ? 'home' : 'today' };
   if (state.isBoss) return { p: 'home' };
   return { p: 'today' };
 }

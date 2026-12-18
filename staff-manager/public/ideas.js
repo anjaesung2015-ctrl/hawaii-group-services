@@ -13,9 +13,9 @@ async function idaCardHtml() {
   const rows = d.items.map(i => {
     const badge = i.kind === 'biz' ? `<span class="st ok">💰 ${t('idaBiz')}</span>` : `<span class="st warn">📣 ${t('idaMkt')}</span>`;
     const del = (i.mine || d.boss) ? `<button class="idadel" data-idadel="${i.id}">×</button>` : '';
-    const cmt = d.boss
-      ? `<div class="idacmt"><input data-idacmt="${i.id}" maxlength="1000" value="${escapeHtml(i.boss_comment || '')}" placeholder="${t('idaCmtPh')}"></div>`
-      : (i.boss_comment ? `<div class="idacmt">💬 ${t('idaBossSays')}: ${escapeHtml(i.boss_comment)}</div>` : '');
+    // 답글 — 저장되고 글 쓴 사람에게 알림 (reply.js · replies.js kind 'idea', 2026-12-18)
+    const cmt = (i.boss_comment ? `<div class="idacmt">💬 ${t('idaBossSays')}: ${escapeHtml(i.boss_comment)}</div>` : '') +
+      (typeof rplBlock === 'function' ? rplBlock('idea', i.id, i.replies || []) : '');
     return `<div class="ida">${del}<div>${badge} <b>${escapeHtml(i.name || '')}</b> <span class="m">${escapeHtml((i.created_at || '').slice(5, 10).replace('-', '/'))}</span></div>` +
       `<div class="idatitle">${escapeHtml(i.title)}</div>` +
       (i.memo ? `<div class="idamemo">${escapeHtml(i.memo)}</div>` : '') + cmt + `</div>`;

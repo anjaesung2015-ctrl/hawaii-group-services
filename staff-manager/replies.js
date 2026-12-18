@@ -17,7 +17,7 @@ module.exports = function mountReplies(router, db, { notify, bossRowId, staffSco
   // kind 'day' = 매니저 그날 체크한 할 일 묶음 (ref_id = 그 사람 id, rdate = 날짜) — 2026-12-16 대표: "미가 체크 목록에도 답글"
   if (!db.prepare("PRAGMA table_info(report_daily_reply)").all().some(c => c.name === 'rdate')) db.exec("ALTER TABLE report_daily_reply ADD COLUMN rdate TEXT");
 
-  const TBL = { site: 'report_daily_log', gm: 'report_gm_daily', day: 'report_users', staff: 'report_staff_daily' };   // staff = 직원 일일보고 (staffdaily.js)
+  const TBL = { site: 'report_daily_log', gm: 'report_gm_daily', day: 'report_users', staff: 'report_staff_daily', idea: 'report_ideas' };   // idea = 마케팅 아이디어 (ideas.js, 2026-12-18)   // staff = 직원 일일보고 (staffdaily.js)
   const isDate = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
   const has = t => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(t);
   const meId = req => req.rsess.isBoss ? (req.rsess.admin ? Number(req.rsess.staff_id) : bossRowId()) : Number(req.rsess.staff_id);
@@ -28,6 +28,9 @@ module.exports = function mountReplies(router, db, { notify, bossRowId, staffSco
       if (!isDate(date)) return null;
       const u = db.prepare("SELECT id, name FROM report_users WHERE id=?").get(Number(id));
       return u ? { id: u.id, site: '', rdate: date, staff_id: u.id, data: JSON.stringify({ main_work: '체크한 할 일 / Чагталсан ажил' }) } : null;
+    }
+    if (kind === 'idea') {   // 아이디어 — 날짜는 올린 날, 내용은 제목
+      return db.prepare("SELECT id, '' AS site, substr(created_at,1,10) AS rdate, staff_id, json_object('main_work', title) AS data FROM report_ideas WHERE id=?").get(Number(id)) || null;
     }
     const cols = kind === 'site' ? 'id, site, rdate, staff_id, data' : "id, '' AS site, rdate, staff_id, data";
     const e = db.prepare(`SELECT ${cols} FROM ${TBL[kind]} WHERE id=?`).get(Number(id)) || null;
@@ -46,6 +49,7 @@ module.exports = function mountReplies(router, db, { notify, bossRowId, staffSco
     if (!sc) return false;
     if (sc.all || sc.gm) return true;
     if (kind === 'day') return false;
+    if (kind === 'idea') return true;   // 아이디어는 매니저 이상 모두 같이 본다
     return (kind === 'site' || kind === 'staff') && (sc.sites || []).includes(e.site);
   }
 
@@ -96,8 +100,8 @@ module.exports = function mountReplies(router, db, { notify, bossRowId, staffSco
     // 알림 — 응답은 먼저 보내고 뒤에서 (번역 기다리느라 화면이 멈추지 않게)
     if (!notify) return;
     const [, m, d] = String(e.rdate).split('-').map(Number);
-    const where = kind === 'gm' ? '총매니저 보고' : kind === 'day' ? '체크한 일' : kind === 'staff' ? '일일보고' : e.site;
-    const link = (kind === 'staff' ? 'staff:' : 'rep:') + e.rdate + '#' + kind + ':' + e.id;   // # 뒤 = 그 글로 바로 이동 (inbox.js)
+    const where = kind === 'gm' ? '총매니저 보고' : kind === 'day' ? '체크한 일' : kind === 'staff' ? '일일보고' : kind === 'idea' ? '💡 아이디어' : e.site;
+    const link = (kind === 'idea' ? 'idea:' + e.id : (kind === 'staff' ? 'staff:' : 'rep:') + e.rdate) + '#' + kind + ':' + e.id;   // # 뒤 = 그 글로 바로 이동 (inbox.js)
     const snip = snippet(e);
     const myName = boss ? '대표' : (db.prepare("SELECT name FROM report_users WHERE id=?").get(me)?.name || '');
     const targets = new Set();

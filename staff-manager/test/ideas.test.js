@@ -55,3 +55,26 @@ test('마케팅 아이디어: 매니저 이상만, 서로 보이고, 미가 수�
     assert.strictEqual(d.items.length, 0);
   });
 });
+
+test('아이디어 답글: 대표가 달면 저장되고 쓴 사람에게 알림, 쓴 사람이 달면 대표에게, 직원(매니저 아님)은 못 씀, 예전 코멘트는 답글로 옮김', async () => {
+  await withServer(async ({ db, call, ck, ids, sent }) => {
+    const B = ck(0, '', true), G = ck(ids.guen, '구엔'), R = ck(ids.rec, '가나');
+    const a = await (await call('POST', '/ideas', G, { title: '인스타 후기 이벤트' })).json();
+    sent.length = 0;
+    const r = await call('POST', '/daily/reply', B, { kind: 'idea', ref_id: a.id, text: '좋아요, 다음 주 시작' });
+    assert.strictEqual(r.status, 200);
+    const until = async f => { for (let n = 0; n < 100 && !f(); n++) await new Promise(x => setTimeout(x, 100)); };
+    await until(() => sent.some(s => s.id === ids.guen));
+    const toG = sent.find(s => s.id === ids.guen);
+    assert.ok(toG && /아이디어/.test(toG.text) && /다음 주 시작/.test(toG.text) && /인스타 후기/.test(toG.text));
+    let d = await (await call('GET', '/ideas', G)).json();
+    assert.deepStrictEqual(d.items.find(i => i.id === a.id).replies.map(x => [x.name, x.text]), [['대표', '좋아요, 다음 주 시작']]);
+    sent.length = 0;
+    assert.strictEqual((await call('POST', '/daily/reply', G, { kind: 'idea', ref_id: a.id, text: '네' })).status, 200);
+    const boss0 = db.prepare("SELECT id FROM report_users WHERE role='boss'").get().id;
+    await until(() => sent.some(s => s.id === boss0));
+    const boss = db.prepare("SELECT id FROM report_users WHERE role='boss'").get().id;
+    assert.ok(sent.some(s => s.id === boss));
+    assert.strictEqual((await call('POST', '/daily/reply', R, { kind: 'idea', ref_id: a.id, text: 'x' })).status, 403);
+  });
+});
