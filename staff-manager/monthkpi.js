@@ -249,6 +249,7 @@ module.exports = function mountMonthKpi(router, db, { bizToday, daily, chk, kpiI
       if (prevPaid > 0) out.staff_lesson_renew = st(Math.round(k.lesson_renew.value / prevPaid * 1000) / 10, k.lesson_renew.days);
     }
     // 센터 레슨 KPI(코치 본인 입력, trainerkpi.js) → 레슨생 수·신규 레슨생·레슨 재등록률 (2026-12-18 대표 "적승 레슨 KPI를 센터 월간 KPI에 연결")
+    //   신규 레슨생 = 신규 등록(ls_new), 비어 있으면 체험 후 등록(ls_trial).
     //   코치가 넣은 값이 직원 「오늘 숫자」보다 먼저 쓰인다. 코치 여럿이면 합. 재등록률 = 재등록 ÷ 지난달 레슨생 수(저장값, 없으면 지난달 코치 입력)
     if (site === '센터') {
       try {
@@ -261,7 +262,7 @@ module.exports = function mountMonthKpi(router, db, { bizToday, daily, chk, kpiI
         };
         const co = v => v == null ? null : { value: v, days: 1, from: 'coach' };
         out.coach_students = co(sumK('ls_members', month));
-        out.coach_new = co(sumK('ls_trial', month));
+        out.coach_new = co(sumK('ls_new', month) ?? sumK('ls_trial', month));   // 신규 등록 칸, 비었으면 체험 후 등록
         const rn = sumK('ls_renew', month);
         if (rn != null) {
           const pm = prevMonth(month);

@@ -34,6 +34,10 @@ test('레슨 KPI 연결: 코치 입력이 센터 월간 KPI 자동 실적으로'
     assert.strictEqual(it('lesson_students').actual, 30); assert.strictEqual(it('lesson_students').auto_from, 'coach');
     assert.strictEqual(it('new_students').actual, 5);
     assert.strictEqual(it('lesson_renew').actual, 50);   // 20 ÷ 40
+    // 신규 등록 칸을 넣으면 그걸 쓴다 (체험 후 등록보다 우선)
+    assert.strictEqual((await call('PUT', '/trainer-kpi', C, { month: '2026-12', items: [{ key: 'ls_new', target: 10, actual: 8 }] })).status, 200);
+    it = await kpi('2026-12');
+    assert.strictEqual(it('new_students').actual, 8);
     // 대표가 직접 넣은 값이 우선
     const r = await call('PUT', '/kpi-month', B, { site: '센터', month: '2026-12', items: [{ key: 'lesson_students', actual: 33 }] });
     if (r.status === 200) {
