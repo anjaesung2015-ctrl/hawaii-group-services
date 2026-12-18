@@ -31,7 +31,7 @@ function mtButton() {
   if (!ref) return;
   const b = document.createElement('button');
   b.id = 'mtBtn'; b.type = 'button';
-  b.style.cssText = 'background:#fef3c7;border-color:#f59e0b;font-weight:700';
+  b.style.cssText = 'background:#2C2711;border-color:#f59e0b;font-weight:700';
   b.textContent = '📋 미팅';
   b.onclick = mtOpen;
   ref.parentNode.insertBefore(b, ref);

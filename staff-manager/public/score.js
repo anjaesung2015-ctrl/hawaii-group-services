@@ -41,8 +41,8 @@ function msCardHtml(c, edit, boss) {
   const miss = c.missing ? `<div class="hint">${t('msMissing', { n: c.missing })}</div>` : '';
   const sub = c.submitted_at ? `✅ ${t('msSubmitted', { at: escapeHtml(c.submitted_at.slice(5, 16)) })}` : t('msNotSubmitted');
   const bossBox = boss
-    ? `<div class="mkmeta" style="margin-top:8px"><label style="display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:6px;font-size:14px;color:#111"><input type="checkbox" style="width:20px;height:20px;margin:0" data-msok ${c.boss_ok ? 'checked' : ''}> ${t('msBossOk')}</label>
-       <input data-mscmt value="${escapeHtml(c.boss_comment)}" placeholder="${t('msComment')}" style="width:100%;margin-top:4px;padding:6px;border:1px solid #d1d5db;border-radius:6px;box-sizing:border-box"></div>`
+    ? `<div class="mkmeta" style="margin-top:8px"><label style="display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:6px;font-size:14px;color:#ECE7DC"><input type="checkbox" style="width:20px;height:20px;margin:0" data-msok ${c.boss_ok ? 'checked' : ''}> ${t('msBossOk')}</label>
+       <input data-mscmt value="${escapeHtml(c.boss_comment)}" placeholder="${t('msComment')}" style="width:100%;margin-top:4px;padding:6px;border:1px solid #2E2E2E;border-radius:6px;box-sizing:border-box"></div>`
     : (c.boss_ok || c.boss_comment ? `<div class="mkex">${c.boss_ok ? '👍 ' + t('msBossOk') : ''} ${escapeHtml(c.boss_comment)}</div>` : '');
   return `<div class="card rep mk ms"><h3>🏅 ${escapeHtml(L ? c.label_mn : c.label)}</h3>
     <div style="display:flex;align-items:baseline;gap:10px;margin:4px 0"><span style="font-size:30px;font-weight:800">${msPts(c.total)}</span><span class="m">/100</span>
@@ -58,7 +58,7 @@ function msCheckHtml(d) {
   const L = LANG === 'mn';
   const site = s => s === '센터' ? (L ? 'Төв' : '센터') : (L ? 'Фитнес' : '피트니스');
   const warn = w => w ? `<span class="st bad">${t('msWarn')}</span>` : `<span class="st good">OK</span>`;
-  const inp = k => `<input inputmode="decimal" data-msc="${k}" value="${escapeHtml(mkFmt(d.inputs[k], '₮'))}" style="width:140px;padding:6px;border:1px solid #d1d5db;border-radius:6px">`;
+  const inp = k => `<input inputmode="decimal" data-msc="${k}" value="${escapeHtml(mkFmt(d.inputs[k], '₮'))}" style="width:140px;padding:6px;border:1px solid #2E2E2E;border-radius:6px">`;
   const row = (k, body, w) => `<div class="mkrow ${w ? 'bad' : 'good'}"><div class="mkhead"><b>${t('msC_' + k)}</b> ${warn(w)}</div>
     <div class="mkmeta">${t('msCw_' + k)}</div><div style="margin-top:4px">${body}</div></div>`;
   const R = k => d.rows.find(x => x.key === k);

@@ -11,7 +11,7 @@ const sdrL = (ko, mn) => (typeof LANG !== 'undefined' && LANG === 'mn') ? mn : k
 const sdrKey = (date, k) => `sdrDraft|${date}|${k}`;
 
 function sdrEntryHtml(e) {
-  return `<div style="padding:7px 0;border-top:1px solid #e5e7eb"><div class="m"><b>${escapeHtml(e.at)}</b></div>` +
+  return `<div style="padding:7px 0;border-top:1px solid #2E2E2E"><div class="m"><b>${escapeHtml(e.at)}</b></div>` +
     SDR_F.filter(([k]) => e.data[k]).map(([k, ko, mn]) => `<div style="margin-top:3px"><div class="lbl">${sdrL(ko, mn)}</div>` +
       `<div class="hm-txt" style="white-space:pre-wrap;word-break:break-word">${escapeHtml(e.data[k])}</div></div>`).join('') +
     (typeof rplBlock === 'function' ? rplBlock('staff', e.id, e.replies) : '') + `</div>`;
@@ -74,7 +74,7 @@ async function sdrViewHtml(date, opt) {
   const [, m, dd] = date.split('-').map(Number);
   const siteName = s => (typeof SITE_KEY !== 'undefined' && SITE_KEY[s]) ? t(SITE_KEY[s]) : s;
   return `<div class="card" style="border:2px solid #fcd34d"><h3>📝 ${sdrL('직원 일일보고', 'Ажилчдын өдрийн тайлан')} ${m}/${dd} <span class="cnt">${done.length}/${d.people.length}</span></h3>` +
-    done.map(p => `<div style="margin-top:8px;padding:8px 10px;background:#fffbeb;border-radius:8px"><b>👤 ${escapeHtml(p.name)}</b> <span class="m">${escapeHtml(p.job || siteName(p.site) || '')}</span>` +
+    done.map(p => `<div style="margin-top:8px;padding:8px 10px;background:#2C2711;border-radius:8px"><b>👤 ${escapeHtml(p.name)}</b> <span class="m">${escapeHtml(p.job || siteName(p.site) || '')}</span>` +
       p.entries.map(sdrEntryHtml).join('') + `</div>`).join('') +
     (not.length ? `<div class="m" style="margin-top:8px">⏳ ${sdrL('아직 안 보냄', 'Илгээгээгүй')}: ${not.map(p => escapeHtml(p.name)).join(', ')}</div>` : '') + `</div>`;
 }
@@ -90,19 +90,19 @@ function sdrHomeHtml(d, date) {
     const dates = [...new Set(old.map(e => e.rdate))].sort().reverse();
     pendDays += dates.length;
     const oldHtml = dates.map(dt => { const l = old.filter(e => e.rdate === dt);
-      return `<div style="padding:8px;margin-top:6px;border-radius:8px;background:#fff7ed;border:1px solid #fdba74"><b style="color:#c2410c">📌 ${md(dt)} ${sdrL('보고 — 아직 확인 안 함', 'тайлан — шалгаагүй')}</b>` +
+      return `<div style="padding:8px;margin-top:6px;border-radius:8px;background:#2C2011;border:1px solid #fdba74"><b style="color:#F6966F">📌 ${md(dt)} ${sdrL('보고 — 아직 확인 안 함', 'тайлан — шалгаагүй')}</b>` +
         l.map(sdrEntryHtml).join('') + okBtn(l) + `</div>`; }).join('');
     const open = p.entries.filter(e => !e.boss_ok), done = p.entries.filter(e => e.boss_ok);
     const curHtml = (open.length ? `<div style="padding-top:4px"><b>📅 ${md(date)}</b>${open.map(sdrEntryHtml).join('')}${okBtn(open)}</div>` : '') +
       (done.length ? `<details style="margin-top:4px"><summary class="m" style="cursor:pointer">✓ ${sdrL(`확인한 보고 ${done.length}건`, `Шалгасан тайлан ${done.length}`)}</summary>${done.map(sdrEntryHtml).join('')}</details>` : '');
     if (!oldHtml && !curHtml) return '';
-    return `<div style="margin-top:8px;padding:8px 10px;background:#fffbeb;border-radius:8px"><b>👤 ${escapeHtml(p.name)}</b> <span class="m">${escapeHtml(p.job || siteName(p.site) || '')}</span>` +
+    return `<div style="margin-top:8px;padding:8px 10px;background:#2C2711;border-radius:8px"><b>👤 ${escapeHtml(p.name)}</b> <span class="m">${escapeHtml(p.job || siteName(p.site) || '')}</span>` +
       oldHtml + curHtml + `</div>`;
   };
   const body = d.people.map(person).join('');
   const sent = d.people.filter(p => p.entries.length), not = d.people.filter(p => !p.entries.length);
   return `<div class="card" style="border:2px solid #fcd34d"><h3>📝 ${sdrL('직원 일일보고', 'Ажилчдын өдрийн тайлан')} ${md(date)} <span class="cnt">${sent.length}/${d.people.length}</span>` +
-    (pendDays ? ` <span class="badge" style="background:#ffedd5;color:#c2410c">📌 ${sdrL(`확인 안 한 지난 보고 ${pendDays}건`, `Шалгаагүй ${pendDays}`)}</span>` : '') + `</h3>` +
+    (pendDays ? ` <span class="badge" style="background:#2C2111;color:#F6966F">📌 ${sdrL(`확인 안 한 지난 보고 ${pendDays}건`, `Шалгаагүй ${pendDays}`)}</span>` : '') + `</h3>` +
     body + (not.length ? `<div class="m" style="margin-top:8px">⏳ ${sdrL('아직 안 보냄', 'Илгээгээгүй')}: ${not.map(p => escapeHtml(p.name)).join(', ')}</div>` : '') + `</div>`;
 }
 // ✓ 확인 → 서버에 확인 표시 → 다시 그리면 사라진다

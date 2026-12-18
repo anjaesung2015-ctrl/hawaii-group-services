@@ -25,7 +25,7 @@ function drcEntry(e) {
   const d = e.data || {};
   const [, m, dd] = String(e.rdate).split('-').map(Number);
   const where = e.kind === 'gm' ? drcL('총매니저 보고', 'Ерөнхий менежерийн тайлан') : t(SITE_KEY[e.site] || 'siteFit');
-  const head = `<div class="m" style="color:#374151"><b>${m}/${dd}</b> · <b>${escapeHtml(where)}</b> · ${escapeHtml(e.name)} · ${escapeHtml(String(e.at || '').slice(11, 16))}</div>`;
+  const head = `<div class="m" style="color:#A4AFC1"><b>${m}/${dd}</b> · <b>${escapeHtml(where)}</b> · ${escapeHtml(e.name)} · ${escapeHtml(String(e.at || '').slice(11, 16))}</div>`;
   const nums = [];
   if (e.kind === 'site') {
     const sales = ['cash', 'card', 'transfer'].some(k => d[k] != null) ? (Number(d.cash) || 0) + (Number(d.card) || 0) + (Number(d.transfer) || 0) : null;
@@ -36,7 +36,7 @@ function drcEntry(e) {
   const txt = F.filter(([k]) => d[k] && String(d[k]).trim()).map(([k, ko, mn]) =>
     `<div style="margin-top:4px"><div class="lbl">${drcL(ko, mn)}</div><div class="hm-txt" style="white-space:pre-wrap;word-break:break-word">${escapeHtml(String(d[k]))}</div></div>`).join('') +
     (Array.isArray(d.custom) ? d.custom.map(c => `<div style="margin-top:4px"><div class="lbl">${escapeHtml(c.name)}</div><div class="hm-txt">${escapeHtml(String(c.value))}</div></div>`).join('') : '');
-  return `<div class="ma" style="display:block;padding:8px 0;border-top:1px solid #e5e7eb">${head}` +
+  return `<div class="ma" style="display:block;padding:8px 0;border-top:1px solid #2E2E2E">${head}` +
     (nums.length ? `<div style="margin-top:3px">${nums.join(' · ')}</div>` : '') + txt +
     (typeof rplBlock === 'function' ? rplBlock(e.kind, e.id, e.replies) : '') + `</div>`;   // 글마다 답글 (reply.js, 2026-12-16)
 }
@@ -48,21 +48,21 @@ function drcCheckedHtml(list, byName, open) {   // open: 체크리스트도 접�
   // 내 할 일·지시는 펼쳐 두고, 매일 반복 체크리스트는 개수만 (누르면 펼침) — 같은 날 미가 요청으로 체크리스트 포함
   const items = l => { const todo = l.filter(i => !i.tpl), tpl = l.filter(i => i.tpl);
     if (open) return todo.concat(tpl).map(line).join('');
-    return todo.map(line).join('') + (tpl.length ? `<details><summary style="cursor:pointer;color:#15803d;font-size:13px">📋 ${drcL(`체크리스트 완료 ${tpl.length}개`, `Шалгах хуудас ${tpl.length} дууссан`)}</summary>${tpl.map(line).join('')}</details>` : ''); };
+    return todo.map(line).join('') + (tpl.length ? `<details><summary style="cursor:pointer;color:#7CE9A5;font-size:13px">📋 ${drcL(`체크리스트 완료 ${tpl.length}개`, `Шалгах хуудас ${tpl.length} дууссан`)}</summary>${tpl.map(line).join('')}</details>` : ''); };
   let body;
   if (byName) {
     const names = [...new Set(list.map(i => i.name || ''))];
     body = names.map(n => { const l = list.filter(i => (i.name || '') === n);
       return `<div style="margin-top:5px"><b>👤 ${escapeHtml(n)}</b> <span class="m">${l.length}</span>${items(l)}</div>`; }).join('');
   } else body = items(list);
-  return `<div style="margin-top:6px;padding:8px 10px;background:#f0fdf4;border-radius:8px"><div class="lbl">✅ ${drcL('오늘 한 일 — 체크한 것 (자동)', 'Өнөөдөр хийсэн ажил — чагталсан (автомат)')} <span class="cnt">${list.length}</span></div>${body}</div>`;
+  return `<div style="margin-top:6px;padding:8px 10px;background:#112C19;border-radius:8px"><div class="lbl">✅ ${drcL('오늘 한 일 — 체크한 것 (자동)', 'Өнөөдөр хийсэн ажил — чагталсан (автомат)')} <span class="cnt">${list.length}</span></div>${body}</div>`;
 }
 
 // 총매니저 보고 확인 ✓·코멘트 (예전 「총괄 일일보고」 카드에 있던 것). 저장은 gmd.js gmdBind 가 묶는다
 function drcGmBoss(c, date) {
   if (!c || !state.isBoss) return '';
   const [, m, d] = date.split('-').map(Number);
-  return `<div class="gmdBoss" style="margin-top:8px;padding-top:8px;border-top:1px dashed #bfdbfe"><div class="lbl">${m}/${d} ${drcL('보고 확인', 'Тайлан шалгах')}</div>` +
+  return `<div class="gmdBoss" style="margin-top:8px;padding-top:8px;border-top:1px dashed #6B5523"><div class="lbl">${m}/${d} ${drcL('보고 확인', 'Тайлан шалгах')}</div>` +
     `<label><input type="checkbox" data-gmdok="${c.staff_id}" ${c.boss_ok ? 'checked' : ''}> ${t('repChecked')}</label>` +
     (c.boss_comment ? `<div class="hm-txt" style="white-space:pre-wrap;margin:4px 0">💬 ${escapeHtml(c.boss_comment)}</div>` : '') +   // 저장한 코멘트는 글로, 칸은 빈 칸
     `<textarea data-gmdcm="${c.staff_id}" data-prev="${escapeHtml(c.boss_comment || '')}" placeholder="${drcL('대표 코멘트', 'Захирлын тайлбар')}"></textarea>` +
@@ -91,7 +91,7 @@ async function drcHtml(date, opt) {
     // 날짜마다: 체크한 할 일(자동) + 그날 올린 보고
     const dates = [...new Set([...mine.map(e => e.rdate), ...(opt.noDone ? [] : chk.map(i => i.date))])].sort().reverse();
     const day = dt => { const [, m, dd] = dt.split('-').map(Number);
-      return `<div style="padding:8px 0;border-top:1px solid #e5e7eb"><b>📅 ${m}/${dd}</b>` + (opt.noDone ? '' : drcCheckedHtml(chk.filter(i => i.date === dt), false, true) +
+      return `<div style="padding:8px 0;border-top:1px solid #2E2E2E"><b>📅 ${m}/${dd}</b>` + (opt.noDone ? '' : drcCheckedHtml(chk.filter(i => i.date === dt), false, true) +
           (chk.some(i => i.date === dt) && typeof rplBlock === 'function' ? rplBlock('day', p.id, (p.dayReplies || {})[dt], dt) : '')) +   // 그날 체크한 일에 답글 (2026-12-16)
         mine.filter(e => e.rdate === dt).map(drcEntry).join('') + `</div>`; };
     const top = dates.slice(0, 2), rest = dates.slice(2);
@@ -101,9 +101,9 @@ async function drcHtml(date, opt) {
     // 0개일 때는 숨긴다 (2026-12-09 대표: "오늘 체크 0개 지워")
     const badge = (chkN ? `<span class="badge on">✅ ${drcL(`오늘 체크 ${chkN}개`, `Өнөөдөр ${chkN} чагт`)}</span> ` : '') +
       (todayN ? `<span class="badge on">${drcL('보고 글 ✓', 'Тайлан ✓')}</span>` : chkN ? `<span class="badge on">${drcL('보고 처리 ✓ (체크)', 'Тайлан ✓ (чагт)')}</span>` : '');   // 「보고 아직」은 안 띄운다 (2026-12-09 대표 요청)
-    return `<div class="card" style="border:2px solid #bfdbfe"><h3>📋 ${escapeHtml(p.name)} <span class="m">${escapeHtml(p.job || '')}</span> ${badge}</h3>` +
+    return `<div class="card" style="border:2px solid #6B5523"><h3>📋 ${escapeHtml(p.name)} <span class="m">${escapeHtml(p.job || '')}</span> ${badge}</h3>` +
       (fm ? top.map(day).join('') +
-        (rest.length ? `<details><summary style="cursor:pointer;color:#2563eb;margin-top:6px">${drcL(`이전 ${rest.length}일 더 보기`, `Өмнөх ${rest.length} өдөр`)}</summary>${rest.map(day).join('')}</details>` : '')
+        (rest.length ? `<details><summary style="cursor:pointer;color:#F0CD75;margin-top:6px">${drcL(`이전 ${rest.length}일 더 보기`, `Өмнөх ${rest.length} өдөр`)}</summary>${rest.map(day).join('')}</details>` : '')
         : '') +   // 없을 때 문구는 안 띄운다 (2026-12-09 대표 요청)
       drcGmBoss(gmCard(p.id), date) +
       `</div>`;
@@ -123,7 +123,7 @@ async function drcHtml(date, opt) {
     };
     const md = dt => { const [, m, dd] = dt.split('-').map(Number); return `${m}/${dd}`; };
     const oldHtml = dates.map(dt => { const l = old.filter(e => e.rdate === dt);
-      return `<div style="padding:8px;margin-top:6px;border-radius:8px;background:#fff7ed;border:1px solid #fdba74"><b style="color:#c2410c">📌 ${md(dt)} ${drcL('보고 — 아직 확인 안 함', 'тайлан — шалгаагүй')}</b>` +
+      return `<div style="padding:8px;margin-top:6px;border-radius:8px;background:#2C2011;border:1px solid #fdba74"><b style="color:#F6966F">📌 ${md(dt)} ${drcL('보고 — 아직 확인 안 함', 'тайлан — шалгаагүй')}</b>` +
         l.map(drcEntry).join('') + okBtn(dt, l) + `</div>`; }).join('');
     const open = cur.filter(e => !e.boss_ok), done = cur.filter(e => e.boss_ok);
     const curHtml = (open.length ? `<div style="padding-top:6px"><b>📅 ${md(date)}</b>${open.map(drcEntry).join('')}${okBtn(date, open)}</div>` : '') +
@@ -131,8 +131,8 @@ async function drcHtml(date, opt) {
     const chkN = (p.checked || []).filter(i => i.date === date).length;
     const badge = (chkN ? `<span class="badge on">✅ ${drcL(`체크 ${chkN}개`, `${chkN} чагт`)}</span> ` : '') +
       (cur.length ? `<span class="badge on">${drcL('보고 글 ✓', 'Тайлан ✓')}</span> ` : '') +
-      (old.length ? `<span class="badge" style="background:#ffedd5;color:#c2410c">📌 ${drcL(`확인 안 한 지난 보고 ${dates.length}일`, `Шалгаагүй ${dates.length} өдөр`)}</span>` : '');
-    return `<div class="card" style="border:2px solid #bfdbfe"><h3>📋 ${escapeHtml(p.name)} <span class="m">${escapeHtml(p.job || '')}</span> ${badge}</h3>` +
+      (old.length ? `<span class="badge" style="background:#2C2111;color:#F6966F">📌 ${drcL(`확인 안 한 지난 보고 ${dates.length}일`, `Шалгаагүй ${dates.length} өдөр`)}</span>` : '');
+    return `<div class="card" style="border:2px solid #6B5523"><h3>📋 ${escapeHtml(p.name)} <span class="m">${escapeHtml(p.job || '')}</span> ${badge}</h3>` +
       oldHtml + curHtml + drcGmBoss(gmCard(p.id), date) + `</div>`;
   };
   return people.map(opt.home ? cardHome : card).join('');

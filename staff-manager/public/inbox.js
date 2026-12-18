@@ -21,7 +21,7 @@ function inbEnsureUi() {
   b.onclick = () => inbToggle();
   const panel = document.createElement('div');
   panel.id = 'inbPanel';
-  panel.style.cssText = 'display:none;padding:10px 12px;background:#fff7ed;border-bottom:1px solid #fed7aa;max-width:640px;margin:0 auto;max-height:70vh;overflow:auto';
+  panel.style.cssText = 'display:none;padding:10px 12px;background:#2C2011;border-bottom:1px solid #604220;max-width:640px;margin:0 auto;max-height:70vh;overflow:auto';
   hdr.insertAdjacentElement('afterend', panel);
   return true;
 }
@@ -123,7 +123,7 @@ function inbScrollTo(anchor, n = 0) {
   if (!box) { if (n < 16) setTimeout(() => inbScrollTo(anchor, n + 1), 400); return; }
   box.scrollIntoView({ block: 'center', behavior: 'smooth' });
   const host = box.parentElement || box;
-  host.style.transition = 'background .4s'; host.style.background = '#fff7ed';
+  host.style.transition = 'background .4s'; host.style.background = '#2C2011';
   setTimeout(() => { host.style.background = ''; }, 2500);
   if (typeof rplPoll === 'function') rplPoll();
 }

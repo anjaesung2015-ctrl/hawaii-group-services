@@ -59,7 +59,7 @@ function hmB2bHtml(s, ms, L) {
   }).join('');
   const cut = v => { v = String(v).trim(); return v.length > 400 ? v.slice(0, 400) + '…' : v; };
   const tx = texts.map(f => `<div class="lbl" style="margin-top:6px">${escapeHtml(hmNm(f.name, L))}</div><div class="hm-txt">${escapeHtml(cut(f.value))}</div>`).join('');
-  return `<div style="margin-top:8px;padding:8px;border-radius:8px;background:#eff6ff"><b>🤝 B2B</b> <span class="m">${L ? 'энэ сар' : '이번 달'}</span>${rows}${tx}${hmB2bHelp(L)}</div>`;
+  return `<div style="margin-top:8px;padding:8px;border-radius:8px;background:#1E1A12"><b>🤝 B2B</b> <span class="m">${L ? 'энэ сар' : '이번 달'}</span>${rows}${tx}${hmB2bHelp(L)}</div>`;
 }
 function hmIsMgr(job) { return /매니저/.test(String(job || '')); }
 
@@ -112,8 +112,8 @@ async function renderHome() {
     const list = acts || [];
     const seen = new Set(), uniq = [];
     for (const a of list) { const k = a.name + '|' + a.kind; if (seen.has(k)) continue; seen.add(k); uniq.push(a); }   // 같은 사람·같은 화면은 마지막 것만
-    h += `<div class="card" style="border:2px solid #a7f3d0"><h3>🔔 ${t(off ? 'hmActPast' : 'hmActTitle')} <span class="cnt">${uniq.length}</span></h3>` +
-      (uniq.length ? uniq.slice(0, 20).map(a => `<div class="mtd ok" style="color:#111827"><span><b>${escapeHtml(a.at.slice(11, 16))}</b> ${a.staff_id ? `<a data-hmp="${Number(a.staff_id)}" style="color:#065f46;font-weight:600;text-decoration:underline;cursor:pointer">${escapeHtml(a.name)} ›</a>` : escapeHtml(a.name)} — ${escapeHtml(t('act_' + a.kind) || a.label)}${a.detail ? ` <span class="m">(${escapeHtml(a.detail)})</span>` : ''}</span>` +
+    h += `<div class="card" style="border:2px solid #206042"><h3>🔔 ${t(off ? 'hmActPast' : 'hmActTitle')} <span class="cnt">${uniq.length}</span></h3>` +
+      (uniq.length ? uniq.slice(0, 20).map(a => `<div class="mtd ok" style="color:#F0CD75"><span><b>${escapeHtml(a.at.slice(11, 16))}</b> ${a.staff_id ? `<a data-hmp="${Number(a.staff_id)}" style="color:#6FF6D0;font-weight:600;text-decoration:underline;cursor:pointer">${escapeHtml(a.name)} ›</a>` : escapeHtml(a.name)} — ${escapeHtml(t('act_' + a.kind) || a.label)}${a.detail ? ` <span class="m">(${escapeHtml(a.detail)})</span>` : ''}</span>` +
         `${['daily', 'weekly', 'month', 'year', 'score', 'trainer'].includes(a.kind) ? `<button data-hmgo="${{ daily: 'rep', weekly: 'kpi', month: 'mkpi', year: 'ykpi', score: 'mscore', trainer: 'tkpi' }[a.kind]}">${t('bcSee')}</button>` : ''}</div>`).join('')
         : `<div class="m">${t('hmActNone')}</div>`) + `</div>`;
   }
@@ -141,7 +141,7 @@ async function renderHome() {
       ${hmB2bHtml(s, ms, L)}
       ${r && r.issues ? `<div class="lbl" style="margin-top:6px">⚠ ${t('repS_issues')}</div><div class="hm-txt">${escapeHtml(cut(r.issues))}</div>` : ''}
       ${r && r.tomorrow ? `<div class="lbl" style="margin-top:6px">${t('repS_tomorrow')}</div><div class="hm-txt">${escapeHtml(cut(r.tomorrow))}</div>` : ''}
-      ${ok ? '' : `<div class="hm-txt" style="color:#b91c1c">${t('hmNoDailyYet')}</div>`}
+      ${ok ? '' : `<div class="hm-txt" style="color:#EB7A7A">${t('hmNoDailyYet')}</div>`}
       <button class="add" data-hmgo="rep" style="margin-top:8px">${t('hmOpenDaily')}</button></div>`;
   }
 

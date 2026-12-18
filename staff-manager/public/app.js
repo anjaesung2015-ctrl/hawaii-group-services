@@ -587,7 +587,7 @@ function openAssign(btn, staffId, name) {
   btn.insertAdjacentHTML('afterend',
     `<div class="asgBox" style="flex-wrap:wrap"><input type="text" placeholder="${t('assignWhat')}">` +
     `<button data-go="1">${t('assignSend')}</button>` +
-    `<textarea class="asgMemo" placeholder="${t('assignMemo')}" style="flex-basis:100%;min-height:70px;margin-top:6px;padding:8px;border:1px solid #d1d5db;border-radius:8px;font-family:inherit;box-sizing:border-box"></textarea>${typeof apgDueInput === 'function' ? apgDueInput() : ''}</div><div class="asgMsg"></div>`);
+    `<textarea class="asgMemo" placeholder="${t('assignMemo')}" style="flex-basis:100%;min-height:70px;margin-top:6px;padding:8px;border:1px solid #2E2E2E;border-radius:8px;font-family:inherit;box-sizing:border-box"></textarea>${typeof apgDueInput === 'function' ? apgDueInput() : ''}</div><div class="asgMsg"></div>`);
   const box = btn.nextElementSibling;
   const msg = box.nextElementSibling;
   const input = box.querySelector('input');
@@ -730,7 +730,7 @@ async function punch(kind) {
   const pos = await getPos();
   const r = await api(`${AT}/${kind}`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(pos || {}) });
-  if (r.ok) { msg.style.color = '#16a34a'; msg.textContent = t('attDone'); render(); return; }
+  if (r.ok) { msg.style.color = '#78EDA3'; msg.textContent = t('attDone'); render(); return; }
   const d = await r.json().catch(() => ({}));
   msg.style.color = '#dc2626';
   if (d.error === 'out_of_range') msg.textContent = t('attFar', { d: d.distance_m, r: d.radius_m });
@@ -771,7 +771,7 @@ async function renderAttendance() {
   html += today.rows.map(r => {
     if (!r.check_in) return `<div class="attrow none"><span class="nm">${escapeHtml(r.name)}</span>` +
       `<span class="tm">${t('attNone')}</span>` +
-      `<span class="rt"><button class="go" data-mark="${r.staff_id}" style="padding:4px 8px;border:0;border-radius:6px;background:#2563eb;color:#fff;cursor:pointer">${t('attMark')}</button></span></div>`;
+      `<span class="rt"><button class="go" data-mark="${r.staff_id}" style="padding:4px 8px;border:0;border-radius:6px;background:#D6AA45;color:#0C0C0C;cursor:pointer">${t('attMark')}</button></span></div>`;
     return `<div class="attrow"><span class="nm">${escapeHtml(r.name)}</span>` +
       `<span class="tm">${r.check_in} ~ ${r.check_out || '—'}</span>` +
       (r.late ? `<span class="lt">${t('attLate')}</span>` : '') +
@@ -1069,8 +1069,8 @@ function repCfgHtml(s) {
   if (!canAddKpi()) return '';
   const st = 'width:100%;padding:8px;border:1px solid #d1d5db;border-radius:8px;box-sizing:border-box;font-family:inherit';
   const list = (s.fields || []).map(f => `<div class="ov"><span class="tx">📌 ${escapeHtml(f.name)}${f.unit ? ` <span class="m">(${escapeHtml(uL(f.unit))})</span>` : ''} <span class="tag">${t(f.kind === 'text' ? 'dKindText' : 'dKindNum')}</span> ` +
-    (canDelKpi(f) ? `<button data-dfdel="${f.id}" style="border:1px solid #fca5a5;background:#fff;color:#dc2626;border-radius:6px;padding:1px 8px;font-size:12px">${t('mkDel')}</button>` : `<span class="m">🔒 ${t('bossAdded')}</span>`) + krqBtnHtml('field', f.id, f) + `</span></div>`).join('');
-  return `<details class="dcfg" style="margin-top:12px"><summary style="cursor:pointer;font-weight:600;color:#2563eb">${t('dCfgTitle')}</summary>` +
+    (canDelKpi(f) ? `<button data-dfdel="${f.id}" style="border:1px solid #602020;background:#171717;color:#dc2626;border-radius:6px;padding:1px 8px;font-size:12px">${t('mkDel')}</button>` : `<span class="m">🔒 ${t('bossAdded')}</span>`) + krqBtnHtml('field', f.id, f) + `</span></div>`).join('');
+  return `<details class="dcfg" style="margin-top:12px"><summary style="cursor:pointer;font-weight:600;color:#F0CD75">${t('dCfgTitle')}</summary>` +
     (state.isBoss ? `<label style="display:block;margin-top:8px">${t('dDefTarget')}<input data-ddef="${escapeHtml(s.site)}" inputmode="numeric" value="${escapeHtml(fmtNum(s.def_target ?? ''))}" style="${st}"></label>` : '') +
     `<div style="margin-top:10px"><b>${t('dFields')}</b>${list || ` <span class="m">-</span>`}</div>` +
     `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">` +
@@ -1160,7 +1160,7 @@ function bossBox(kind, site, r) {
   return `<label class="ok"><input type="checkbox" data-bok="${escapeHtml(site)}" ${r.boss_ok ? 'checked' : ''}>${t(kind === 'w' ? 'kpiApprove' : 'repBossOk')}</label>` +
     // 저장한 코멘트는 위에 글로 남고, 적는 칸은 늘 빈 칸 — 저장하면 지워진다 (2026-12-09 대표 요청)
     (r.boss_comment ? `<div class="kv"><span>${t('repBossComment')}</span><div style="white-space:pre-wrap">${escapeHtml(r.boss_comment)}</div></div>` : '') +
-    `<label style="display:block;font-size:12px;color:#6b7280">${t('repBossComment')}<textarea data-bcm="${escapeHtml(site)}" data-prev="${escapeHtml(r.boss_comment || '')}" style="width:100%;min-height:50px;padding:8px;border:1px solid #d1d5db;border-radius:8px;font-family:inherit;box-sizing:border-box"></textarea></label>` +
+    `<label style="display:block;font-size:12px;color:#A39E93">${t('repBossComment')}<textarea data-bcm="${escapeHtml(site)}" data-prev="${escapeHtml(r.boss_comment || '')}" style="width:100%;min-height:50px;padding:8px;border:1px solid #2E2E2E;border-radius:8px;font-family:inherit;box-sizing:border-box"></textarea></label>` +
     `<button class="save" data-bsave="${escapeHtml(site)}">💾 ${t('save')}</button><span class="m bMsg" style="margin-left:8px"></span>`;   // 대표 확인 저장 버튼 (2026-12-09)
 }
 function repView(site, r, date, fields) {
@@ -1177,7 +1177,7 @@ function repView(site, r, date, fields) {
     REP_TEXT.filter(k => !MAIN.includes(k)).map(kv).join('') + repFieldsHtml(fields, false) +
     (r.by ? `<div class="hint">✍ ${escapeHtml(r.by)} · ${escapeHtml((r.updated_at || r.submitted_at || '').slice(11, 16))}</div>` : '') +
     (state.managerSite === '전체'
-      ? `<label style="display:block;font-size:12px;color:#6b7280">${t('repGmComment')}<textarea data-gcm="${escapeHtml(site)}" style="width:100%;min-height:50px;padding:8px;border:1px solid #d1d5db;border-radius:8px;font-family:inherit;box-sizing:border-box">${escapeHtml(r.gm_comment || '')}</textarea></label>`
+      ? `<label style="display:block;font-size:12px;color:#A39E93">${t('repGmComment')}<textarea data-gcm="${escapeHtml(site)}" style="width:100%;min-height:50px;padding:8px;border:1px solid #2E2E2E;border-radius:8px;font-family:inherit;box-sizing:border-box">${escapeHtml(r.gm_comment || '')}</textarea></label>`
       : (r.gm_comment ? `<div class="kv"><span>${t('repGmComment')}</span>${escapeHtml(r.gm_comment)}</div>` : '')) +
     (state.isBoss ? bossBox('d', site, r)
       : (r.boss_comment ? `<div class="kv"><span>${t('repBossComment')}</span>${escapeHtml(r.boss_comment)}</div>` : ''));
@@ -1326,7 +1326,7 @@ function kpiTaskRows(tasks, edit) {
 function wkCustomRows(customs, edit) {
   if (!customs || !customs.length) return '';
   // 주간 추가 KPI: 매니저는 늘 ✎ → 대표 승인 요청 (2026-12-18), 바로 빼기는 대표만
-  const del = c => (state.isBoss ? ` <button data-wkdel="${c.id}" style="border:1px solid #fca5a5;background:#fff;color:#dc2626;border-radius:6px;padding:1px 8px;font-size:12px">${t('mkDel')}</button>` : '') + (canAddKpi() ? krqBtnHtml('week', c.id, { ...c, by_boss: true }) : '');
+  const del = c => (state.isBoss ? ` <button data-wkdel="${c.id}" style="border:1px solid #602020;background:#171717;color:#dc2626;border-radius:6px;padding:1px 8px;font-size:12px">${t('mkDel')}</button>` : '') + (canAddKpi() ? krqBtnHtml('week', c.id, { ...c, by_boss: true }) : '');
   const nm = c => `<b>${escapeHtml(c.name)}</b>${c.unit ? ` <span class="m">(${escapeHtml(uL(c.unit))})</span>` : ''} <span class="tag ${c.dir === 'down' ? 'dn' : ''}">${t(c.dir === 'down' ? 'mkDown' : 'mkUp')}</span>`;
   const res = c => `${c.rate != null ? ` <b>${c.rate}%</b>` : ''}${c.status ? ` <span class="st ${c.status}">${t('st_' + c.status)}</span>` : ''}`;
   return `<div class="ktasks"><b>📌 ${t('wkCustomTitle')}</b>` + customs.map(c => edit
@@ -1334,14 +1334,14 @@ function wkCustomRows(customs, edit) {
       `<input data-cf="target" inputmode="decimal" placeholder="${t('mkTarget')}" value="${escapeHtml(fmtNum(c.target ?? ''))}">` +
       `<input data-cf="actual" inputmode="decimal" placeholder="${t('mkActual')}" value="${escapeHtml(fmtNum(c.actual ?? ''))}"></div>`
     : `<div class="ov"><span class="tx">${nm(c)} · ${t('mkActual')} <b>${c.actual != null ? fmtNum(c.actual) : '-'}</b> / ${t('mkTarget')} ${c.target != null ? fmtNum(c.target) : '-'}${res(c)}${del(c)}` +
-      (state.isBoss ? `<div class="m" style="margin-top:4px">${t('wkDefTarget')} <input data-wkdef="${c.id}" inputmode="decimal" value="${escapeHtml(fmtNum(c.def_target ?? ''))}" style="width:90px;padding:4px;border:1px solid #d1d5db;border-radius:6px"></div>` : '') +
+      (state.isBoss ? `<div class="m" style="margin-top:4px">${t('wkDefTarget')} <input data-wkdef="${c.id}" inputmode="decimal" value="${escapeHtml(fmtNum(c.def_target ?? ''))}" style="width:90px;padding:4px;border:1px solid #2E2E2E;border-radius:6px"></div>` : '') +
       `</span></div>`).join('') + `</div>`;
 }
 // 대표: 주간 KPI 추가 칸 (사업장마다)
 function wkAddHtml(site) {
   if (!canAddKpi()) return '';
   const st = 'width:100%;padding:8px;border:1px solid #d1d5db;border-radius:8px;box-sizing:border-box;font-family:inherit';
-  return `<details class="wkadd" style="margin-top:10px"><summary style="cursor:pointer;font-weight:600;color:#2563eb">${t('mkAddTitle')}</summary>` +
+  return `<details class="wkadd" style="margin-top:10px"><summary style="cursor:pointer;font-weight:600;color:#F0CD75">${t('mkAddTitle')}</summary>` +
     `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">` +
     `<label style="grid-column:1/-1">${t('mkName')}<input data-wka="name" maxlength="40" style="${st}"></label>` +
     `<label>${t('mkUnit')}<input data-wka="unit" maxlength="10" placeholder="₮ / % / 명 / 건" style="${st}"></label>` +
@@ -1531,7 +1531,7 @@ function kinCardHtml(d) {
   const saved = d.saved_at ? `✅ ${t('kinSavedAt', { at: escapeHtml(d.saved_at.slice(11, 16)) })}` : '';
   return `<details class="card rep kin" open><summary><b>📊 ${t('kinTitle')}</b></summary><div class="hint">${t('kinHint')}</div>` + kinGuideHtml(d) +
     `<div class="grid">${rows}</div>` + (d.editable ? `<button class="save" data-kinsave>${t('kinSave')}</button>` : '') +
-    `<div class="m svmsg" id="kinMsg" style="color:#16a34a">${saved}</div>` +
+    `<div class="m svmsg" id="kinMsg" style="color:#78EDA3">${saved}</div>` +
     `<details class="kinhist" data-kinhist><summary>📅 ${t('kinHistTitle')}</summary><div data-kinhistbox class="m">…</div></details></details>`;
 }
 // 한 달 기록 줄: "12/07 · 방문자 수 5 · 신규 가입 2"
@@ -1593,7 +1593,7 @@ async function renderCoachForm(box, sid) {
   const draw = () => {
     box.innerHTML = `<div class="kinds">` + COACH_KINDS.map(k => `<button data-ck="${k}" class="${k === kind ? 'on' : ''}">${t('ck_' + k)}</button>`).join('') + `</div>` +
       `<div class="m" style="margin-bottom:4px">${t('ckh_' + kind)}</div><textarea data-ctext maxlength="1000"></textarea>` +
-      `<button class="save" data-csave style="width:100%;padding:10px;border:0;border-radius:8px;background:#2563eb;color:#fff;margin:6px 0">${t('coachSave')}</button>` +
+      `<button class="save" data-csave style="width:100%;padding:10px;border:0;border-radius:8px;background:#D6AA45;color:#0C0C0C;margin:6px 0">${t('coachSave')}</button>` +
       notes.map(n => `<div class="nt"><span><span class="m">${n.cdate.slice(5).replace('-', '/')} · ${t('ck_' + n.kind)}</span><br>${escapeHtml(n.text)}</span><button class="x" data-cdel="${n.id}">✕</button></div>`).join('');
     box.querySelectorAll('[data-ck]').forEach(b => b.onclick = (e) => { e.stopPropagation(); kind = state.coachKind = b.dataset.ck; const v = box.querySelector('[data-ctext]').value; draw(); box.querySelector('[data-ctext]').value = v; });
     box.querySelector('[data-csave]').onclick = async () => {
@@ -1666,13 +1666,13 @@ function canDelKpi(x) { return state.isBoss || (canAddKpi() && !(x && x.by_boss)
 // ✎ 수정 버튼 — 누르면 kpireq.js 가 수정·삭제 칸을 연다. 대표가 추가한 항목을 매니저가 고치면 대표 승인 요청 (2026-12-18)
 function krqBtnHtml(kind, id, x) {
   const tg = x.def_target != null ? x.def_target : (x.target != null ? x.target : '');
-  return ` <button type="button" data-krq="${kind}:${id}" data-boss="${x.by_boss ? 1 : 0}" data-name="${escapeHtml(x.name || '')}" data-unit="${escapeHtml(x.unit || '')}" data-target="${escapeHtml(String(tg))}" style="margin-left:4px;border:1px solid #93c5fd;background:#fff;color:#2563eb;border-radius:6px;padding:1px 8px;font-size:12px">${t('krqEdit')}${(!state.isBoss && x.by_boss) ? ' 🔒' : ''}</button>`;
+  return ` <button type="button" data-krq="${kind}:${id}" data-boss="${x.by_boss ? 1 : 0}" data-name="${escapeHtml(x.name || '')}" data-unit="${escapeHtml(x.unit || '')}" data-target="${escapeHtml(String(tg))}" style="margin-left:4px;border:1px solid #6B5523;background:#171717;color:#F0CD75;border-radius:6px;padding:1px 8px;font-size:12px">${t('krqEdit')}${(!state.isBoss && x.by_boss) ? ' 🔒' : ''}</button>`;
 }
 // KPI 추가 칸
 function mkAddHtml() {
   if (!canAddKpi()) return '';
   const st = 'width:100%;padding:8px;border:1px solid #d1d5db;border-radius:8px;box-sizing:border-box;font-family:inherit';
-  return `<details class="mkadd" style="margin-top:12px"><summary style="cursor:pointer;font-weight:600;color:#2563eb">${t('mkAddTitle')}</summary>` +
+  return `<details class="mkadd" style="margin-top:12px"><summary style="cursor:pointer;font-weight:600;color:#F0CD75">${t('mkAddTitle')}</summary>` +
     `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">` +
     `<label style="grid-column:1/-1">${t('mkName')}<input data-mka="name" maxlength="40" style="${st}"></label>` +
     `<label>${t('mkUnit')}<input data-mka="unit" maxlength="10" placeholder="₮ / % / 명 / 건" style="${st}"></label>` +
@@ -1708,12 +1708,12 @@ function mkRowHtml(it, edit, week) {   // week=true: 주간KPI에서 그릴 때 
   return `<div class="mkrow ${it.status || ''}" data-key="${escapeHtml(it.key)}" data-dir="${it.dir}" data-unit="${escapeHtml(it.unit)}"${it.auto ? ` data-auto="${escapeHtml(it.auto.join(','))}"` : ''}${it.auto_val != null ? ` data-autoval="${it.auto_val}"` : ''}>
     <div class="mkhead"><b>${escapeHtml(name)}</b>${it.unit ? ` <span class="m">(${escapeHtml(uL(it.unit))})</span>` : ''}${it.custom ? ` <span class="tag new">${t(it.by_boss ? 'bossAdded' : 'mkCustom')}</span>` : ''}
       <span class="tag">${t('area_' + it.area)}</span><span class="tag ${it.dir === 'down' ? 'dn' : ''}">${t(it.dir === 'down' ? 'mkDown' : 'mkUp')}</span></div>
-    <div class="mkmeta">${method ? escapeHtml(method) + ' · ' : ''}${t('mkOwner')} ${escapeHtml(owner)}${(it.custom && !week && state.isBoss) ? ` <button class="mkdel" data-mkdel="${it.cid}" style="margin-left:6px;border:1px solid #fca5a5;background:#fff;color:#dc2626;border-radius:6px;padding:2px 8px;font-size:12px">${t('mkDel')}</button>` : ''}${(it.custom && !week && canAddKpi()) ? krqBtnHtml('kpi', it.cid, { ...it, by_boss: true }) : ''}</div>
+    <div class="mkmeta">${method ? escapeHtml(method) + ' · ' : ''}${t('mkOwner')} ${escapeHtml(owner)}${(it.custom && !week && state.isBoss) ? ` <button class="mkdel" data-mkdel="${it.cid}" style="margin-left:6px;border:1px solid #602020;background:#171717;color:#dc2626;border-radius:6px;padding:2px 8px;font-size:12px">${t('mkDel')}</button>` : ''}${(it.custom && !week && canAddKpi()) ? krqBtnHtml('kpi', it.cid, { ...it, by_boss: true }) : ''}</div>
     ${ex ? `<div class="mkex">${t('mkExLabel')} ${escapeHtml(ex)}</div>` : ''}
     <div class="mkvals"><label>${t('mkTarget')}${inp('target', it.target)}</label><label>${t('mkActual')}${actual}</label>
       <div class="mkres"><span class="mkrate">${it.rate == null ? '' : it.rate + '%'}</span>${it.status ? `<span class="st ${it.status}">${t('st_' + it.status)}</span>` : ''}</div></div>
     ${srcLine}
-    ${(state.isBoss && !week) ? `<div class="m" style="margin-top:4px">${t('mkDefTarget')} <input data-mkdef="${escapeHtml(it.key)}" inputmode="decimal" value="${escapeHtml(mkFmt(it.def_target, it.unit))}" style="width:110px;padding:4px;border:1px solid #d1d5db;border-radius:6px"></div>` : ''}
+    ${(state.isBoss && !week) ? `<div class="m" style="margin-top:4px">${t('mkDefTarget')} <input data-mkdef="${escapeHtml(it.key)}" inputmode="decimal" value="${escapeHtml(mkFmt(it.def_target, it.unit))}" style="width:110px;padding:4px;border:1px solid #2E2E2E;border-radius:6px"></div>` : ''}
   </div>`;
 }
 // 입력할 때마다 그 줄(과 자동 계산 줄)·요약을 다시 계산한다
@@ -2316,7 +2316,7 @@ async function bossMgrDailyHtml(staffId, date) {
     const badge = rep ? `<span class="badge ${rep.boss_ok ? 'on' : ''}">${rep.boss_ok ? t('repChecked') : t('repSubmitted')}</span>` : s.by_check ? `<span class="badge on">${t('repSubmitted')}</span>` : `<span class="badge">${t('repMissing')}</span>`;
     let body;
     if (!rep && s.by_check) body = (typeof drcCheckedHtml === 'function' ? drcCheckedHtml(s.checked, true) : '');
-    else if (!rep) body = `<div class="hm-txt" style="color:#b91c1c">${t('hmNoDailyYet')}</div>`;
+    else if (!rep) body = `<div class="hm-txt" style="color:#EB7A7A">${t('hmNoDailyYet')}</div>`;
     else {
       const total = [rep.cash, rep.card, rep.transfer].some(x => x != null) ? (rep.cash || 0) + (rep.card || 0) + (rep.transfer || 0) : null;
       const blk = (k) => rep[k] ? `<div class="m" style="margin-top:6px">${t('repS_' + k)}</div><div class="hm-txt">${escapeHtml(rep[k])}</div>` : '';
@@ -2325,7 +2325,7 @@ async function bossMgrDailyHtml(staffId, date) {
         (rep.gm_comment ? `<div class="kv"><span>${t('repGmComment')}</span>${escapeHtml(rep.gm_comment)}</div>` : '') +
         (rep.boss_comment ? `<div class="kv"><span>${t('repBossComment')}</span>${escapeHtml(rep.boss_comment)}</div>` : '');
     }
-    return `<div class="card rep" style="border:2px solid #93c5fd"><h3>📊 ${t(SITE_KEY[s.site] || 'siteFit')} ${t('brTitle')}${badge}</h3>${body}` +
+    return `<div class="card rep" style="border:2px solid #6B5523"><h3>📊 ${t(SITE_KEY[s.site] || 'siteFit')} ${t('brTitle')}${badge}</h3>${body}` +
       `<button class="add" data-brgo="1" style="margin-top:8px">${t('brGo')}</button></div>`;
   }).join('');
 }
@@ -2387,9 +2387,9 @@ function nowHM() { return new Intl.DateTimeFormat('en-GB', { timeZone: BIZ_TZ, h
 function saveSay(el, res) {
   if (!el) return;
   el.classList.add('svmsg');
-  if (res === 'busy') { el.textContent = '⏳ ' + t('svBusy'); el.style.color = '#6b7280'; return; }
-  if (res === 'dirty') { el.textContent = '✏️ ' + t('svDirty'); el.style.color = '#b45309'; return; }
-  if (res.ok) { el.textContent = '✅ ' + t('svDone', { at: nowHM() }); el.style.color = '#16a34a'; flashSaved(); return; }
+  if (res === 'busy') { el.textContent = '⏳ ' + t('svBusy'); el.style.color = '#A39E93'; return; }
+  if (res === 'dirty') { el.textContent = '✏️ ' + t('svDirty'); el.style.color = '#F8A96D'; return; }
+  if (res.ok) { el.textContent = '✅ ' + t('svDone', { at: nowHM() }); el.style.color = '#78EDA3'; flashSaved(); return; }
   el.textContent = '⚠ ' + t(saveErrKey(res), { s: res.status }); el.style.color = '#dc2626';
 }
 function escapeHtml(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
@@ -2476,13 +2476,13 @@ function togglePwPanel() {
 async function doChangePw() {
   const r = await api('/change-password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ current: $('#cpw').value, new_password: $('#npw').value }) });
   const msg = $('#pwMsg');
-  if (r.ok) { msg.style.color = '#16a34a'; msg.textContent = t('pwChanged'); $('#cpw').value = ''; $('#npw').value = ''; }
+  if (r.ok) { msg.style.color = '#78EDA3'; msg.textContent = t('pwChanged'); $('#cpw').value = ''; $('#npw').value = ''; }
   else { msg.style.color = '#dc2626'; msg.textContent = r.status === 401 ? t('pwWrongCurrent') : (r.status === 400 ? t('pwTooShort') : t('pwFailed')); }
 }
 async function doBossReset() {
   const r = await api('/reset-password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ staff_id: state.targetStaff, new_password: $('#npw').value }) });
   const msg = $('#pwMsg');
-  if (r.ok) { msg.style.color = '#16a34a'; msg.textContent = t('pwReset'); $('#npw').value = ''; }
+  if (r.ok) { msg.style.color = '#78EDA3'; msg.textContent = t('pwReset'); $('#npw').value = ''; }
   else { msg.style.color = '#dc2626'; msg.textContent = r.status === 400 ? t('pwTooShort') : t('pwFailed'); }
 }
 $('#pwBtn').onclick = togglePwPanel;
@@ -2610,7 +2610,7 @@ async function renderPushRow() {
   const btn = 'padding:9px 12px;border:0;border-radius:8px;background:#2563eb;color:#fff;cursor:pointer;margin-right:6px';
 
   if (d.subscribed) {
-    box.innerHTML = `<span style="color:#16a34a;font-size:14px;margin-right:8px">🔔 ${t('pushOk')}</span>` +
+    box.innerHTML = `<span style="color:#78EDA3;font-size:14px;margin-right:8px">🔔 ${t('pushOk')}</span>` +
       `<button id="pTest" style="${btn};background:#6b7280">${t('pushTest')}</button>` +
       `<button id="pOff" style="${btn};background:#6b7280">${t('pushOff')}</button>` +
       `<span id="pMsg" style="font-size:13px;margin-left:4px"></span>`;
@@ -2650,7 +2650,7 @@ async function saveAlarm() {
   if (sid) body.staff_id = sid;
   const r = await api('/alarm', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const m = $('#alMsg');
-  if (r.ok) { m.style.color = '#16a34a'; m.textContent = t('alarmSaved'); }
+  if (r.ok) { m.style.color = '#78EDA3'; m.textContent = t('alarmSaved'); }
   else { m.style.color = '#dc2626'; m.textContent = t('alarmFailed'); }
 }
 async function testAlarm() {
@@ -2658,7 +2658,7 @@ async function testAlarm() {
   const sid = alarmTargetId();
   const r = await api('/alarm/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sid ? { staff_id: sid } : {}) });
   const m = $('#alMsg');
-  if (r.ok) { m.style.color = '#16a34a'; m.textContent = t('alarmSentOk'); }
+  if (r.ok) { m.style.color = '#78EDA3'; m.textContent = t('alarmSentOk'); }
   else { m.style.color = '#dc2626'; m.textContent = r.status === 400 ? t('alarmNoChat') : t('alarmFailed'); }
 }
 $('#alarmBtn').onclick = toggleAlarmPanel;
@@ -2703,7 +2703,7 @@ async function renderStaffPanel() {
     const msg = $('#stMsg');
     const res = await api('/staff', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name: $('#stName').value.trim(), password: $('#stPw').value, job: $('#stJob').value || null }) });
-    if (res.ok) { msg.style.color = '#16a34a'; msg.textContent = t('staffAdded'); await renderStaffPanel(); loadStaffList(); }
+    if (res.ok) { msg.style.color = '#78EDA3'; msg.textContent = t('staffAdded'); await renderStaffPanel(); loadStaffList(); }
     else { msg.style.color = '#dc2626'; msg.textContent = res.status === 409 ? t('staffDup') : res.status === 403 ? t('staffNoJob') : t('pwTooShort'); }
   };
   // 직무를 고르면 바로 저장 — 오늘 체크리스트도 새 직무로 바뀐다
@@ -2735,7 +2735,7 @@ async function renderStaffPanel() {
         body: JSON.stringify({ staff_id: Number(b.dataset.pw), new_password: el.value.trim() }) });
       if (!res.ok) { el.style.borderColor = '#dc2626'; msg.style.color = '#dc2626'; msg.textContent = t('pwFailed'); return; }
       el.style.borderColor = '#16a34a';
-      msg.style.color = '#16a34a'; msg.textContent = t('pwChanged') + ': ' + el.value.trim();
+      msg.style.color = '#78EDA3'; msg.textContent = t('pwChanged') + ': ' + el.value.trim();
       el.value = '';
     };
     box2.querySelector('.pwok').onclick = save;

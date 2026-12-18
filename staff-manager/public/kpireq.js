@@ -40,15 +40,15 @@ document.addEventListener('click', async (e) => {
   box.className = 'krqbox';
   box.style.cssText = 'margin-top:8px;padding:10px;border:1px dashed #93c5fd;border-radius:10px;background:#f8fafc;width:100%;box-sizing:border-box';
   box.innerHTML =
-    (needOk ? `<div class="m" style="color:#b45309;margin-bottom:6px">🔒 ${krqL('대표가 추가한 항목 — 수정·삭제는 대표 승인 후 적용됩니다', 'Захирлын нэмсэн мөр — засах, устгахад захирлын зөвшөөрөл хэрэгтэй')}</div>` : '') +
-    (pend ? `<div class="m" style="color:#2563eb;margin-bottom:6px">⏳ ${krqL('승인 기다리는 요청 있음', 'Зөвшөөрөл хүлээж буй хүсэлт байна')}: ${pend.action === 'del' ? krqL('삭제', 'Устгах') : krqL('수정', 'Засах')} (${krqEsc(pend.created_at.slice(5, 16))})</div>` : '') +
+    (needOk ? `<div class="m" style="color:#F8A96D;margin-bottom:6px">🔒 ${krqL('대표가 추가한 항목 — 수정·삭제는 대표 승인 후 적용됩니다', 'Захирлын нэмсэн мөр — засах, устгахад захирлын зөвшөөрөл хэрэгтэй')}</div>` : '') +
+    (pend ? `<div class="m" style="color:#F0CD75;margin-bottom:6px">⏳ ${krqL('승인 기다리는 요청 있음', 'Зөвшөөрөл хүлээж буй хүсэлт байна')}: ${pend.action === 'del' ? krqL('삭제', 'Устгах') : krqL('수정', 'Засах')} (${krqEsc(pend.created_at.slice(5, 16))})</div>` : '') +
     `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">` +
     `<label style="grid-column:1/-1">${krqL('이름', 'Нэр')}<input data-kf="name" maxlength="40" value="${krqEsc(cur.name)}" style="${st}"></label>` +
     `<label>${krqL('단위', 'Нэгж')}<input data-kf="unit" maxlength="10" value="${krqEsc(cur.unit)}" style="${st}"></label>` +
     (kind !== 'field' ? `<label>${kind === 'week' ? krqL('목표 (매주)', 'Зорилт (долоо хоног бүр)') : krqL('목표 (매달)', 'Зорилт (сар бүр)')}<input data-kf="target" inputmode="decimal" value="${krqEsc(cur.target)}" style="${st}"></label>` : '') +
     `</div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">` +
     `<button type="button" class="save" data-kgo="edit">${needOk ? '✋ ' + krqL('수정 요청', 'Засах хүсэлт') : '💾 ' + krqL('수정 저장', 'Хадгалах')}</button>` +
-    `<button type="button" data-kgo="del" style="border:1px solid #fca5a5;background:#fff;color:#dc2626;border-radius:8px;padding:6px 12px">${needOk ? '✋ ' + krqL('삭제 요청', 'Устгах хүсэлт') : '🗑 ' + krqL('삭제', 'Устгах')}</button>` +
+    `<button type="button" data-kgo="del" style="border:1px solid #602020;background:#171717;color:#dc2626;border-radius:8px;padding:6px 12px">${needOk ? '✋ ' + krqL('삭제 요청', 'Устгах хүсэлт') : '🗑 ' + krqL('삭제', 'Устгах')}</button>` +
     `</div><div class="m krqmsg" style="margin-top:6px"></div>`;
   if (isOv) host.after(box); else host.appendChild(box);
 
@@ -77,7 +77,7 @@ document.addEventListener('click', async (e) => {
       return;
     }
     if (j.requested) {
-      msg.style.color = '#2563eb';
+      msg.style.color = '#F0CD75';
       msg.textContent = '✋ ' + krqL('대표에게 승인 요청을 보냈어요. 승인되면 바뀝니다.', 'Захиралд зөвшөөрөл хүссэн. Зөвшөөрвөл өөрчлөгдөнө.');
       krqLoad();
       return;
@@ -98,7 +98,7 @@ function krqPaint() {
     if (!ref) return;
     b = document.createElement('button');
     b.id = 'krqBtn'; b.type = 'button';
-    b.style.cssText = 'background:#fee2e2;border-color:#ef4444;font-weight:700';
+    b.style.cssText = 'background:#2C1111;border-color:#ef4444;font-weight:700';
     b.onclick = krqOpen;
     ref.parentNode.insertBefore(b, ref);
   }
@@ -120,12 +120,12 @@ const KRQ_ST = { ok: '✅ 승인', no: '❌ 거절', gone: '⚠ 항목 없음' }
 function krqRender() {
   const p = document.getElementById('krqPanel'); if (!p) return;
   const L = krqList || { wait: [], done: [] };
-  const card = (r, act) => `<div style="border:1px solid #e5e7eb;border-radius:10px;padding:10px;margin:8px 0;background:#fff">
+  const card = (r, act) => `<div style="border:1px solid #2E2E2E;border-radius:10px;padding:10px;margin:8px 0;background:#171717">
     <div><b>${krqEsc(r.by)}</b> <span class="m">· ${krqEsc(r.site)} · ${r.kind === 'kpi' ? krqL('월간 KPI', 'Сарын KPI') : r.kind === 'week' ? krqL('주간 KPI', 'Долоо хоногийн KPI') : krqL('일일보고 칸', 'Өдрийн тайлангийн мөр')} · ${krqEsc((r.created_at || '').slice(5, 16))}</span></div>
     <div style="margin:4px 0">「${krqEsc(r.name)}」</div>${krqChange(r)}
-    ${act ? `<input data-knote="${r.id}" placeholder="${krqL('메모 (선택)', 'Тэмдэглэл')}" style="width:100%;margin-top:6px;padding:6px;border:1px solid #d1d5db;border-radius:8px;box-sizing:border-box">
+    ${act ? `<input data-knote="${r.id}" placeholder="${krqL('메모 (선택)', 'Тэмдэглэл')}" style="width:100%;margin-top:6px;padding:6px;border:1px solid #2E2E2E;border-radius:8px;box-sizing:border-box">
       <div style="display:flex;gap:8px;margin-top:6px"><button type="button" data-kdec="${r.id}" data-ok="1" style="flex:1;background:#16a34a;color:#fff;border:0;border-radius:8px;padding:8px;font-weight:700">✅ ${krqL('승인', 'Зөвшөөрөх')}</button>
-      <button type="button" data-kdec="${r.id}" data-ok="0" style="flex:1;background:#fff;color:#dc2626;border:1px solid #fca5a5;border-radius:8px;padding:8px;font-weight:700">❌ ${krqL('거절', 'Татгалзах')}</button></div>`
+      <button type="button" data-kdec="${r.id}" data-ok="0" style="flex:1;background:#171717;color:#dc2626;border:1px solid #602020;border-radius:8px;padding:8px;font-weight:700">❌ ${krqL('거절', 'Татгалзах')}</button></div>`
       : `<div class="m" style="margin-top:4px">${KRQ_ST[r.status] || '⏳'}${r.note ? ' · 💬 ' + krqEsc(r.note) : ''}</div>`}</div>`;
   p.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><b>✋ ${krqL('KPI 수정·삭제 요청', 'KPI засах, устгах хүсэлт')}</b><button type="button" id="krqClose">✕</button></div>` +
     ((L.wait || []).length ? L.wait.map(r => card(r, !!L.boss)).join('') : `<div class="m" style="margin:10px 0">${krqL('기다리는 요청 없음', 'Хүлээгдэж буй хүсэлт алга')}</div>`) +
@@ -143,7 +143,7 @@ async function krqOpen() {
   let p = document.getElementById('krqPanel');
   if (!p) {
     p = document.createElement('div'); p.id = 'krqPanel';
-    p.style.cssText = 'position:fixed;left:50%;top:60px;transform:translateX(-50%);z-index:9998;width:440px;max-width:94vw;max-height:80vh;overflow:auto;background:#f9fafb;border:1px solid #d1d5db;border-radius:14px;padding:12px;box-shadow:0 10px 30px rgba(0,0,0,.25)';
+    p.style.cssText = 'position:fixed;left:50%;top:60px;transform:translateX(-50%);z-index:9998;width:440px;max-width:94vw;max-height:80vh;overflow:auto;background:#181F25;border:1px solid #2E2E2E;border-radius:14px;padding:12px;box-shadow:0 10px 30px rgba(0,0,0,.25)';
     document.body.appendChild(p);
   }
   p.style.display = '';

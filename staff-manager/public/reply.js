@@ -7,7 +7,7 @@ function rplListHtml(list, fresh, chat) {   // fresh: 방금 새로 들어온 �
   fresh = fresh || new Set();
   if (chat) return rplChatHtml(list, fresh);
   return (list || []).map(r => `<div class="rplItem" style="margin-top:5px;padding:6px 9px;border-radius:8px;background:${r.by_boss ? '#fef3c7' : '#eef2ff'}${fresh.has(r.id) ? ';outline:2px solid #f97316' : ''}">` +
-    (fresh.has(r.id) ? `<span style="color:#ea580c;font-weight:700;font-size:12px">🆕 ${rplL('새 답글', 'Шинэ хариу')}</span>` : '') +
+    (fresh.has(r.id) ? `<span style="color:#F89D6D;font-weight:700;font-size:12px">🆕 ${rplL('새 답글', 'Шинэ хариу')}</span>` : '') +
     `<div class="m" style="font-size:12px">💬 <b>${escapeHtml(r.by_boss ? rplL('대표', 'Захирал') : r.name)}</b> · ${escapeHtml(String(r.at || '').replace('-', '/'))}` +
     (r.mine ? ` <button type="button" data-rpldel="${r.id}" style="border:0;background:none;color:#dc2626;font-size:12px;padding:0 4px;cursor:pointer">${rplL('지우기', 'Устгах')}</button>` : '') + `</div>` +
     `<div class="hm-txt" style="white-space:pre-wrap;word-break:break-word">${escapeHtml(r.text)}</div></div>`).join('');
@@ -19,7 +19,7 @@ function rplChatHtml(list, fresh) {
   if (!list || !list.length) return `<div class="m" style="text-align:center;padding:6px 0">${rplL('아직 대화가 없습니다 — 아래에 적고 「회신」', 'Яриа алга — доор бичээд «Хариулах»')}</div>`;
   return list.map(r => { const me = !!r.mine;
     return `<div style="display:flex;justify-content:${me ? 'flex-end' : 'flex-start'};margin-top:6px">` +
-      `<div style="max-width:82%;padding:7px 11px;border-radius:14px;${me ? 'border-bottom-right-radius:4px;background:#dcfce7' : 'border-bottom-left-radius:4px;background:#f3f4f6'}${fresh.has(r.id) ? ';outline:2px solid #f97316' : ''}">` +
+      `<div style="max-width:82%;padding:7px 11px;border-radius:14px;${me ? 'border-bottom-right-radius:4px;background:#112C1A' : 'border-bottom-left-radius:4px;background:#1F1F1F'}${fresh.has(r.id) ? ';outline:2px solid #f97316' : ''}">` +
       (me ? '' : `<div style="font-size:12px;font-weight:700;color:${r.by_boss ? '#b45309' : '#4338ca'}">${escapeHtml(r.by_boss ? rplL('대표', 'Захирал') : r.name)}</div>`) +
       `<div style="white-space:pre-wrap;word-break:break-word">${escapeHtml(r.text)}</div>` +
       `<div class="m" style="font-size:11px;text-align:right">${escapeHtml(String(r.at || '').replace('-', '/').slice(6) || '')}` +
@@ -29,7 +29,7 @@ function rplChatHtml(list, fresh) {
 // kind: 'site' | 'gm', id: 보고 글 id
 function rplBlock(kind, id, list, date, opt) {   // date: kind 'day'(그날 체크한 일) 일 때 · opt.chat: 채팅 모양
   if (opt && opt.chat && id != null && !(typeof state !== 'undefined' && state.viewAs)) {
-    return `<div class="rpl" data-chat="1" data-rk="${kind}" data-rid="${id}" data-sig="${(list || []).map(r => r.id).join(',')}" style="margin-top:6px;border:1px solid #e5e7eb;border-radius:12px;padding:6px 8px;background:#fff">` +
+    return `<div class="rpl" data-chat="1" data-rk="${kind}" data-rid="${id}" data-sig="${(list || []).map(r => r.id).join(',')}" style="margin-top:6px;border:1px solid #2E2E2E;border-radius:12px;padding:6px 8px;background:#171717">` +
       `<div class="rplList" style="max-height:280px;overflow-y:auto">${rplChatHtml(list || [], new Set())}</div>` +
       `<div class="rplForm" style="display:flex;gap:6px;align-items:flex-end;margin-top:6px"><textarea data-notr rows="1" style="flex:1;box-sizing:border-box;border-radius:16px;padding:7px 12px;resize:vertical" placeholder="${rplL('메시지 입력', 'Мессеж бичих')}"></textarea>` +
       `<button type="button" class="save" data-rplsend style="border-radius:16px;white-space:nowrap;margin:0">📨 ${rplL('회신', 'Хариулах')}</button></div><div class="m rplMsg"></div></div>`;
@@ -38,7 +38,7 @@ function rplBlock(kind, id, list, date, opt) {   // date: kind 'day'(그날 체�
   const n = (list || []).length;
   return `<div class="rpl" data-rk="${kind}" data-rid="${id}"${date ? ` data-rdate="${date}"` : ''} data-sig="${(list || []).map(r => r.id).join(',')}" style="margin-top:4px">` +
     `<div class="rplList">${rplListHtml(list)}</div>` +
-    `<button type="button" data-rplopen style="margin-top:5px;border:1px solid #c7d2fe;background:#fff;color:#4338ca;border-radius:14px;padding:3px 12px;font-size:13px;cursor:pointer">💬 ${rplL('답글 달기', 'Хариу бичих')}${n ? ` (${n})` : ''}</button>` +
+    `<button type="button" data-rplopen style="margin-top:5px;border:1px solid #6B5523;background:#171717;color:#F0CD75;border-radius:14px;padding:3px 12px;font-size:13px;cursor:pointer">💬 ${rplL('답글 달기', 'Хариу бичих')}${n ? ` (${n})` : ''}</button>` +
     `<div class="rplForm" style="display:none;margin-top:5px"><textarea data-notr rows="2" style="width:100%;box-sizing:border-box" placeholder="${rplL('답글 / 지시를 적으세요 — 글 쓴 사람에게 알림이 갑니다', 'Хариу бичнэ үү — бичсэн хүнд мэдэгдэл очно')}"></textarea>` +
     `<button type="button" class="save" data-rplsend>📨 ${rplL('보내기', 'Илгээх')}</button> <span class="m rplMsg"></span></div></div>`;
 }

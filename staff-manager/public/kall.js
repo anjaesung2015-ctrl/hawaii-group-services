@@ -103,7 +103,7 @@ function kaB2bHtml(mo, wk, yr, L) {
         `${kaCell(w && w.items.find(i => i.key === it.key), kaGoAttr('kpi', s.site, it.key))}${kaCell(it, kaGoAttr('mkpi', s.site, it.key, lb))}${kaCell(y && y.items.find(i => i.key === it.key), kaGoAttr('ykpi', s.site, it.key, lb))}</tr>`).join('');
   }
   if (!rows) return '';
-  return `<div class="card ka-site" id="kaB2b" style="border-left:4px solid #2563eb"><h3>🤝 B2B</h3>` +
+  return `<div class="card ka-site" id="kaB2b" style="border-left:4px solid #D6AA45"><h3>🤝 B2B</h3>` +
     `<div class="m">${L ? 'Өдрийн тайлангийн B2B мөрийн нийлбэр (автомат)' : '일일보고 B2B 칸 합계 (자동)'}</div>` +
     `<div class="ka-wrap"><table class="ka"><thead><tr><th></th><th>${t('kaWeek')}</th><th>${t('kaMonth')}</th><th>${t('kaYear')}</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
 }

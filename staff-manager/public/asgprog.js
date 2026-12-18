@@ -29,7 +29,7 @@ function apgBadge(it) {
   const icon = s === 'done' ? '✅' : s === 'doing' ? '🔄' : '⬜';
   const pct = s === 'doing' && it.prog_pct != null ? ` ${it.prog_pct}%` : '';
   const over = !it.done && it.due_date && it.due_date < apgToday();
-  const due = it.due_date ? ` <span class="st ${over ? 'bad' : ''}" style="${over ? '' : 'background:#f3f4f6;color:#374151'}">📅 ${over ? apgT('overdue') + ' ' : apgT('due') + ' '}${apgMD(it.due_date)}</span>` : '';
+  const due = it.due_date ? ` <span class="st ${over ? 'bad' : ''}" style="${over ? '' : 'background:#1F1F1F;color:#A4AFC1'}">📅 ${over ? apgT('overdue') + ' ' : apgT('due') + ' '}${apgMD(it.due_date)}</span>` : '';
   return `<span class="st ${cls}">${icon} ${apgT(s)}${pct}</span>${due}`;
 }
 function apgBar(pct, s) {
@@ -47,18 +47,18 @@ function apgLine(it, past) {
     `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">${apgBadge(it)}` +
     (canEdit && s === 'todo' ? `<button class="add" data-apgstart="1" style="width:auto;padding:4px 10px;margin:0">${apgT('start')}</button>` : '') +
     (canEdit ? `<button class="add" data-apgopen="1" style="width:auto;padding:4px 10px;margin:0">${apgT('upd')}</button>` : '') +
-    `<button class="add" data-apglog="1" style="width:auto;padding:4px 10px;margin:0;background:#fff">🕘 ${apgT('log')}</button></div>` +
+    `<button class="add" data-apglog="1" style="width:auto;padding:4px 10px;margin:0;background:#171717">🕘 ${apgT('log')}</button></div>` +
     (s === 'doing' ? apgBar(it.prog_pct, s) : '') +
     (canEdit ? `<div class="apgform" style="display:none;margin-top:6px"><label class="m">${apgT('pct')} <select data-apgpct="1">${pcts}</select></label>` +
-      `<textarea data-apgnote="1" placeholder="${apgT('note')}" style="width:100%;min-height:60px;margin-top:4px;padding:8px;border:1px solid #d1d5db;border-radius:8px;box-sizing:border-box;font-family:inherit"></textarea>` +
+      `<textarea data-apgnote="1" placeholder="${apgT('note')}" style="width:100%;min-height:60px;margin-top:4px;padding:8px;border:1px solid #2E2E2E;border-radius:8px;box-sizing:border-box;font-family:inherit"></textarea>` +
       `<div class="m">${apgT('doneHint')}</div><button class="add" data-apgsave="1" style="margin-top:4px">${apgT('save')}</button><div class="m" data-apgmsg="1"></div></div>` : '') +
     `<div class="apglog" style="display:none;margin-top:6px"></div></div>`;
 }
 function apgLogHtml(logs) {
   if (!logs || !logs.length) return `<div class="m">${apgT('logNone')}</div>`;
-  return logs.map(l => `<div class="m" style="padding:3px 0;border-bottom:1px dashed #e5e7eb"><b>${apgMD(l.at)} ${escapeHtml(String(l.at).slice(11, 16))}</b> ` +
+  return logs.map(l => `<div class="m" style="padding:3px 0;border-bottom:1px dashed #2E2E2E"><b>${apgMD(l.at)} ${escapeHtml(String(l.at).slice(11, 16))}</b> ` +
     `${apgT('k_' + l.kind)}${l.pct != null ? ' ' + l.pct + '%' : ''}${l.name ? ' · ' + escapeHtml(l.name) : ''}` +
-    `${l.note ? `<div style="white-space:pre-wrap;color:#111827">${escapeHtml(l.note)}</div>` : ''}</div>`).join('');
+    `${l.note ? `<div style="white-space:pre-wrap;color:#F0CD75">${escapeHtml(l.note)}</div>` : ''}</div>`).join('');
 }
 async function apgPost(id, body) {
   const r = await api(`/items/${id}/progress`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -97,7 +97,7 @@ function apgBind(root) {
 
 // 지시 보낼 때 마감일 칸
 function apgDueInput() {
-  return `<label class="m" style="flex-basis:100%;margin-top:6px">📅 ${apgT('dueOpt')} <input type="date" class="apgdue" style="padding:4px;border:1px solid #d1d5db;border-radius:6px"></label>`;
+  return `<label class="m" style="flex-basis:100%;margin-top:6px">📅 ${apgT('dueOpt')} <input type="date" class="apgdue" style="padding:4px;border:1px solid #2E2E2E;border-radius:6px"></label>`;
 }
 function apgDueOf(root) { const el = root && root.querySelector('.apgdue'); return el && el.value ? el.value : ''; }
 
@@ -113,17 +113,17 @@ async function apgHomeHtml() {
   const s = d.summary;
   const row = i => {
     const ln = i.last_note;
-    return `<div class="ma ${i.state === 'done' ? 'done' : ''}" style="display:block;padding:8px 0;border-bottom:1px solid #f3f4f6">` +
+    return `<div class="ma ${i.state === 'done' ? 'done' : ''}" style="display:block;padding:8px 0;border-bottom:1px solid #2E2E2E">` +
       `<div class="mahead"><b>${escapeHtml(i.name)}</b> <span class="m">${apgMD(i.item_date)} · ${apgT('dayN', { n: i.days })}${i.by_name ? ' · ' + escapeHtml(i.by_name) + ' ' + apgT('by') : ''}</span></div>` +
       `<div class="matitle">${escapeHtml(i.title || '')}</div>` +
       `<div style="margin-top:4px">${apgBadge(i)}</div>` +
       (i.state === 'doing' ? apgBar(i.prog_pct, i.state) : '') +
       (ln ? `<div class="hm-txt" style="margin-top:4px"><span class="m">${apgT('last')} ${apgMD(ln.at)} ${escapeHtml(String(ln.at).slice(11, 16))}</span> ${escapeHtml(ln.note.length > 300 ? ln.note.slice(0, 300) + '…' : ln.note)}</div>` : '') +
-      `<div data-apg="${i.id}"><button class="add" data-apglog="1" style="width:auto;padding:3px 10px;margin:4px 0 0;background:#fff">🕘 ${apgT('log')}</button><div class="apglog" style="display:none;margin-top:4px"></div></div>` +
+      `<div data-apg="${i.id}"><button class="add" data-apglog="1" style="width:auto;padding:3px 10px;margin:4px 0 0;background:#171717">🕘 ${apgT('log')}</button><div class="apglog" style="display:none;margin-top:4px"></div></div>` +
       `</div>`;
   };
   // 상태 버튼(전체·안 시작·진행중·마무리) — 누르면 그 상태 지시만 전부 보인다 (2026-12-15)
-  const tab = (f, label, n, cls) => `<button type="button" class="st ${cls}" data-apgf="${f}" style="border:2px solid ${f === 'all' ? '#374151' : 'transparent'};cursor:pointer;font-family:inherit${f === 'all' ? ';background:#f3f4f6;color:#374151' : ''}">${label} ${n}</button>`;
+  const tab = (f, label, n, cls) => `<button type="button" class="st ${cls}" data-apgf="${f}" style="border:2px solid ${f === 'all' ? '#374151' : 'transparent'};cursor:pointer;font-family:inherit${f === 'all' ? ';background:#1F1F1F;color:#A4AFC1' : ''}">${label} ${n}</button>`;
   const view = (f, list) => `<div data-apgv="${f}" style="display:none">${list.length ? list.map(row).join('') : `<div class="empty">${apgT('noneF')}</div>`}</div>`;
   return `<div class="card" id="apgCard" style="border:2px solid #fbbf24"><h3>📌 ${apgT('title')}</h3>` +
     `<div style="margin:4px 0;line-height:2.2;display:flex;flex-wrap:wrap;gap:4px">` +
@@ -167,17 +167,17 @@ function apgGraphHtml(items) {
   const listHtml = (p, k) => {
     const l = p.list.filter(i => i.state === k);
     if (!l.length) return '';
-    return `<div class="apgpl" data-apgpl="${p.id || p.name}:${k}" style="display:none;grid-column:1/-1;margin:4px 0 6px;padding:6px 8px;border-left:4px solid ${APG_COL[k]};background:#fff;border-radius:6px">` +
+    return `<div class="apgpl" data-apgpl="${p.id || p.name}:${k}" style="display:none;grid-column:1/-1;margin:4px 0 6px;padding:6px 8px;border-left:4px solid ${APG_COL[k]};background:#171717;border-radius:6px">` +
       `<div style="font-weight:600;margin-bottom:2px">${APG_ICON[k]} ${escapeHtml(p.name)} · ${apgT(k)} ${apgT('cnt', { n: l.length })}</div>` +
-      l.map(i => `<div style="padding:4px 0;border-bottom:1px solid #f3f4f6">` +
+      l.map(i => `<div style="padding:4px 0;border-bottom:1px solid #2E2E2E">` +
         `<div>${escapeHtml(String(i.title || '').split('\n')[0].slice(0, 120))}</div>` +
         `<div class="m">${apgMD(i.item_date)} · ${apgT('dayN', { n: i.days })}${i.due_date ? ` · ${apgT('due')} ${apgMD(i.due_date)}${i.overdue ? ' ⚠' : ''}` : ''}${i.state === 'doing' && i.prog_pct != null ? ` · ${i.prog_pct}%` : ''}</div>` +
-        (i.last_note ? `<div class="m" style="color:#374151">📝 ${escapeHtml(String(i.last_note.note).slice(0, 140))}</div>` : '') +
+        (i.last_note ? `<div class="m" style="color:#A4AFC1">📝 ${escapeHtml(String(i.last_note.note).slice(0, 140))}</div>` : '') +
         `</div>`).join('') +
-      (p.id ? `<a data-hmp="${p.id}" style="display:inline-block;margin-top:4px;color:#2563eb;cursor:pointer;text-decoration:underline">${apgT('goPerson', { name: escapeHtml(p.name) })}</a>` : '') +
+      (p.id ? `<a data-hmp="${p.id}" style="display:inline-block;margin-top:4px;color:#F0CD75;cursor:pointer;text-decoration:underline">${apgT('goPerson', { name: escapeHtml(p.name) })}</a>` : '') +
       `</div>`;
   };
-  return `<details class="apggraph" open style="margin:6px 0;padding:8px;background:#f9fafb;border-radius:8px"><summary style="cursor:pointer;font-weight:600">${apgT('graph')}</summary>` +
+  return `<details class="apggraph" open style="margin:6px 0;padding:8px;background:#181F25;border-radius:8px"><summary style="cursor:pointer;font-weight:600">${apgT('graph')}</summary>` +
     `<div class="m" style="margin-top:4px">${apgT('tapHint')}</div>` +
     `<div style="margin-top:8px">${bar(cnt, 22, '', 'all')}</div>` +
     `<div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px">${legend}</div>` +
@@ -186,7 +186,7 @@ function apgGraphHtml(items) {
     ppl.map(p => {
       const t = p.todo + p.doing + p.done;
       return `<div style="display:grid;grid-template-columns:72px 1fr 34px;gap:6px;align-items:center;margin-top:5px;font-size:13px">` +
-        (p.id ? `<a data-hmp="${p.id}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#2563eb;text-decoration:underline;cursor:pointer">${escapeHtml(p.name)}</a>`
+        (p.id ? `<a data-hmp="${p.id}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#F0CD75;text-decoration:underline;cursor:pointer">${escapeHtml(p.name)}</a>`
           : `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(p.name)}</span>`) +
         `<div><div style="width:${Math.max(12, Math.round(t * 100 / max))}%">${bar(p, 20, p.name + ' · ', p.id || p.name)}</div></div>` +
         `<span class="m" style="text-align:right">${t}</span>` +
