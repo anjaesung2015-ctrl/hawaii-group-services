@@ -38,7 +38,7 @@ CREATE TABLE IF NOT EXISTS member (
   approved_by INTEGER,
   last_seen TEXT
 );
--- 초대 링크: 대표·매니저가 만든다. 한 사람만, 7일 안에. 초대로 가입하면 승인 없이 바로 회원
+-- 초대 링크: 대표·매니저가 만든다. 한 사람만, 7일 안에. 초대로 가입해도 대표·매니저 승인을 받아야 들어온다 (사장님 2026-12-19)
 CREATE TABLE IF NOT EXISTS invite (
   code TEXT PRIMARY KEY,
   note TEXT,
@@ -124,14 +124,13 @@ app.post('/api/join', (req, res) => {
   const inv = req.body.invite ? liveInvite(req.body.invite) : null;
   if (req.body.invite && !inv) return res.status(400).json({ error: 'invite' });
   const ex = db.prepare('SELECT * FROM member WHERE phone=?').get(phone);
-  if (ex && !(inv && ex.status === 'pending')) return res.status(409).json({ error: ex.status === 'pending' ? 'pending' : 'exists' });
-  if (ex) db.prepare('DELETE FROM member WHERE id=?').run(ex.id); // 대기 중이던 사람이 초대를 받으면 새로 바로 가입
+  if (ex) return res.status(409).json({ error: ex.status === 'pending' ? 'pending' : 'exists' });
   const owner = OWNER_PHONES.includes(phone);
   const lang = ['mn', 'ko', 'en'].includes(req.body.lang) ? req.body.lang : null;
-  const t = nowIso(), ok = owner || !!inv;
+  const t = nowIso(), ok = owner;
   const m = db.transaction(() => {
     const r = db.prepare(`INSERT INTO member (name, phone, pin_hash, status, is_admin, is_owner, lang, created_at, approved_at, approved_by)
-      VALUES (?,?,?,?,?,?,?,?,?,?)`).run(name, phone, hashPin(pin), ok ? 'approved' : 'pending', owner ? 1 : 0, owner ? 1 : 0, lang, t, ok ? t : null, inv ? inv.created_by : null);
+      VALUES (?,?,?,?,?,?,?,?,?,?)`).run(name, phone, hashPin(pin), ok ? 'approved' : 'pending', owner ? 1 : 0, owner ? 1 : 0, lang, t, ok ? t : null, null);
     if (inv && db.prepare('UPDATE invite SET used_by=?, used_at=? WHERE code=? AND used_by IS NULL').run(r.lastInsertRowid, t, inv.code).changes !== 1) throw new Error('invite race');
     return getMember(r.lastInsertRowid);
   })();
@@ -170,7 +169,10 @@ function requireAdmin(req, res, next) {
   req.me = m; next();
 }
 app.get('/api/admin/members', requireAdmin, (req, res) => {
-  const all = db.prepare('SELECT * FROM member ORDER BY created_at DESC').all().map(pub);
+  // 초대 링크로 들어온 사람은 승인 대기 목록에 어떤 초대였는지(메모·보낸 사람) 같이 보여 준다
+  const via = {};
+  for (const i of db.prepare('SELECT i.used_by, i.note, m.name FROM invite i LEFT JOIN member m ON m.id = i.created_by WHERE i.used_by IS NOT NULL').all()) via[i.used_by] = [i.note, i.name].filter(Boolean).join(' · ') || '✓';
+  const all = db.prepare('SELECT * FROM member ORDER BY created_at DESC').all().map(m => ({ ...pub(m), invited: via[m.id] || null }));
   res.set('Cache-Control', 'no-store').json({ pending: all.filter(m => m.status === 'pending'), members: all.filter(m => m.status === 'approved') });
 });
 app.post('/api/admin/members/:id/approve', requireAdmin, (req, res) => {

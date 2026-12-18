@@ -459,7 +459,7 @@
       const btns = pending
         ? `<button class="btn small" data-act="mapprove" data-id="${m.id}">${h(u('approve'))}</button><button class="btn ghost small" data-act="mdel" data-id="${m.id}">${h(u(memArm === m.id ? 'confirm_again' : 'reject'))}</button>`
         : `${me.is_owner && !m.is_owner ? `<button class="btn ghost small" data-act="madmin" data-id="${m.id}" data-on="${m.is_admin ? 0 : 1}">${h(u(m.is_admin ? 'unmake_mgr' : 'make_mgr'))}</button>` : ''}${canDel ? `<button class="btn danger small" data-act="mdel" data-id="${m.id}">${h(u(memArm === m.id ? 'confirm_again' : 'remove'))}</button>` : ''}`;
-      return `<div class="card" style="padding:12px;gap:6px"><div class="row between"><div class="grow"><b>${h(m.name)}</b> ${tags}<div class="muted small num">${h(m.phone)} · ${h((m.created_at || '').slice(0, 10))}</div></div></div>${btns ? `<div class="row" style="flex-wrap:wrap">${btns}</div>` : ''}</div>`;
+      return `<div class="card" style="padding:12px;gap:6px"><div class="row between"><div class="grow"><b>${h(m.name)}</b> ${tags}<div class="muted small num">${h(m.phone)} · ${h((m.created_at || '').slice(0, 10))}</div>${pending && m.invited ? `<div class="small" style="color:var(--accent)">🎟️ ${h(u('inv_from', m.invited))}</div>` : ''}</div></div>${btns ? `<div class="row" style="flex-wrap:wrap">${btns}</div>` : ''}</div>`;
     };
     const link = c => `${location.origin}${location.pathname}?invite=${encodeURIComponent(c)}`;
     sheet(`<div class="row between"><h2>👥 ${h(u('admin_t'))}</h2><button class="btn ghost small" data-act="closesheet">${h(u('close'))}</button></div>

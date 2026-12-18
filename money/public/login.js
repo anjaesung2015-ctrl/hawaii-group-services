@@ -21,6 +21,7 @@
   let mode = 'login', msg = '', busy = false;
   // 초대 링크(?invite=코드)로 들어오면 가입 화면 + 승인 없이 바로
   let invite = new URLSearchParams(location.search).get('invite'), inviteState = invite ? 'checking' : null;
+  let signedInAs = null; // 이미 로그인된 폰(대표 등)에서 초대 링크를 열어도 가입 화면을 보여 준다
   const dropInviteFromUrl = () => { try { history.replaceState(history.state, '', location.pathname); } catch {} };
   const errText = e => u(`err_${e}`) || u('err_net');
   function screen() {
@@ -36,7 +37,8 @@
         <button class="btn ghost block" data-mode="login">${h(u('to_login'))}</button></section>`;
     } else if (mode === 'join') {
       const invNote = inviteState === 'ok' ? `<p class="hint" style="border-left:3px solid var(--accent)">🎟️ ${h(u('inv_banner'))}</p>` : inviteState === 'bad' ? `<p class="hint">${h(u('inv_bad'))}</p>` : '';
-      body = `<form class="card" id="authf" autocomplete="on"><h2>${h(u('join_t'))}</h2>${invNote}${inviteState === 'ok' ? '' : `<p class="muted small">${h(u('join_note'))}</p>`}
+      const asNote = signedInAs ? `<div class="hint" style="display:flex;flex-direction:column;gap:6px"><span>${h(u('inv_signed_in', signedInAs))}</span><button type="button" class="btn ghost small" data-back>${h(u('inv_back'))}</button></div>` : '';
+      body = `${asNote}<form class="card" id="authf" autocomplete="on"><h2>${h(u('join_t'))}</h2>${invNote}${inviteState === 'ok' ? '' : `<p class="muted small">${h(u('join_note'))}</p>`}
         <label class="fl">${h(u('f_name'))}<input name="name" maxlength="40" autocomplete="name" required></label>
         <label class="fl">${h(u('f_phone'))}<input name="phone" inputmode="numeric" autocomplete="tel" maxlength="14" required></label>
         <label class="fl">${h(u('f_pin'))}<input name="pin" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password" required></label>
@@ -57,6 +59,7 @@
 
   document.addEventListener('click', e => {
     if (window.ME) return;
+    if (e.target.closest('[data-back]')) { location.replace(location.pathname); return; }
     const l = e.target.closest('[data-lang]'); if (l) { setLang(l.dataset.lang); screen(); return; }
     const m = e.target.closest('[data-mode]'); if (m) { mode = m.dataset.mode; msg = ''; screen(); }
   });
@@ -92,7 +95,8 @@
   });
 
   api('me').then(async r => {
-    if (r.ok) { if (invite) dropInviteFromUrl(); const d = await r.json(); window.ME = d.me; window.PENDING = d.pending; return loadApp(); }
+    if (r.ok && invite) { try { signedInAs = (await r.json()).me.name; } catch { signedInAs = '?'; } }
+    else if (r.ok) { const d = await r.json(); window.ME = d.me; window.PENDING = d.pending; return loadApp(); }
     if (r.status === 403) mode = 'wait';
     if (invite) {
       mode = 'join';

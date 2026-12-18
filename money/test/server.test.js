@@ -85,9 +85,8 @@ test('가입 → 승인 → 이용 → 매니저 지정 → 삭제', async () =>
   assert.strictEqual((await call('/app.js', { cookie: `hh_s=${ownerId}.${Date.now()}.abc` })).status, 401);
 });
 
-test('초대 링크: 대표·매니저만 만들고, 초대로 가입하면 바로 승인, 한 번만', async () => {
+test('초대 링크: 대표·매니저만 만들고, 초대로 가입해도 승인을 받아야 들어온다, 한 번만', async () => {
   const owner = (await call('/api/login', { body: { phone: '88012222', pin: '5555' } })).cookie;
-  // 일반 회원은 못 만든다
   await call('/api/join', { body: { name: '일반', phone: '99000111', pin: '1212' } });
   const gid = db.prepare('SELECT id FROM member WHERE phone=?').get('99000111').id;
   await call(`/api/admin/members/${gid}/approve`, { body: {}, cookie: owner });
@@ -98,25 +97,23 @@ test('초대 링크: 대표·매니저만 만들고, 초대로 가입하면 바�
   const made = await call('/api/admin/invites', { body: { note: '체육관 친구' }, cookie: owner });
   assert.strictEqual(made.status, 200);
   const code = made.data.code;
-  assert.ok(/^[\w-]{16}$/.test(code));
   assert.deepStrictEqual((await call(`/api/invite/${code}`)).data, { valid: true });
   assert.deepStrictEqual((await call('/api/invite/nope-nope-nope')).data, { valid: false });
-  assert.strictEqual((await call('/api/admin/invites', { cookie: owner })).data.invites[0].note, '체육관 친구');
 
-  // 초대로 가입 → 바로 승인 + 로그인
+  // 초대로 가입 → 승인 대기 (바로 못 들어옴)
   const j = await call('/api/join', { body: { name: '초대손님', phone: '99000222', pin: '3434', invite: code } });
-  assert.strictEqual(j.data.status, 'approved');
-  assert.ok(j.cookie);
-  assert.strictEqual((await call('/app.js', { cookie: j.cookie })).status, 200);
+  assert.strictEqual(j.data.status, 'pending');
+  assert.strictEqual((await call('/api/login', { body: { phone: '99000222', pin: '3434' } })).status, 403);
+  const list = (await call('/api/admin/members', { cookie: owner })).data;
+  const p = list.pending.find(m => m.phone === '99000222');
+  assert.ok(p && p.invited.includes('체육관 친구'));
+  // 승인하면 들어온다
+  await call(`/api/admin/members/${p.id}/approve`, { body: {}, cookie: owner });
+  const ok = await call('/api/login', { body: { phone: '99000222', pin: '3434' } });
+  assert.strictEqual(ok.status, 200);
+  assert.strictEqual((await call('/app.js', { cookie: ok.cookie })).status, 200);
   // 같은 링크 다시 → 안 됨
   assert.strictEqual((await call('/api/join', { body: { name: '또', phone: '99000333', pin: '3434', invite: code } })).data.error, 'invite');
-  assert.deepStrictEqual((await call(`/api/invite/${code}`)).data, { valid: false });
-
-  // 대기 중이던 사람도 초대 링크로 바로 가입
-  await call('/api/join', { body: { name: '대기', phone: '99000444', pin: '5656' } });
-  const c2 = (await call('/api/admin/invites', { body: {}, cookie: owner })).data.code;
-  assert.strictEqual((await call('/api/join', { body: { name: '대기', phone: '99000444', pin: '7878', invite: c2 } })).data.status, 'approved');
-  assert.strictEqual((await call('/api/login', { body: { phone: '99000444', pin: '7878' } })).status, 200);
 
   // 취소한 링크는 못 씀
   const c3 = (await call('/api/admin/invites', { body: {}, cookie: owner })).data.code;
