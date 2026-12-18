@@ -154,7 +154,8 @@ test('대표가 추가한 건 매니저가 못 뺀다 (월간·주간·일일), 
       const r = await call('DELETE', `${url}/${boss}`, G);
       assert.strictEqual(r.status, 403, url);
       assert.strictEqual((await r.json()).error, 'boss_added');
-      assert.strictEqual((await call('DELETE', `${url}/${mine}`, G)).status, 200, url);
+      // 주간은 매니저 자기 것도 승인 요청으로만 (2026-12-18)
+      assert.strictEqual((await call('DELETE', `${url}/${mine}`, G)).status, url === '/weekly/custom' ? 403 : 200, url);
       assert.strictEqual((await call('DELETE', `${url}/${boss}`, B)).status, 200, url);
     }
     // 화면용 표시

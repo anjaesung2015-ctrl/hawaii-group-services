@@ -120,8 +120,11 @@ test('주간 추가 KPI도 같다 — 대표 추가는 승인 요청, 승인하�
     await call('POST', `/kpi-req/${d.id}/decide`, B, { ok: true });
     assert.strictEqual(db.prepare("SELECT is_active FROM report_weekly_custom WHERE id=?").get(w).is_active, 0);
 
+    // 매니저가 추가한 주간 KPI도 승인 요청 (2026-12-18 대표 "둘 다")
     const mine = (await (await call('POST', '/weekly/custom', G, { site: '피트니스', name: '체험', target: 2 })).json()).key.slice(1);
-    assert.ok((await (await call('POST', '/kpi-req', G, { kind: 'week', id: mine, action: 'del' })).json()).applied);
-    assert.strictEqual((await call('POST', '/kpi-req', ck(ids.tol), { kind: 'week', id: mine, action: 'edit', name: 'z' })).status, 404);   // 이미 빠짐
+    const m = await (await call('POST', '/kpi-req', G, { kind: 'week', id: mine, action: 'del' })).json();
+    assert.ok(m.requested && !m.applied);
+    assert.strictEqual(db.prepare("SELECT is_active FROM report_weekly_custom WHERE id=?").get(Number(mine)).is_active, 1);
+    assert.ok((await (await call('POST', '/kpi-req', B, { kind: 'week', id: mine, action: 'edit', name: '체험 수업' })).json()).applied);   // 대표는 바로
   });
 });

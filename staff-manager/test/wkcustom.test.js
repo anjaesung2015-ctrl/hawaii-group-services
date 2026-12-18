@@ -45,7 +45,8 @@ test('매니저는 자기 사업장만 추가·빼기 / 빼면 새 주엔 안 �
     assert.strictEqual((await call('POST', '/weekly/custom', ck(ids.guen), { site: '센터', name: 'a' })).status, 403);
     const own = (await (await call('POST', '/weekly/custom', ck(ids.tol), { site: '센터', name: '레슨' })).json()).key;
     assert.strictEqual((await call('DELETE', `/weekly/custom/${own.slice(1)}`, ck(ids.guen))).status, 403);
-    assert.strictEqual((await call('DELETE', `/weekly/custom/${own.slice(1)}`, ck(ids.tol))).status, 200);
+    assert.strictEqual((await call('DELETE', `/weekly/custom/${own.slice(1)}`, ck(ids.tol))).status, 403);   // 자기 것도 승인 요청으로 (2026-12-18)
+    assert.strictEqual((await call('DELETE', `/weekly/custom/${own.slice(1)}`, B)).status, 200);
     assert.strictEqual((await call('POST', '/weekly/custom', B, { site: '센터', name: '' })).status, 400);
     const { key } = await (await call('POST', '/weekly/custom', B, { site: '센터', name: '대관', dir: 'up' })).json();
     await call('PUT', '/weekly', ck(ids.tol), { week: '2026-11-30', custom: { [key]: { target: 5, actual: 6 } } });
@@ -63,7 +64,7 @@ test('화면: 매니저는 입력칸, 대표는 보기+빼기+추가 칸', () =>
   const c = [{ key: 'w1', id: 1, name: 'PT', unit: '건', dir: 'up', target: 10, actual: 9, rate: 90, status: 'warn' }];
   ctx.state.isBoss = false; ctx.state.managerSite = '센터';
   const m = rows(c, true);
-  assert.ok(m.includes('data-ck="w1"') && m.includes('data-cf="target"') && m.includes('data-wkdel'));
+  assert.ok(m.includes('data-ck="w1"') && m.includes('data-cf="target"') && !m.includes('data-wkdel') && m.includes('data-krq="week:1"') && m.includes('data-boss="1"'));   // 매니저는 ✎ → 승인 요청 (2026-12-18)
   assert.ok(vm.runInContext('wkAddHtml', ctx)('센터').includes('data-wkadd'));   // 매니저도 추가
   ctx.state.managerSite = null;
   ctx.state.isBoss = true;

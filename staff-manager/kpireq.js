@@ -122,7 +122,8 @@ module.exports = function mountKpiReq(router, db, { bizToday, whoSees, notify, b
       if (c.error) return res.status(400).json({ error: c.error });
       d = c.d;
     }
-    if (req.rsess.isBoss || !it.by_boss) {
+    // 주간 추가 KPI는 매니저가 추가한 것도 늘 승인 (2026-12-18 대표 "둘 다")
+    if (req.rsess.isBoss || (!it.by_boss && kind !== 'week')) {
       apply(kind, it.id, action, d);
       return res.json({ ok: true, applied: true });
     }

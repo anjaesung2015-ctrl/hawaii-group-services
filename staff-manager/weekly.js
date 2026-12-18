@@ -282,7 +282,8 @@ module.exports = function mountWeekly(router, db, { bizToday, notify, bossRowId,
     const c = db.prepare("SELECT id, site, by_boss FROM report_weekly_custom WHERE id=?").get(Number(req.params.id));
     if (!c) return res.status(404).json({ error: 'not_found' });
     if (!daily.whoSees(req).includes(c.site)) return res.status(403).json({ error: 'forbidden' });
-    if (c.by_boss && !req.rsess.isBoss) return res.status(403).json({ error: 'boss_added' });
+    // 매니저는 바로 못 지우고 ✎ 수정 → 삭제 요청(대표 승인, kpireq.js) — 2026-12-18 대표 "주간도 둘 다 승인"
+    if (!req.rsess.isBoss) return res.status(403).json({ error: c.by_boss ? 'boss_added' : 'need_approval' });
     db.prepare("UPDATE report_weekly_custom SET is_active=0 WHERE id=?").run(c.id);
     res.json({ ok: true });
   });
