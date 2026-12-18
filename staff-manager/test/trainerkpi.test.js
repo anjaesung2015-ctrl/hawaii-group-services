@@ -31,7 +31,7 @@ test('트레이너 KPI: 본인 입력·저장·달성률, 연간 항목은 해 �
     assert.strictEqual(await acc(ck(ids.guen, '구엔')), 'view');
     assert.strictEqual(await acc(ck(ids.miga, '미가')), 'view');
     assert.strictEqual(await acc(ck(0, '', true)), 'view');
-    assert.strictEqual(await acc(ck(ids.tol, '톨가')), null);
+    assert.strictEqual(await acc(ck(ids.tol, '톨가')), 'view');   // 센터 매니저 = 레슨 KPI 보기 (2026-12-18)
     assert.strictEqual(await acc(ck(ids.rec, '가나')), null);
     // 저장
     const r = await call('PUT', '/trainer-kpi', T1, { month: '2026-12', items: [
@@ -66,7 +66,8 @@ test('트레이너 KPI: 본인 입력·저장·달성률, 연간 항목은 해 �
       assert.strictEqual((await call('PUT', '/trainer-kpi', v, { month: '2026-12', items: [] })).status, 403);
     }
     // 못 보는 사람
-    for (const v of [ck(ids.tol, '톨가'), ck(ids.rec, '가나'), ck(ids.cnt, '카운터')])
+    assert.deepStrictEqual((await (await call('GET', '/trainer-kpi?month=2026-12', ck(ids.tol, '톨가'))).json()).trainers, []);   // 코치 없으면 빈 목록, PT 는 안 보임
+    for (const v of [ck(ids.rec, '가나'), ck(ids.cnt, '카운터')])
       assert.strictEqual((await call('GET', '/trainer-kpi?month=2026-12', v)).status, 403);
     // 고칠 수 있는 달: 지난달~다음 달, 숫자 오류
     assert.strictEqual((await call('PUT', '/trainer-kpi', T1, { month: '2027-01', items: [{ key: 'pt_members', target: 25 }] })).status, 200);

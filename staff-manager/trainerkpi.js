@@ -18,6 +18,24 @@ const KPIS = [
     hint: '체험 수업이나 상담 뒤 PT를 등록한 사람 수', hint_mn: 'Туршилтын хичээл, зөвлөгөөний дараа PT бүртгүүлсэн хүн' },
 ];
 
+// 센터 레슨 KPI — 직무 역할이 '코치'(센터-코치)인 직원이 본인 것을 입력 (2026-12-18 대표: "센터에 레슨 KPI는 따로, 적승 선생님이 관리")
+//   보기: 대표·관리자, 총매니저, 센터 매니저 (피트니스 매니저는 PT 만)
+const LESSON_KPIS = [
+  { key: 'ls_year', scope: 'year', unit: '명', name: '연간 레슨 회원', name_mn: 'Жилийн хичээлийн гишүүн',
+    hint: '올해 레슨을 받은 회원 수 (1월부터 누적). 목표는 1년 목표', hint_mn: 'Энэ жил хичээл авсан гишүүд (1-р сараас хуримтлал). Зорилт нь жилийн зорилт' },
+  { key: 'ls_members', scope: 'month', unit: '명', name: '이번 달 레슨 회원', name_mn: 'Энэ сарын хичээлийн гишүүн',
+    hint: '이번 달 레슨을 받은 회원 수', hint_mn: 'Энэ сард хичээл авсан гишүүд' },
+  { key: 'ls_sales', scope: 'month', unit: '₮', name: '이번 달 레슨 매출', name_mn: 'Энэ сарын хичээлийн орлого',
+    hint: '이번 달 레슨으로 받은 돈 합계 (투그릭)', hint_mn: 'Энэ сард хичээлээс авсан мөнгө (төгрөг)' },
+  { key: 'ls_sessions', scope: 'month', unit: '회', name: '이번 달 레슨 횟수', name_mn: 'Энэ сарын хичээлийн тоо',
+    hint: '이번 달 진행한 레슨 수 (개인·그룹 합계)', hint_mn: 'Энэ сард орсон хичээлийн тоо (ганцаарчилсан, бүлгийн нийт)' },
+  { key: 'ls_renew', scope: 'month', unit: '명', name: '레슨 재등록', name_mn: 'Хичээлийн дахин бүртгэл',
+    hint: '레슨이 끝난 뒤 다시 등록한 회원 수', hint_mn: 'Хичээл дуусаад дахин бүртгүүлсэн гишүүд' },
+  { key: 'ls_trial', scope: 'month', unit: '명', name: '체험 레슨 후 등록', name_mn: 'Туршилтын хичээлийн дараа бүртгүүлсэн',
+    hint: '체험 레슨이나 상담 뒤 레슨을 등록한 사람 수', hint_mn: 'Туршилтын хичээл, зөвлөгөөний дараа бүртгүүлсэн хүн' },
+];
+const SETS = { pt: KPIS, lesson: LESSON_KPIS };
+
 function toNum(v) {
   if (v === '' || v == null) return null;
   const n = Number(String(v).replace(/[,\s₮%]/g, ''));
@@ -59,7 +77,16 @@ module.exports = function mountTrainerKpi(router, db, { bizToday, chk, daily }) 
     .map(l => { let d = {}; try { d = JSON.parse(l.data) || {}; } catch (e) { /* 깨진 값 */ } return { id: l.id, at: String(l.at || '').slice(5, 16), by: u.name, data: d }; });
   const valsOf = (sid, month) => new Map(db.prepare("SELECT period, kpi, target, actual FROM report_trainer_kpi WHERE staff_id=? AND period IN (?, ?)")
     .all(sid, month, month.slice(0, 4)).map(r => [r.period + '|' + r.kpi, r]));
-  const isTrainerJob = job => { const j = chk.job(job); return !!j && j.role === '트레이너'; };
+  // 'pt' = 피트니스 트레이너, 'lesson' = 센터 코치, null = 대상 아님
+  const kindOf = job => { const j = chk.job(job); return !j ? null : j.role === '트레이너' ? 'pt' : j.role === '코치' ? 'lesson' : null; };
+  const isTrainerJob = job => !!kindOf(job);
+  // 보는 사람이 볼 수 있는 종류: 대표·총매니저 = 둘 다, 피트니스 매니저 = PT, 센터 매니저 = 레슨
+  function kindsFor(sess) {
+    if (!sess) return [];
+    if (sess.isBoss) return ['pt', 'lesson'];
+    const ms = daily.managerSite(Number(sess.staff_id));
+    return ms === '전체' ? ['pt', 'lesson'] : ms === '피트니스' ? ['pt'] : ms === '센터' ? ['lesson'] : [];
+  }
   // 'edit' = 본인 입력(트레이너), 'view' = 전체 보기, null = 탭 없음
   function accessOf(sess) {
     if (!sess) return null;
@@ -68,8 +95,7 @@ module.exports = function mountTrainerKpi(router, db, { bizToday, chk, daily }) 
     const u = db.prepare("SELECT job FROM report_users WHERE id=? AND is_active=1 AND role='staff'").get(sid);
     if (!u) return null;
     if (isTrainerJob(u.job)) return 'edit';
-    const ms = daily.managerSite(sid);
-    return (ms === '피트니스' || ms === '전체') ? 'view' : null;
+    return kindsFor(sess).length ? 'view' : null;
   }
 
   const isMonth = s => /^\d{4}-\d{2}$/.test(String(s || ''));
@@ -79,17 +105,20 @@ module.exports = function mountTrainerKpi(router, db, { bizToday, chk, daily }) 
     const rows = db.prepare("SELECT period, kpi, target, actual, updated_at FROM report_trainer_kpi WHERE staff_id=? AND period IN (?, ?)")
       .all(u.id, month, month.slice(0, 4));
     let last = null;
-    const items = KPIS.map(k => {
+    const kind = kindOf(u.job) || 'pt';
+    const items = SETS[kind].map(k => {
       const r = rows.find(x => x.kpi === k.key && x.period === periodOf(k, month));
       if (r && r.updated_at && (!last || r.updated_at > last)) last = r.updated_at;
       const target = r ? r.target : null, actual = r ? r.actual : null, rate = rateOf(target, actual);
       return { ...k, target, actual, rate, status: statusOf(rate) };
     });
-    return { staff_id: u.id, name: u.name, job: u.job, updated_at: last, items, log: tlogOf(u, month) };
+    return { staff_id: u.id, name: u.name, job: u.job, kind, updated_at: last, items, log: tlogOf(u, month) };
   }
-  function trainers() {
+  function trainers(kinds) {
+    const ks = kinds || ['pt', 'lesson'];
     return db.prepare("SELECT id, name, job FROM report_users WHERE is_active=1 AND role='staff' AND job IS NOT NULL ORDER BY id").all()
-      .filter(u => isTrainerJob(u.job));
+      .filter(u => ks.includes(kindOf(u.job)))
+      .sort((a, b) => (kindOf(a.job) === 'pt' ? 0 : 1) - (kindOf(b.job) === 'pt' ? 0 : 1));   // PT 먼저, 레슨 다음
   }
 
   router.get('/trainer-kpi', (req, res) => {
@@ -99,7 +128,7 @@ module.exports = function mountTrainerKpi(router, db, { bizToday, chk, daily }) 
     if (!isMonth(month)) return res.status(400).json({ error: 'bad_month' });
     const list = access === 'edit'
       ? [db.prepare("SELECT id, name, job FROM report_users WHERE id=?").get(Number(req.rsess.staff_id))]
-      : trainers();
+      : trainers(kindsFor(req.rsess));
     const cur = bizToday().slice(0, 7);
     res.json({ month, access, editable: access === 'edit' && month >= addMonths(cur, -1) && month <= addMonths(cur, 1),
       trainers: list.map(u => card(u, month)) });
@@ -113,15 +142,16 @@ module.exports = function mountTrainerKpi(router, db, { bizToday, chk, daily }) 
     if (!isMonth(month)) return res.status(400).json({ error: 'bad_month' });
     const cur = bizToday().slice(0, 7);
     if (month < addMonths(cur, -1) || month > addMonths(cur, 1)) return res.status(403).json({ error: 'past_locked' });
+    const sid = Number(req.rsess.staff_id);
+    const SET = SETS[kindOf((db.prepare("SELECT job FROM report_users WHERE id=?").get(sid) || {}).job) || 'pt'];
     const vals = [];
     for (const it of Array.isArray(b.items) ? b.items : []) {
-      const k = KPIS.find(x => x.key === it?.key);
+      const k = SET.find(x => x.key === it?.key);
       if (!k) return res.status(400).json({ error: 'bad_kpi', key: it?.key });
       const target = toNum(it.target), actual = toNum(it.actual);
       if (target === undefined || actual === undefined) return res.status(400).json({ error: 'bad_number', key: k.key });
       vals.push([periodOf(k, month), k.key, target, actual]);
     }
-    const sid = Number(req.rsess.staff_id);
     const up = db.prepare(`INSERT INTO report_trainer_kpi (staff_id, period, kpi, target, actual) VALUES (?,?,?,?,?)
       ON CONFLICT(staff_id, period, kpi) DO UPDATE SET target=excluded.target, actual=excluded.actual, updated_at=datetime('now','localtime')`);
     const del = db.prepare("DELETE FROM report_trainer_kpi WHERE staff_id=? AND period=? AND kpi=?");
@@ -133,7 +163,7 @@ module.exports = function mountTrainerKpi(router, db, { bizToday, chk, daily }) 
     })();
     const after = valsOf(sid, month);
     const kpis = {};
-    for (const k of KPIS) {
+    for (const k of SET) {
       const id = periodOf(k, month) + '|' + k.key;
       const o = before.get(id) || {}, n = after.get(id) || {};
       if ((o.target ?? null) !== (n.target ?? null) || (o.actual ?? null) !== (n.actual ?? null)) kpis[k.key] = { target: n.target ?? null, actual: n.actual ?? null };
@@ -143,6 +173,7 @@ module.exports = function mountTrainerKpi(router, db, { bizToday, chk, daily }) 
     res.json({ ok: true, month, card: card(me, month) });
   });
 
-  return { accessOf, KPIS };
+  return { accessOf, KPIS, LESSON_KPIS };
 };
 module.exports.KPIS = KPIS;
+module.exports.LESSON_KPIS = LESSON_KPIS;

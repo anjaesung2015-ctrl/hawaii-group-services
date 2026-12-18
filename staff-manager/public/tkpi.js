@@ -35,11 +35,19 @@ function tkCardHtml(c, edit, year) {
   const done = c.items.filter(i => i.rate != null);
   const avg = done.length ? Math.round(done.reduce((a, i) => a + Math.min(i.rate, 150), 0) / done.length) : null;
   const upd = c.updated_at ? t('tkUpdated', { at: escapeHtml(c.updated_at.slice(5, 16).replace('-', '/')) }) : t('tkNotYet');
-  return `<div class="card rep mk tk" data-tkcard="${c.staff_id}"><h3>🏋️ ${escapeHtml(c.name)}</h3>
+  return `<div class="card rep mk tk" data-tkcard="${c.staff_id}"><h3>${c.kind === 'lesson' ? '🎾' : '🏋️'} ${escapeHtml(c.name)}${c.kind === 'lesson' ? ` <span class="tag">${t('tkLessonTag')}</span>` : ''}</h3>
     <div class="m">${upd}${avg != null ? ` · ${t('tkAvg', { v: avg })}` : ''}</div>
     ${c.items.map(it => tkRowHtml(it, edit, year)).join('')}
     ${edit ? `<button class="save" data-tksave>${t('mkSave')}</button>` : ''}
     <div class="m svmsg" id="tkMsg"></div>${wkLogHtml(c)}</div>`;   // 저장된 것 (2026-12-07)
+}
+
+// 제목: PT 만 = 트레이너 KPI, 레슨 만 = 센터 레슨 KPI, 섞이면 둘 다 (2026-12-18)
+function tkHeadOf(list) {
+  const ks = new Set((list || []).map(c => c.kind || 'pt'));
+  if (ks.size === 1 && ks.has('lesson')) return '🎾 ' + t('tkTitleLesson');
+  if (ks.size === 2) return '🏋️ ' + t('tkTitle') + ' · 🎾 ' + t('tkTitleLesson');
+  return '🏋️ ' + t('tkTitle');
 }
 
 async function renderTKpi() {
@@ -55,7 +63,7 @@ async function renderTKpi() {
   const edit = d.access === 'edit' && d.editable;
   const head = `<div class="daybar${past ? ' past' : ''}"><button data-tkm="-1">‹</button><span>${t('mkMonth', { y, m })}</span><button data-tkm="1">›</button>` +
     (past ? `<button class="back" data-tkm="0">${t('mkThisMonth')}</button>` : '') + `</div>` +
-    `<div class="card"><b>🏋️ ${t('tkTitle')}</b><div class="m" style="margin-top:4px">${t(d.access === 'edit' ? 'tkHintEdit' : 'tkHintView')}</div>` +
+    `<div class="card"><b>${tkHeadOf(d.trainers)}</b><div class="m" style="margin-top:4px">${t(d.access === 'edit' ? 'tkHintEdit' : 'tkHintView')}</div>` +
     (d.access === 'edit' && !d.editable ? `<div class="hint">🔒 ${t('tkLocked')}</div>` : '') + `</div>`;
   el.innerHTML = head + (d.trainers.length ? d.trainers.map(c => tkCardHtml(c, edit, y)).join('') : `<div class="empty">${t('tkNone')}</div>`);
 
