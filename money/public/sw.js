@@ -1,6 +1,6 @@
-// 화면 파일만 캐시(오프라인일 때 앱 껍데기라도 뜨게). api는 절대 캐시하지 않는다.
-const CACHE = 'secretary-v2';
-const SHELL = ['./', 'index.html', 'manifest.json', 'icon-192.png', 'icon.svg'];
+// 화면 파일만 캐시(체육관 와이파이가 끊겨도 앱이 뜨게). 네트워크 먼저, 안 되면 캐시.
+const CACHE = 'workout-v3';
+const SHELL = ['./', 'index.html', 'data.js', 'logic.js', 'app.js', 'figures.js', 'i18n/ko.js', 'i18n/mn.js', 'i18n/en.js', 'manifest.json', 'icon-192.png', 'icon.svg'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));

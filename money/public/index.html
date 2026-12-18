@@ -3,605 +3,188 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>나의 비서</title>
-<meta name="theme-color" content="#1F5C4D">
+<title>나의 운동</title>
+<meta name="theme-color" content="#1B1F24">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="비서">
+<meta name="apple-mobile-web-app-title" content="나의 운동">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap">
 <style>
-/* Layout: phone-width column — header, 4 tabs, today's checklist grouped by period, staff cards, learning log, plan editor; sheets slide up from bottom */
+/* Layout: phone column — header, one of 5 views (오늘/프로그램/운동법/식단/기록), fixed bottom tab bar; workout runs as a full-screen layer with a rest timer bar */
 :root {
-  --bg: #F3F5F4; --surface: #FFFFFF; --ink: #17201D; --muted: #66736E; --line: #DDE3E0;
-  --accent: #1F5C4D; --accent-ink: #FFFFFF; --soft: #E3EEEA; --warn: #B45309; --warn-bg: #FEF3C7; --bad: #C2452D;
+  --bg: #F4F3F1; --surface: #FFFFFF; --ink: #1B1F24; --muted: #6B7078; --line: #E2E0DC;
+  --accent: #D9480F; --accent-ink: #FFFFFF; --soft: #FBE9E1; --ok: #2F7D4F; --ok-bg: #E3F2E8; --warn: #9A5B00; --warn-bg: #FFF1D6;
   --sans: "IBM Plex Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+  --nav: 62px;
 }
 @media (prefers-color-scheme: dark) { :root {
-  --bg: #111614; --surface: #1A211E; --ink: #E7EEEB; --muted: #94A39D; --line: #2B3531;
-  --accent: #6FC2A9; --accent-ink: #0E1A16; --soft: #213029; --warn: #FBBF24; --warn-bg: #3A2F12; --bad: #F08A72; color-scheme: dark } }
+  --bg: #121416; --surface: #1C1F23; --ink: #ECEDEE; --muted: #9BA1A8; --line: #2C3036;
+  --accent: #FF7A45; --accent-ink: #1B0E08; --soft: #33231C; --ok: #6CCB8F; --ok-bg: #1B2E22; --warn: #F2B84B; --warn-bg: #33290F; color-scheme: dark } }
 * { box-sizing: border-box }
 html { -webkit-text-size-adjust: 100% }
 body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--sans); font-size: 15px; line-height: 1.5;
-  padding: calc(12px + env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) calc(40px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)) }
+  padding: calc(12px + env(safe-area-inset-top, 0px)) 16px calc(var(--nav) + 24px + env(safe-area-inset-bottom, 0px)) }
 [hidden] { display: none !important }
-.wrap { max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px }
+.wrap { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px }
 .num { font-family: var(--mono); font-variant-numeric: tabular-nums }
 button { font: inherit; color: inherit; cursor: pointer }
-button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+input, select { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; width: 100%; min-width: 0 }
+h2 { font-size: 17px; margin: 0 }
+h3 { font-size: 15px; margin: 0 }
+p { margin: 0 }
+.muted { color: var(--muted) }
+.small { font-size: 13px }
 
-header { display: flex; align-items: center; justify-content: space-between; gap: 8px }
-header h1 { font-size: 18px; margin: 0; font-weight: 700 }
-header .d { font-size: 13px; color: var(--muted) }
-.menu-btn { background: none; border: 0; width: 38px; height: 38px; border-radius: 50%; font-size: 20px; color: var(--muted) }
-.menu-btn:hover { background: var(--soft) }
+header.top { display: flex; align-items: center; justify-content: space-between }
+header.top h1 { font-size: 19px; margin: 0; font-weight: 700; letter-spacing: -.2px }
+header.top .d { font-size: 13px; color: var(--muted) }
+.icon-btn { background: none; border: 0; width: 40px; height: 40px; border-radius: 50%; font-size: 20px; color: var(--muted); display: grid; place-items: center }
+.icon-btn:hover { background: var(--soft) }
 
-.tabs { display: grid; grid-template-columns: repeat(5, 1fr); background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 4px; gap: 4px; position: sticky; top: 6px; z-index: 5 }
-.tabs button { border: 0; background: none; border-radius: 9px; padding: 8px 4px; font-weight: 600; color: var(--muted); font-size: 14px }
-.tabs button[aria-selected="true"] { background: var(--accent); color: var(--accent-ink) }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 10px }
+.card.hero { background: var(--ink); color: var(--bg); border: 0 }
+.card.hero .muted { color: color-mix(in srgb, var(--bg) 65%, transparent) }
+.row { display: flex; align-items: center; gap: 8px }
+.row.between { justify-content: space-between }
+.grow { flex: 1; min-width: 0 }
+.tag { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--soft); color: var(--accent); white-space: nowrap }
+.tag.ok { background: var(--ok-bg); color: var(--ok) }
+.tag.warn { background: var(--warn-bg); color: var(--warn) }
+.tag.gray { background: var(--bg); color: var(--muted) }
 
-.slip { background: var(--accent); color: var(--accent-ink); border-radius: 16px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px }
-.slip .lbl { font-size: 12px; opacity: .85 }
-.slip .big { font-size: 26px; font-weight: 600; line-height: 1.1 }
-.slip .prog { height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--accent-ink) 25%, transparent); overflow: hidden }
-.slip .prog i { display: block; height: 100%; background: var(--accent-ink); border-radius: 4px; transition: width .3s }
-.slip .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; border-top: 1px solid color-mix(in srgb, var(--accent-ink) 25%, transparent); padding-top: 10px; font-size: 13px }
-.slip .row b { font-size: 16px; display: block }
-.quote { font-size: 13px; opacity: .9; font-style: italic }
-
-.alert { background: var(--warn-bg); color: var(--warn); border-radius: 12px; padding: 10px 12px; font-size: 14px }
-.alert b { color: inherit }
-.alert .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px }
-.alert .chips button { border: 1px solid currentColor; background: none; border-radius: 99px; padding: 3px 10px; font-size: 13px; color: inherit }
-.alert .chips a.btnlink { border: 1px solid currentColor; border-radius: 99px; padding: 3px 10px; font-size: 13px; color: inherit; text-decoration: none }
-
-section h2 { font-size: 13px; color: var(--muted); font-weight: 600; margin: 6px 2px 8px; display: flex; justify-content: space-between }
-.card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden }
-.it { display: grid; grid-template-columns: 34px 1fr; gap: 6px; padding: 11px 12px 11px 8px; border-top: 1px solid var(--line); align-items: start }
-.card > .it:first-child { border-top: 0 }
-.ck { width: 28px; height: 28px; border-radius: 8px; border: 2px solid var(--line); background: var(--bg); display: grid; place-items: center; font-size: 16px; color: var(--accent-ink); padding: 0 }
-.it.done .ck { background: var(--accent); border-color: var(--accent) }
-.it .t { background: none; border: 0; padding: 3px 0 0; text-align: left; width: 100%; overflow-wrap: anywhere }
-.it.done .t > span:first-child { color: var(--muted); text-decoration: line-through }
-.tag { display: inline-block; font-size: 11px; padding: 0 7px; border-radius: 99px; background: var(--soft); color: var(--muted); margin-left: 6px; vertical-align: 1px; text-decoration: none }
-.tag.late { background: var(--warn-bg); color: var(--warn) }
-.tag.pick { background: var(--accent); color: var(--accent-ink) }
-.why { grid-column: 2; font-size: 13px; color: var(--muted); line-height: 1.6; padding-bottom: 2px }
-.why p { margin: 4px 0 }
-.why b { color: var(--ink); font-weight: 600 }
-.why .note { color: var(--accent) }
-.sub { font-size: 12px; color: var(--muted) }
-.sub.bad { color: var(--bad) }
-
-.addrow { display: flex; gap: 6px; padding: 10px 12px; border-top: 1px solid var(--line) }
-.addrow input { flex: 1; min-width: 0 }
-input, select, textarea { font: inherit; font-size: 15px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px }
-textarea { width: 100%; min-height: 84px; resize: vertical }
-.btn { border: 0; background: var(--accent); color: var(--accent-ink); border-radius: 10px; padding: 9px 14px; font-weight: 600; white-space: nowrap }
+.btn { border: 0; border-radius: 12px; padding: 12px 16px; font-weight: 600; background: var(--accent); color: var(--accent-ink); text-align: center }
+.btn.block { width: 100% }
 .btn.ghost { background: var(--bg); color: var(--ink); border: 1px solid var(--line) }
-.btn.del { background: none; color: var(--bad); border: 1px solid color-mix(in srgb, var(--bad) 40%, transparent) }
-.btn:disabled { opacity: .5 }
-.x { background: none; border: 0; color: var(--muted); font-size: 16px; padding: 2px 6px }
+.btn.small { padding: 7px 12px; font-size: 14px; border-radius: 10px }
+.btn.danger { background: none; color: #C2452D; border: 1px solid currentColor }
+.link { background: none; border: 0; color: var(--accent); padding: 0; font-weight: 600 }
 
-.person { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; padding: 12px 14px; border-top: 1px solid var(--line); background: none; border-left: 0; border-right: 0; border-bottom: 0; width: 100%; text-align: left }
-.card > .person:first-child { border-top: 0 }
-.person .nm { font-weight: 600 }
-.person .nm .tag { font-weight: 400 }
-.person .r { text-align: right; font-size: 12px; color: var(--muted) }
-.person .r .bad { color: var(--warn); font-weight: 600 }
-.person .goal { grid-column: 1 / -1; font-size: 13px; color: var(--muted) }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px }
+.stat { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px }
+.hero .stats .stat { background: color-mix(in srgb, var(--bg) 10%, transparent); border: 0 }
+.stat b { display: block; font-size: 20px; font-family: var(--mono) }
+.stat span { font-size: 12px; color: var(--muted) }
+.hero .stat span { color: color-mix(in srgb, var(--bg) 65%, transparent) }
 
-.note-it { padding: 10px 14px; border-top: 1px solid var(--line); display: grid; grid-template-columns: 1fr auto; gap: 2px 8px }
-.note-it:first-child { border-top: 0 }
-.note-it .h { font-size: 12px; color: var(--muted) }
-.note-it .b { grid-column: 1; white-space: pre-wrap; overflow-wrap: anywhere }
-.note-it .x { grid-row: 1 / span 2; grid-column: 2 }
+.week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px }
+.week .d { text-align: center; border-radius: 10px; padding: 6px 0; background: var(--bg); font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 2px; min-height: 54px }
+.week .d b { font-size: 13px; color: var(--ink) }
+.week .d.on { background: var(--soft); color: var(--accent) }
+.week .d.done { background: var(--ok-bg); color: var(--ok) }
+.week .d.today { outline: 2px solid var(--accent) }
 
-.mc { padding: 12px 14px; border-top: 1px solid var(--line) }
-.card > .mc:first-child { border-top: 0 }
-.mc .hd { display: flex; justify-content: space-between; align-items: baseline; gap: 8px }
-.mc .hd b { font-size: 16px }
-.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 10px 0 6px }
-.stat { background: var(--bg); border-radius: 10px; padding: 7px 6px; text-align: center; font-size: 11px; color: var(--muted); line-height: 1.3 }
-.stat b { display: block; font-size: 16px; color: var(--ink); font-family: var(--mono) }
-.stat.ok b { color: var(--accent) } .stat.warn b { color: var(--warn) } .stat.bad b { color: var(--bad) }
-.flags { display: flex; flex-wrap: wrap; gap: 5px; margin: 4px 0 }
-.flag { font-size: 12px; background: var(--warn-bg); color: var(--warn); border-radius: 99px; padding: 1px 9px }
-.flag.good { background: var(--soft); color: var(--accent) }
-.tm { font-size: 13px; display: grid; grid-template-columns: 1fr auto; gap: 0 8px; padding: 5px 0; border-top: 1px dashed var(--line) }
-.tm .g { grid-column: 1 / -1; color: var(--muted); font-size: 12px }
-.tm .w { color: var(--warn) }
-.mc .acts { display: flex; gap: 6px; margin-top: 8px }
-.co { display: grid; grid-template-columns: 1fr auto auto; gap: 4px 10px; font-size: 14px; padding: 9px 14px; border-top: 1px solid var(--line); align-items: baseline }
-.co:first-child { border-top: 0 }
-.co .ch.up { color: var(--accent) } .co .ch.down { color: var(--bad) }
-.rf label.f textarea { min-height: 56px }
-.seg { display: flex; flex-wrap: wrap; gap: 6px }
-.chip { border: 1px solid var(--line); background: var(--bg); border-radius: 99px; padding: 6px 12px; font-size: 13px }
-.chip[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent) }
+ul.ex { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column }
+ul.ex li { display: flex; gap: 10px; align-items: baseline; padding: 8px 0; border-top: 1px solid var(--line) }
+ul.ex li:first-child { border-top: 0 }
+ul.ex .n { flex: 1; min-width: 0 }
+ul.ex .s { font-family: var(--mono); font-size: 13px; color: var(--muted); white-space: nowrap }
+.up { color: var(--ok); font-weight: 600 }
 
-.month { display: flex; align-items: center; justify-content: center; gap: 6px }
-.month button { background: none; border: 0; width: 36px; height: 36px; border-radius: 50%; font-size: 18px; color: var(--muted) }
-.month span { font-weight: 600; min-width: 110px; text-align: center }
+.seg { display: flex; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 3px; gap: 3px }
+.seg button { flex: 1; border: 0; background: none; padding: 8px 4px; border-radius: 9px; font-size: 14px; color: var(--muted); font-weight: 600 }
+.seg button.on { background: var(--ink); color: var(--bg) }
+.chips { display: flex; flex-wrap: wrap; gap: 6px }
+.chip { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 5px 12px; font-size: 13px }
+.chip.on { background: var(--ink); color: var(--bg); border-color: var(--ink) }
 
-.empty { text-align: center; padding: 26px 16px; color: var(--muted); background: var(--surface); border: 1px dashed var(--line); border-radius: 14px; font-size: 14px }
-.empty b { color: var(--ink); display: block; margin-bottom: 4px }
-.status { background: var(--soft); border-radius: 10px; padding: 10px 12px; font-size: 13px; color: var(--muted) }
-.err { color: var(--bad); font-size: 13px; min-height: 1em }
-.ok { color: var(--accent); font-size: 13px; min-height: 1em }
+details.x { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px }
+details.x summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; font-weight: 600 }
+details.x summary::-webkit-details-marker { display: none }
+details.x summary::after { content: '+'; margin-left: auto; color: var(--muted); font-weight: 400; font-size: 18px }
+details.x[open] summary::after { content: '−' }
+details.x .body { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; font-size: 14px }
+ol.cues, ul.dots { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 3px }
+.label { font-size: 12px; font-weight: 700; color: var(--muted); letter-spacing: .3px }
 
-.sheet-bg { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 20 }
-.sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 21; background: var(--surface); border-radius: 20px 20px 0 0;
-  padding: 16px max(16px, env(safe-area-inset-right, 0px)) calc(18px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
-  max-height: 92%; overflow-y: auto }
-.sheet .in { max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px }
-.sheet h3 { margin: 0; font-size: 17px; display: flex; justify-content: space-between; align-items: center }
-label.f { display: flex; flex-direction: column; gap: 5px; font-size: 13px; color: var(--muted) }
-.two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px }
-.save { background: var(--accent); color: var(--accent-ink); border: 0; border-radius: 12px; padding: 13px; font-weight: 700; font-size: 16px }
-.menu > button { text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 14px 4px; font-size: 16px; width: 100% }
-.menu .note { color: var(--muted); font-size: 13px; padding: 10px 4px; line-height: 1.6 }
-@media (prefers-reduced-motion: no-preference) { .sheet { animation: up .18s ease-out } @keyframes up { from { transform: translateY(30px); opacity: .6 } } }
+table.t { width: 100%; border-collapse: collapse; font-size: 14px }
+table.t td, table.t th { padding: 7px 4px; border-top: 1px solid var(--line); text-align: left }
+table.t th { font-size: 12px; color: var(--muted); font-weight: 600; border-top: 0 }
+table.t td.r, table.t th.r { text-align: right; font-family: var(--mono) }
 
-.login { min-height: 70vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; text-align: center }
-.login h1 { margin: 0; font-size: 22px }
-.login p { margin: 0; color: var(--muted); font-size: 14px }
-.dots { display: flex; gap: 14px; justify-content: center }
-.dots i { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line) }
-.dots i.on { background: var(--accent); border-color: var(--accent) }
-.pad { display: grid; grid-template-columns: repeat(3, 72px); gap: 12px }
-.pad button { height: 60px; border-radius: 16px; border: 1px solid var(--line); background: var(--surface); font-size: 22px; font-family: var(--mono) }
-.pad button:active { background: var(--soft) }
-.pad .ghost { border: 0; background: none; font-size: 15px; font-family: var(--sans); color: var(--muted) }
+.macro { display: flex; height: 12px; border-radius: 6px; overflow: hidden }
+.macro i { display: block }
+.form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px }
+.form label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted) }
+.form label.full { grid-column: 1 / -1 }
+
+.cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px }
+.cal .c { aspect-ratio: 1; border-radius: 6px; background: var(--bg); font-size: 11px; display: grid; place-items: center; color: var(--muted) }
+.cal .c.on { background: var(--accent); color: var(--accent-ink); font-weight: 600 }
+.cal .c.t { outline: 2px solid var(--ink) }
+.cal .h { font-size: 11px; text-align: center; color: var(--muted) }
+
+nav.tabs { position: fixed; left: 0; right: 0; bottom: 0; background: var(--surface); border-top: 1px solid var(--line); display: flex; justify-content: center;
+  padding-bottom: env(safe-area-inset-bottom, 0px); z-index: 20 }
+nav.tabs .in { display: flex; width: 100%; max-width: 560px }
+nav.tabs button { flex: 1; border: 0; background: none; height: var(--nav); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 11px; color: var(--muted); font-weight: 600 }
+nav.tabs button svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+nav.tabs button.on { color: var(--accent) }
+
+/* 운동 진행 화면 */
+.layer { position: fixed; inset: 0; background: var(--bg); z-index: 30; overflow-y: auto; padding: calc(10px + env(safe-area-inset-top, 0px)) 16px calc(110px + env(safe-area-inset-bottom, 0px)) }
+.layer .wrap { gap: 12px }
+.wk-head { position: sticky; top: calc(-10px - env(safe-area-inset-top, 0px)); background: var(--bg); padding: 6px 0; z-index: 2; display: flex; align-items: center; gap: 8px }
+.set { display: grid; grid-template-columns: 28px 1fr 1fr 48px; gap: 8px; align-items: center }
+.set .i { font-family: var(--mono); color: var(--muted); text-align: center; font-size: 13px }
+.set input { text-align: center; font-family: var(--mono); font-size: 16px; padding: 8px 4px }
+.set.nokg { grid-template-columns: 28px 1fr 48px }
+.set .ok { height: 40px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); font-size: 18px; color: var(--muted) }
+.set.done .ok { background: var(--ok); border-color: var(--ok); color: #fff }
+.set.done input { background: var(--ok-bg); border-color: transparent }
+.set-h { display: grid; grid-template-columns: 28px 1fr 1fr 48px; gap: 8px; font-size: 11px; color: var(--muted); text-align: center }
+.set-h.nokg { grid-template-columns: 28px 1fr 48px }
+.hint { font-size: 13px; background: var(--bg); border-radius: 10px; padding: 7px 10px }
+.timer { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; background: var(--ink); color: var(--bg); padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); display: flex; justify-content: center }
+.timer .in { max-width: 560px; width: 100%; display: flex; align-items: center; gap: 10px }
+.timer b { font-family: var(--mono); font-size: 26px; min-width: 80px }
+.timer button { background: color-mix(in srgb, var(--bg) 15%, transparent); color: var(--bg); border: 0; border-radius: 10px; padding: 8px 12px; font-weight: 600 }
+.timer.end { background: var(--ok); color: #fff }
+
+/* 아래에서 올라오는 시트 */
+.sheet-bg { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 50; display: flex; align-items: flex-end; justify-content: center }
+.sheet { background: var(--bg); width: 100%; max-width: 560px; max-height: 92vh; overflow-y: auto; border-radius: 20px 20px 0 0; padding: 18px 16px calc(20px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 12px }
+.opts { display: flex; flex-direction: column; gap: 6px }
+.opt { text-align: left; border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 11px 14px }
+.opt.on { border-color: var(--accent); background: var(--soft); font-weight: 600 }
+/* 동작 그림 */
+.figbox { background: var(--bg); border-radius: 14px; padding: 6px; display: flex; flex-direction: column; align-items: center; gap: 2px }
+.fig { width: 100%; max-width: 220px; display: block }
+.fig line { stroke: var(--ink); stroke-width: 4; stroke-linecap: round }
+.fig .far { opacity: .4 }
+.fig .head { fill: var(--ink) }
+.fig .eq { fill: var(--accent) }
+.fig .st * { fill: color-mix(in srgb, var(--muted) 45%, transparent); stroke: color-mix(in srgb, var(--muted) 45%, transparent) }
+.fig .gnd { stroke: var(--line); stroke-width: 1 }
+.fig .cable { stroke: var(--muted); stroke-width: 1 }
+.thumb { width: 64px; height: 64px; flex: none; background: var(--bg); border-radius: 12px; border: 0; padding: 2px }
+.thumb .fig { max-width: none }
+.vid { display: flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 12px; padding: 10px; font-weight: 600; font-size: 14px }
+.toast { position: fixed; left: 50%; bottom: calc(var(--nav) + 20px); transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 12px; z-index: 60; font-size: 14px }
 </style>
 </head>
 <body>
-<div class="wrap login" id="loginView" hidden>
-  <h1>나의 비서</h1>
-  <p>PIN을 눌러 주세요</p>
-  <div class="dots" id="dots"><i></i><i></i><i></i><i></i></div>
-  <div class="err" id="loginErr"></div>
-  <div class="pad" id="pad">
-    <button>1</button><button>2</button><button>3</button>
-    <button>4</button><button>5</button><button>6</button>
-    <button>7</button><button>8</button><button>9</button>
-    <button class="ghost" data-k="ok">확인</button><button>0</button><button class="ghost" data-k="back">지우기</button>
-  </div>
-</div>
-
-<div id="appView" hidden>
 <div class="wrap">
-  <header>
-    <div><h1>나의 비서</h1><div class="d" id="hdate"></div></div>
-    <button class="menu-btn" id="openMenu" aria-label="메뉴">☰</button>
+  <header class="top">
+    <div><h1 id="apptitle">나의 운동</h1><div class="d" id="today"></div></div>
+    <button class="icon-btn" data-act="menu" aria-label="설정">⋯</button>
   </header>
-  <nav class="tabs" role="tablist">
-    <button role="tab" data-tab="today" aria-selected="true">오늘</button>
-    <button role="tab" data-tab="mgr" aria-selected="false">매니저</button>
-    <button role="tab" data-tab="learn" aria-selected="false">배움</button>
-    <button role="tab" data-tab="me" aria-selected="false">나·회사</button>
-    <button role="tab" data-tab="plan" aria-selected="false">계획</button>
-  </nav>
-  <div class="status" id="status" hidden></div>
-  <main id="main"></main>
+  <main id="view" class="wrap" style="gap:14px"></main>
 </div>
-</div>
-
-<div class="sheet-bg" id="sheetBg" hidden></div>
-<div class="sheet" id="sheet" hidden role="dialog" aria-modal="true"><div class="in" id="sheetIn"></div></div>
-
-<script>
-const $ = s => document.querySelector(s);
-const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const store = { get(k) { try { return localStorage.getItem(k); } catch (_) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (_) {} } };
-const WD = ["일", "월", "화", "수", "목", "금", "토"];
-const FREQ = { daily: "매일", weekly: "이번 주", monthly: "이번 달", quarterly: "이번 분기", once: "처음 한 번" };
-const FREQ_EDIT = { daily: "매일", weekly: "매주", monthly: "매달", quarterly: "분기마다", once: "처음 한 번" };
-const KIND = { "1on1": "1:1 면담", praise: "칭찬", goal: "성장 목표", learn: "배운 것", memo: "메모" };
-const KIND_HINT = {
-  "1on1": "① 요즘 어때요? ② 막히는 게 있어요? ③ 배우고 싶은 게 있어요? ④ 내가 도와줄 건?",
-  praise: "무엇을 해서 → 어떤 좋은 결과가 났는지. 예) 회원님 이름을 기억해서 재등록하셨다",
-  goal: "3개월 안에 할 수 있게 될 것. 예) 스트링 작업 혼자 하기",
-  learn: "이 직원이 배우거나 가르친 것",
-  memo: "기억해 둘 것 (가족 일, 건강, 부탁 등)",
-};
-const QUOTES = [
-  "사람은 돈 때문에 들어와서, 사람 때문에 떠난다.",
-  "칭찬은 구체적일수록 힘이 세다.",
-  "가르치는 사람이 가장 많이 배운다.",
-  "직원을 잘 대하면, 직원이 손님을 잘 대한다.",
-  "듣는 대표에게 직원은 먼저 말한다.",
-  "성장이 보이는 곳에 사람이 남는다.",
-  "작은 약속을 지키는 것이 큰 신뢰가 된다.",
-];
-let tab = store.get("tab") || "today", T = null, learnMonth = null, openWhy = new Set();
-if (!["today", "mgr", "learn", "me", "plan"].includes(tab)) tab = tab === "people" ? "mgr" : "today";
-
-class AuthError extends Error {}
-async function api(path, opts = {}) {
-  const r = await fetch("api/" + path, { method: opts.method || "GET", headers: opts.body ? { "Content-Type": "application/json" } : {}, body: opts.body ? JSON.stringify(opts.body) : undefined, credentials: "same-origin" });
-  const data = await r.json().catch(() => ({}));
-  if (r.status === 401 && path !== "login") { showLogin(); throw new AuthError(data.error || "로그인이 필요해요."); }
-  if (!r.ok) throw new Error(data.error || "문제가 생겼어요. 다시 해 주세요.");
-  return data;
-}
-const status = t => { const el = $("#status"); el.textContent = t || ""; el.hidden = !t; };
-const fail = e => { if (!(e instanceof AuthError)) status(e.message || "인터넷 연결을 확인해 주세요."); };
-const ymd = d => `${d.slice(0, 4)}년 ${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일`;
-const md = d => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
-
-// ---- sheet ----
-function openSheet(html, bind) { $("#sheetIn").innerHTML = html; $("#sheet").hidden = false; $("#sheetBg").hidden = false; if (bind) bind($("#sheetIn")); }
-function closeSheet() { $("#sheet").hidden = true; $("#sheetBg").hidden = true; }
-$("#sheetBg").onclick = closeSheet;
-document.addEventListener("keydown", e => { if (e.key === "Escape") closeSheet(); });
-
-// ---- tabs ----
-document.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { tab = b.dataset.tab; store.set("tab", tab); render(); });
-async function render() {
-  document.querySelectorAll("[data-tab]").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === tab));
-  status("");
-  try {
-    if (tab === "today") await renderToday();
-    else if (tab === "mgr") await renderManagers();
-    else if (tab === "learn") await renderLearn();
-    else if (tab === "me") await renderMe();
-    else await renderPlan();
-  } catch (e) { fail(e); }
-}
-
-// ---- 오늘 ----
-function whyHtml(p) {
-  return `<div class="why"${openWhy.has(p.id) ? "" : " hidden"} data-why="${p.id}">` +
-    (p.why ? `<p><b>왜?</b> ${esc(p.why)}</p>` : "") + (p.how ? `<p><b>어떻게?</b> ${esc(p.how)}</p>` : "") + `</div>`;
-}
-function planRow(p) {
-  const tags = (p.freq === "weekly" && p.wday ? `<span class="tag${p.todayPick && !p.done ? " pick" : ""}">${WD[p.wday]}요일${p.todayPick ? " · 오늘" : ""}</span>` : "") +
-    (p.late ? `<span class="tag late">밀림</span>` : "");
-  return `<div class="it${p.done ? " done" : ""}"><button class="ck" data-ck="${p.id}" aria-pressed="${p.done}" aria-label="완료">${p.done ? "✓" : ""}</button>` +
-    `<button class="t" data-tw="${p.id}"><span>${esc(p.title)}</span>${tags}</button>${whyHtml(p)}</div>`;
-}
-async function renderToday() {
-  T = await api("today");
-  const d = T.date;
-  $("#hdate").textContent = `${ymd(d)} (${WD[T.wday]})`;
-  const now = T.plans.filter(p => p.freq !== "once" || !p.done);
-  const todays = T.plans.filter(p => p.freq === "daily" || (p.freq === "weekly" && (p.todayPick || p.late)));
-  const doneN = todays.filter(p => p.done).length;
-  const pct = todays.length ? Math.round(doneN / todays.length * 100) : 0;
-  const q = QUOTES[Number(d.slice(8, 10)) % QUOTES.length];
-  let h = `<div class="slip"><div><div class="lbl">오늘 꼭 할 일</div><div class="big num">${doneN} / ${todays.length}</div></div>` +
-    `<div class="prog"><i style="width:${pct}%"></i></div>` +
-    `<div class="row"><div>이번 달 배움 시간<b class="num">${T.learn.count} / ${T.learn.target}회</b></div>` +
-    `<div>밀린 내 할 일<b class="num">${T.tasks.filter(t => t.overdue).length}개</b></div></div>` +
-    `<div class="quote">“${esc(q)}”</div></div>`;
-  if (T.no1on1.length) {
-    h += `<div class="alert">👂 <b>매니저 1:1 면담이 2주 넘음</b> — 눌러서 기록<div class="chips">` +
-      T.no1on1.map(p => `<button data-person="${esc(p.name)}">${esc(p.name)} · ${p.days == null ? "기록 없음" : p.days + "일"}</button>`).join("") + `</div></div>`;
-  }
-  if ((T.managers || []).length) {
-    h += `<div class="alert">🔎 <b>매니저 점검 — 이야기해 볼 것</b> <span style="font-size:12px">(지난 7일)</span>` +
-      T.managers.map(m => `<div style="margin-top:4px"><b>${esc(m.name)}</b>: ${m.alerts.map(esc).join(" · ")}</div>`).join("") +
-      `<div class="chips"><button data-goto="mgr">매니저 탭에서 자세히</button></div></div>`;
-  }
-  const D = T.desk || {};
-  if ((D.checks || []).length) {
-    h += `<div class="alert">✅ <b>대표 확인할 것</b>` + D.checks.map(c => `<div style="margin-top:4px">${esc(c)}</div>`).join("") +
-      `<div class="chips"><a class="btnlink" href="/staff-manager/" target="_blank" rel="noopener">업무보고 앱 열기</a></div></div>`;
-  }
-  if ((D.orders || []).length || D.brief || (D.open || []).length) {
-    const od = (D.orders || []).filter(o => o.done).length;
-    h += `<section><h2><span>📣 오늘 직원 지시</span><span>${od}/${(D.orders || []).length} 완료</span></h2><div class="card">` +
-      (D.orders || []).map(o => `<div class="it${o.done ? " done" : ""}"><span class="ck" style="pointer-events:none">${o.done ? "✓" : ""}</span>` +
-        `<div class="t"><b>${esc(o.name)}</b> · ${esc(o.title)}</div></div>`).join("") +
-      ((D.open || []).length ? `<div class="sub" style="padding:8px 4px">⏳ 밀린 지시: ${D.open.map(o => `${esc(o.name)} ${o.n}건`).join(", ")}</div>` : "") +
-      (D.brief ? `<details style="padding:6px 4px"><summary class="sub">오늘 아침 자동 지시 내용 (한국어)</summary><pre style="white-space:pre-wrap;font-size:13px;line-height:1.5;margin:6px 0">${esc(D.brief)}</pre></details>` : "") +
-      `<div class="sub" style="padding:4px">더 지시할 게 있으면 업무보고 앱 → 직원 현황 → 「📌 여러 명에게 지시」</div></div></section>`;
-  }
-  if (T.me && !T.me.reflected && (T.wday === 6 || T.wday === 0)) {
-    h += `<div class="alert">📝 <b>이번 주 회고를 아직 안 썼어요</b><div class="chips"><button data-goto="me">나·회사 탭에서 쓰기</button></div></div>`;
-  }
-  for (const f of ["daily", "weekly", "monthly", "quarterly", "once"]) {
-    const list = now.filter(p => p.freq === f);
-    if (!list.length) continue;
-    const dn = list.filter(p => p.done).length;
-    h += `<section><h2><span>${FREQ[f]}</span><span>${dn}/${list.length}</span></h2><div class="card">${list.map(planRow).join("")}</div></section>`;
-  }
-  h += `<section><h2><span>내 할 일</span><span>${T.tasks.filter(t => !t.done).length}개 남음</span></h2><div class="card">` +
-    T.tasks.map(t => `<div class="it${t.done ? " done" : ""}"><button class="ck" data-task="${t.id}" data-done="${t.done ? 1 : 0}" aria-label="완료">${t.done ? "✓" : ""}</button>` +
-      `<div class="t" style="display:flex;justify-content:space-between;gap:6px"><span>${esc(t.title)}${t.due ? `<span class="sub${t.overdue ? " bad" : ""}"> · ${t.overdue ? "밀림 " : ""}${md(t.due)}</span>` : ""}</span>` +
-      `<button class="x" data-tdel="${t.id}" aria-label="지우기">✕</button></div></div>`).join("") +
-    `<form class="addrow" id="taskForm"><input id="taskTitle" placeholder="할 일 적기 (예: 구엔 급여 상담)" maxlength="160"><input id="taskDue" type="date" style="flex:0 0 132px"><button class="btn">추가</button></form></div></section>`;
-  h += `<p class="sub" style="text-align:center">제목을 누르면 <b>왜·어떻게</b>가 나옵니다 · 항목은 「계획」 탭에서 고칠 수 있어요</p>`;
-  const m = $("#main"); m.innerHTML = h;
-
-  m.querySelectorAll("[data-tw]").forEach(b => b.onclick = () => {
-    const id = Number(b.dataset.tw), w = m.querySelector(`[data-why="${id}"]`);
-    w.hidden = !w.hidden; w.hidden ? openWhy.delete(id) : openWhy.add(id);
-  });
-  m.querySelectorAll("[data-ck]").forEach(b => b.onclick = async () => {
-    const id = b.dataset.ck, on = b.getAttribute("aria-pressed") !== "true";
-    b.disabled = true;
-    try { await api(`plans/${id}/done` + (on ? "" : `?date=${T.date}`), { method: on ? "POST" : "DELETE", body: on ? { date: T.date } : undefined }); await renderToday(); } catch (e) { fail(e); b.disabled = false; }
-  });
-  m.querySelectorAll("[data-task]").forEach(b => b.onclick = async () => {
-    b.disabled = true;
-    try { await api("tasks/" + b.dataset.task, { method: "PATCH", body: { done: b.dataset.done !== "1" } }); await renderToday(); } catch (e) { fail(e); }
-  });
-  m.querySelectorAll("[data-tdel]").forEach(b => b.onclick = async () => { try { await api("tasks/" + b.dataset.tdel, { method: "DELETE" }); await renderToday(); } catch (e) { fail(e); } });
-  m.querySelectorAll("[data-person]").forEach(b => b.onclick = () => openPerson(b.dataset.person, "1on1"));
-  m.querySelectorAll("[data-goto]").forEach(b => b.onclick = () => { tab = b.dataset.goto; store.set("tab", tab); render(); scrollTo(0, 0); });
-  $("#taskForm").onsubmit = async e => {
-    e.preventDefault();
-    const title = $("#taskTitle").value.trim();
-    if (!title) { $("#taskTitle").focus(); return; }
-    try { await api("tasks", { method: "POST", body: { title, due: $("#taskDue").value || null } }); await renderToday(); } catch (er) { fail(er); }
-  };
-}
-
-// ---- 매니저 점검표 ----
-const lvl = (v, ok, warn) => v == null ? "" : v >= ok ? "ok" : v >= warn ? "warn" : "bad";
-const dago = (n, warnAt) => n == null ? `<span class="w">없음</span>` : n >= warnAt ? `<span class="w">${n}일 전</span>` : `${n}일 전`;
-function statHtml(label, val, cls) { return `<div class="stat ${cls}"><b>${val}</b>${label}</div>`; }
-function managerCardHtml(c) {
-  const r = c.report;
-  const rep = !r ? statHtml("일일보고", "–", "") : r.kind === "gm"
-    ? statHtml("보고 코멘트", r.total ? `${r.done}/${r.total}` : "–", r.total ? lvl(r.done / r.total * 100, 100, 60) : "")
-    : statHtml("일일보고", `${r.done}/7`, lvl(r.done, 7, 5));
-  const co = c.coaching;
-  const stats = rep + statHtml("본인 체크", c.own == null ? "–" : c.own + "%", lvl(c.own, 90, 80)) +
-    statHtml("팀 체크", c.teamCheck == null ? "–" : c.teamCheck + "%", lvl(c.teamCheck, 90, 80)) +
-    statHtml("팀원 면담", co.size ? `${co.met30}/${co.size}` : "–", co.size ? lvl(co.met30 / co.size * 100, 100, 50) : "");
-  const flags = c.alerts.length ? c.alerts.map(a => `<span class="flag">${esc(a)}</span>`).join("") : `<span class="flag good">이번 주 문제 없음 👍</span>`;
-  const team = c.team.map(m => `<div class="tm"><span>${esc(m.name)} <span class="sub">${esc(m.job)}</span></span>` +
-    `<span class="sub">체크 ${m.check == null ? "–" : m.check + "%"} · 1:1 ${dago(m.days1on1, 30)} · 칭찬 ${dago(m.daysPraise, 14)}</span>` +
-    `<span class="g">🎯 ${m.goal ? esc(m.goal) : "성장 목표 아직 없음"}</span></div>`).join("");
-  return `<div class="mc"><div class="hd"><b>${esc(c.name)}</b><span class="sub">${esc(c.siteLabel)} ${c.gm ? "총매니저" : "매니저"}</span></div>` +
-    `<div class="stats">${stats}</div><div class="flags">${flags}</div>` +
-    `<div class="sub" style="margin:6px 0 2px">나와 1:1 ${dago(c.mine.days1on1, 14)} · 내가 칭찬 ${dago(c.mine.daysPraise, 14)} · 30일간 팀 칭찬 ${co.praise30}건 · 피드백 ${co.feedback30}건</div>` +
-    (c.mine.goal ? `<div class="sub">🎯 ${esc(c.mine.goal)}</div>` : "") +
-    (team ? `<details style="margin-top:6px"><summary class="sub" style="cursor:pointer">팀원 ${c.team.length}명 보기 (${c.gm ? "총매니저 → 매니저" : "매니저 → 팀원"})</summary>${team}</details>` : "") +
-    `<div class="acts"><button class="btn" data-open="${esc(c.name)}" data-k="1on1">1:1 기록</button><button class="btn ghost" data-open="${esc(c.name)}" data-k="praise">칭찬</button><button class="btn ghost" data-open="${esc(c.name)}" data-k="goal">성장 목표</button></div></div>`;
-}
-async function renderManagers() {
-  const [cards, ppl] = await Promise.all([api("managers"), api("people")]);
-  let h = `<div class="sub" style="padding:0 2px">대표님은 매니저를, 매니저는 팀원을 챙깁니다. 숫자는 업무보고 앱 지난 7일 기록이에요. 매니저는 업무보고 앱 「팀」 탭에서 팀원 면담·칭찬을 기록합니다.</div>`;
-  h += cards.length ? `<div class="card">${cards.map(managerCardHtml).join("")}</div>` : `<div class="empty"><b>매니저를 불러오지 못했어요</b>업무보고 앱에 매니저 직무가 있는지 확인해 주세요.</div>`;
-  const others = ppl.filter(p => p.gone);
-  if (others.length) h += `<section><h2><span>그 밖의 기록</span></h2><div class="card">${others.map(p => `<button class="person" data-open="${esc(p.name)}"><span class="nm">${esc(p.name)}</span><span class="r">기록 ${p.notes}개</span></button>`).join("")}</div></section>`;
-  h += `<form class="addrow card" id="otherForm"><input id="otherName" placeholder="다른 사람 기록 (예: 새 코치)" maxlength="40"><button class="btn ghost">기록하기</button></form>`;
-  h += `<p class="sub" style="text-align:center">🟢 좋음 · 🟡 주의 · 🔴 이야기 필요 — 빨간 것 하나만 골라 1:1에서 같이 보세요</p>`;
-  const m = $("#main"); m.innerHTML = h;
-  m.querySelectorAll("[data-open]").forEach(b => b.onclick = () => openPerson(b.dataset.open, b.dataset.k || "praise"));
-  $("#otherForm").onsubmit = e => { e.preventDefault(); const n = $("#otherName").value.trim(); if (n) openPerson(n); };
-}
-
-// ---- 나·회사 ----
-const money = n => Math.round(n).toLocaleString("ko-KR") + "₮";
-async function renderMe() {
-  const [C, goals, R] = await Promise.all([api("company"), api("mygoals"), api("reflect")]);
-  let h = "";
-  if (C) {
-    h += `<section><h2><span>🏢 회사 — ${Number(C.month.slice(5))}월 (오늘까지)</span><span>지난달 같은 기간 대비</span></h2><div class="card">` +
-      C.sites.map(s => `<div class="co"><span><b>${esc(s.label)}</b><br><span class="sub">일일보고 ${s.days}일 · 신규 ${s.newMembers} · 불만 ${s.complaints}</span></span>` +
-        `<span class="num">${money(s.sales)}</span><span class="ch num ${s.change == null ? "" : s.change >= 0 ? "up" : "down"}">${s.change == null ? "–" : (s.change >= 0 ? "▲" : "▼") + Math.abs(s.change) + "%"}</span></div>`).join("") +
-      `<div class="co"><span>체크리스트 완료율 (지난 7일, 전 직원 ${C.staff}명)</span><span class="num">${C.checklist7 == null ? "–" : C.checklist7 + "%"}</span><span></span></div>` +
-      `<div class="co"><span>매니저 팀 코칭 (이번 달)</span><span class="sub">면담 ${C.coaching["1on1"]} · 칭찬 ${C.coaching.praise} · 피드백 ${C.coaching.feedback} · 목표 ${C.coaching.goal}</span><span></span></div>` +
-      `<div class="co"><span>배움 시간 (이번 달)</span><span class="sub">${C.learn.n}회 · 연인원 ${C.learn.p}명</span><span></span></div>` +
-      `</div><p class="sub" style="margin:6px 2px">매출은 매니저 일일보고(현금·카드·계좌) 합계입니다. 자세한 KPI는 업무보고 → 월간KPI.</p></section>`;
-  }
-  h += `<section><h2><span>🌱 나의 성장 목표</span><span>${goals.filter(g => !g.done).length}개 진행 중</span></h2><div class="card">` +
-    goals.map(g => `<div class="it${g.done ? " done" : ""}"><button class="ck" data-gk="${g.id}" data-done="${g.done}" aria-label="완료">${g.done ? "✓" : ""}</button>` +
-      `<div class="t" style="display:flex;justify-content:space-between;gap:6px"><span>${esc(g.text)}${g.due ? `<span class="sub"> · ${md(g.due)}까지</span>` : ""}</span><button class="x" data-gdel="${g.id}" aria-label="지우기">✕</button></div></div>`).join("") +
-    `<form class="addrow" id="goalForm"><input id="goalText" placeholder="예: 이번 달 리더십 책 1권 읽기" maxlength="200"><input id="goalDue" type="date" style="flex:0 0 132px"><button class="btn">추가</button></form></div></section>`;
-  const c = R.cur || {};
-  h += `<section><h2><span>📝 이번 주 회고</span><span>${R.cur ? "저장됨" : "아직 안 씀"}</span></h2><form class="card rf" id="rfForm" style="padding:12px;display:flex;flex-direction:column;gap:10px">` +
-    `<label class="f">이번 주 잘한 것<textarea id="rfGood" maxlength="1000">${esc(c.good)}</textarea></label>` +
-    `<label class="f">이번 주 배운 것 (사람·일·나에 대해)<textarea id="rfLearned" maxlength="1000">${esc(c.learned)}</textarea></label>` +
-    `<label class="f">다음 주 바꿀 것 한 가지<textarea id="rfNext" maxlength="1000">${esc(c.next)}</textarea></label>` +
-    `<div class="err" id="rfErr"></div><button class="save">회고 저장</button></form></section>`;
-  if (R.past.length) h += `<section><h2><span>지난 회고</span></h2><div class="card">${R.past.map(p => `<details class="note-it" style="display:block"><summary class="h" style="cursor:pointer">${md(p.week.slice(1))} 주</summary>` +
-    (p.good ? `<p><b>잘한 것</b> ${esc(p.good)}</p>` : "") + (p.learned ? `<p><b>배운 것</b> ${esc(p.learned)}</p>` : "") + (p.next ? `<p><b>바꿀 것</b> ${esc(p.next)}</p>` : "") + `</details>`).join("")}</div></section>`;
-  const m = $("#main"); m.innerHTML = h;
-  m.querySelectorAll("[data-gk]").forEach(b => b.onclick = async () => { try { await api("mygoals/" + b.dataset.gk, { method: "PATCH", body: { done: b.dataset.done !== "1" } }); render(); } catch (e) { fail(e); } });
-  m.querySelectorAll("[data-gdel]").forEach(b => b.onclick = async () => {
-    if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "지울까요?"; return; }
-    try { await api("mygoals/" + b.dataset.gdel, { method: "DELETE" }); render(); } catch (e) { fail(e); }
-  });
-  $("#goalForm").onsubmit = async e => {
-    e.preventDefault(); const text = $("#goalText").value.trim(); if (!text) return;
-    try { await api("mygoals", { method: "POST", body: { text, due: $("#goalDue").value || null } }); render(); } catch (er) { fail(er); }
-  };
-  $("#rfForm").onsubmit = async e => {
-    e.preventDefault();
-    try { await api("reflect", { method: "PUT", body: { good: $("#rfGood").value, learned: $("#rfLearned").value, next: $("#rfNext").value } }); render(); }
-    catch (er) { $("#rfErr").textContent = er.message; }
-  };
-}
-async function openPerson(name, kind = "praise") {
-  let notes = [];
-  try { notes = await api("notes?person=" + encodeURIComponent(name)); } catch (e) { fail(e); return; }
-  const today = T ? T.date : new Date().toISOString().slice(0, 10);
-  const html = `<h3>${esc(name)} <button class="x" data-close>✕</button></h3>` +
-    `<div class="seg" id="kinds">${Object.entries(KIND).map(([k, v]) => `<button class="chip" data-kind="${k}" aria-pressed="${k === kind}">${v}</button>`).join("")}</div>` +
-    `<div class="sub" id="kindHint">${esc(KIND_HINT[kind])}</div>` +
-    `<textarea id="noteText" maxlength="1000" placeholder="내용"></textarea>` +
-    `<div class="two"><label class="f">날짜<input type="date" id="noteDate" value="${today}"></label><button class="save" id="noteSave" style="align-self:end">저장</button></div>` +
-    `<div class="err" id="noteErr"></div>` +
-    `<div class="card" id="noteList">${notes.length ? notes.map(n => `<div class="note-it"><span class="h">${md(n.date)} · ${KIND[n.kind]}</span><span class="b">${esc(n.text)}</span><button class="x" data-ndel="${n.id}" aria-label="지우기">✕</button></div>`).join("") : `<div class="note-it"><span class="h">아직 기록이 없어요</span></div>`}</div>`;
-  openSheet(html, el => {
-    let k = kind;
-    el.querySelector("[data-close]").onclick = closeSheet;
-    el.querySelectorAll("[data-kind]").forEach(b => b.onclick = () => {
-      k = b.dataset.kind; el.querySelectorAll("[data-kind]").forEach(x => x.setAttribute("aria-pressed", x === b)); $("#kindHint").textContent = KIND_HINT[k];
-    });
-    $("#noteSave").onclick = async () => {
-      try { await api("notes", { method: "POST", body: { person: name, kind: k, date: $("#noteDate").value, text: $("#noteText").value } }); await openPerson(name, k); render(); }
-      catch (e) { $("#noteErr").textContent = e.message; }
-    };
-    el.querySelectorAll("[data-ndel]").forEach(b => b.onclick = async () => {
-      if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "지울까요?"; return; }
-      try { await api("notes/" + b.dataset.ndel, { method: "DELETE" }); await openPerson(name, k); render(); } catch (e) { fail(e); }
-    });
-  });
-}
-
-// ---- 배움 ----
-function shiftMonth(m, n) { const [y, mo] = m.split("-").map(Number); const d = new Date(Date.UTC(y, mo - 1 + n, 1)); return d.toISOString().slice(0, 7); }
-async function renderLearn() {
-  const L = await api("learn" + (learnMonth ? "?month=" + learnMonth : ""));
-  learnMonth = L.month;
-  const pct = Math.min(100, Math.round(L.rows.length / L.target * 100));
-  let h = `<div class="month"><button data-mv="-1" aria-label="이전 달">‹</button><span>${L.month.slice(0, 4)}년 ${Number(L.month.slice(5))}월</span><button data-mv="1" aria-label="다음 달">›</button></div>` +
-    `<div class="slip"><div><div class="lbl">이번 달 배움 시간</div><div class="big num">${L.rows.length} / ${L.target}회</div></div><div class="prog"><i style="width:${pct}%"></i></div>` +
-    `<div class="quote">${L.rows.length >= L.target ? "목표 달성! 배운 것을 직원 칭찬과 연결해 보세요." : "매주 목요일 15분이면 충분합니다. 직원이 직원을 가르치게 하세요."}</div></div>`;
-  h += `<section><h2><span>기록하기</span></h2><form class="card" id="learnForm" style="padding:12px;display:flex;flex-direction:column;gap:10px">` +
-    `<label class="f">무엇을 배웠나요<input id="lTopic" maxlength="120" placeholder="예: 스트링 작업 기초, 회원 응대 말투"></label>` +
-    `<div class="two"><label class="f">가르친 사람<input id="lTeacher" maxlength="40" placeholder="예: 톨가 / 외부 강사"></label><label class="f">참석 인원<input id="lPeople" inputmode="numeric" maxlength="3"></label></div>` +
-    `<div class="two"><label class="f">날짜<input id="lDate" type="date" value="${T ? T.date : ""}"></label><span></span></div>` +
-    `<label class="f">메모 (다음에 할 것, 반응)<textarea id="lMemo" maxlength="600" style="min-height:60px"></textarea></label>` +
-    `<div class="err" id="lErr"></div><button class="save">저장</button></form></section>`;
-  h += `<section><h2><span>이 달의 기록</span></h2>` + (L.rows.length ? `<div class="card">${L.rows.map(r => `<div class="note-it"><span class="h">${md(r.date)}${r.teacher ? " · " + esc(r.teacher) : ""}${r.people != null ? ` · ${r.people}명` : ""}</span><span class="b"><b>${esc(r.topic)}</b>${r.memo ? "\n" + esc(r.memo) : ""}</span><button class="x" data-ldel="${r.id}" aria-label="지우기">✕</button></div>`).join("")}</div>`
-    : `<div class="empty"><b>아직 기록이 없어요</b>작은 것도 좋아요. 15분 배움도 기록하세요.</div>`) + `</section>`;
-  h += `<form class="addrow card" id="targetForm"><span class="sub" style="align-self:center;flex:1">한 달 목표 횟수</span><input id="lTarget" inputmode="numeric" value="${L.target}" style="flex:0 0 70px"><button class="btn ghost">바꾸기</button></form>`;
-  const m = $("#main"); m.innerHTML = h;
-  m.querySelectorAll("[data-mv]").forEach(b => b.onclick = () => { learnMonth = shiftMonth(learnMonth, Number(b.dataset.mv)); render(); });
-  $("#learnForm").onsubmit = async e => {
-    e.preventDefault();
-    try { await api("learn", { method: "POST", body: { topic: $("#lTopic").value, teacher: $("#lTeacher").value, people: $("#lPeople").value, date: $("#lDate").value, memo: $("#lMemo").value } }); render(); }
-    catch (er) { $("#lErr").textContent = er.message; }
-  };
-  m.querySelectorAll("[data-ldel]").forEach(b => b.onclick = async () => {
-    if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "지울까요?"; return; }
-    try { await api("learn/" + b.dataset.ldel, { method: "DELETE" }); render(); } catch (er) { fail(er); }
-  });
-  $("#targetForm").onsubmit = async e => { e.preventDefault(); try { await api("settings", { method: "PUT", body: { learn_target: $("#lTarget").value } }); render(); } catch (er) { fail(er); } };
-}
-
-// ---- 계획 (할 일 목록 고치기) ----
-async function renderPlan() {
-  const plans = await api("plans");
-  let h = `<div class="sub" style="padding:0 2px">대표님이 할 일 목록입니다. 누르면 고치거나 끌 수 있어요. 꺼 둔 항목은 오늘 화면에 안 나옵니다.</div>` +
-    `<button class="save" id="addPlan">＋ 새 할 일 추가</button>`;
-  for (const f of ["daily", "weekly", "monthly", "quarterly", "once"]) {
-    const list = plans.filter(p => p.freq === f);
-    if (!list.length) continue;
-    h += `<section><h2><span>${FREQ_EDIT[f]}</span><span>${list.filter(p => p.active).length}개</span></h2><div class="card">` +
-      list.map(p => `<button class="person" data-edit="${p.id}" style="${p.active ? "" : "opacity:.5"}"><span class="nm" style="font-weight:500">${esc(p.title)}${p.wday ? `<span class="tag">${WD[p.wday]}</span>` : ""}${p.active ? "" : `<span class="tag">꺼짐</span>`}</span>` +
-        `<span class="r">${p.times}번 함</span></button>`).join("") + `</div></section>`;
-  }
-  const m = $("#main"); m.innerHTML = h;
-  $("#addPlan").onclick = () => editPlan(null);
-  m.querySelectorAll("[data-edit]").forEach(b => b.onclick = () => editPlan(plans.find(p => p.id === Number(b.dataset.edit))));
-}
-function editPlan(p) {
-  const v = p || { freq: "weekly", wday: null, title: "", why: "", how: "", active: 1 };
-  const html = `<h3>${p ? "할 일 고치기" : "새 할 일"} <button class="x" data-close>✕</button></h3>` +
-    `<label class="f">할 일<input id="pTitle" maxlength="120" value="${esc(v.title)}"></label>` +
-    `<div class="two"><label class="f">얼마나 자주<select id="pFreq">${Object.entries(FREQ_EDIT).map(([k, t]) => `<option value="${k}"${k === v.freq ? " selected" : ""}>${t}</option>`).join("")}</select></label>` +
-    `<label class="f" id="pWdBox">요일 (매주만)<select id="pWday"><option value="">아무 날</option>${[1, 2, 3, 4, 5, 6].map(i => `<option value="${i}"${i === v.wday ? " selected" : ""}>${WD[i]}요일</option>`).join("")}</select></label></div>` +
-    `<label class="f">왜 하나요<textarea id="pWhy" maxlength="400" style="min-height:60px">${esc(v.why)}</textarea></label>` +
-    `<label class="f">어떻게 하나요<textarea id="pHow" maxlength="600">${esc(v.how)}</textarea></label>` +
-    `<div class="err" id="pErr"></div><button class="save" id="pSave">저장</button>` +
-    (p ? `<div class="two"><button class="btn ghost" id="pToggle">${p.active ? "끄기 (안 보이게)" : "다시 켜기"}</button><button class="btn del" id="pDel">지우기</button></div>` : "");
-  openSheet(html, el => {
-    el.querySelector("[data-close]").onclick = closeSheet;
-    const wd = () => { $("#pWdBox").hidden = $("#pFreq").value !== "weekly"; };
-    $("#pFreq").onchange = wd; wd();
-    const body = () => ({ title: $("#pTitle").value, freq: $("#pFreq").value, wday: $("#pWday").value, why: $("#pWhy").value, how: $("#pHow").value });
-    $("#pSave").onclick = async () => {
-      try { await api(p ? "plans/" + p.id : "plans", { method: p ? "PUT" : "POST", body: body() }); closeSheet(); render(); } catch (e) { $("#pErr").textContent = e.message; }
-    };
-    if (p) {
-      $("#pToggle").onclick = async () => { try { await api("plans/" + p.id, { method: "PUT", body: { active: !p.active } }); closeSheet(); render(); } catch (e) { $("#pErr").textContent = e.message; } };
-      $("#pDel").onclick = async () => {
-        const b = $("#pDel");
-        if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "정말 지울까요? (완료 기록도 지워져요)"; return; }
-        try { await api("plans/" + p.id, { method: "DELETE" }); closeSheet(); render(); } catch (e) { $("#pErr").textContent = e.message; }
-      };
-    }
-  });
-}
-
-// ---- 메뉴 ----
-$("#openMenu").onclick = () => openSheet(
-  `<h3>메뉴 <button class="x" data-close>✕</button></h3><div class="menu">` +
-  `<button id="installBtn" ${standalone() ? "hidden" : ""}>📲 홈 화면에 앱 설치</button><div class="note" id="installNote" hidden></div>` +
-  `<button id="pinBtn">🔑 PIN 바꾸기</button>` +
-  `<form id="pinForm" hidden style="display:flex;flex-direction:column;gap:10px;padding:10px 4px">` +
-  `<label class="f">지금 PIN<input id="pinOld" inputmode="numeric" type="password" maxlength="6" autocomplete="current-password"></label>` +
-  `<label class="f">새 PIN (숫자 4~6자리)<input id="pinNew" inputmode="numeric" type="password" maxlength="6" autocomplete="new-password"></label>` +
-  `<div class="err" id="pinErr"></div><div class="ok" id="pinOk"></div><button class="save">PIN 바꾸기</button></form>` +
-  `<button id="logoutBtn">🚪 로그아웃</button></div>`,
-  el => {
-    el.querySelector("[data-close]").onclick = closeSheet;
-    $("#installBtn").onclick = async () => {
-      if (installEvt) { installEvt.prompt(); await installEvt.userChoice.catch(() => {}); installEvt = null; return; }
-      const ios = /iphone|ipad/i.test(navigator.userAgent), n = $("#installNote"); n.hidden = false;
-      n.innerHTML = ios ? "사파리 아래쪽 <b>공유 버튼</b>(네모에 화살표) → <b>홈 화면에 추가</b>를 누르세요."
-        : "크롬 오른쪽 위 <b>⋮</b> → <b>홈 화면에 추가</b> 또는 <b>앱 설치</b>를 누르세요. 삼성 인터넷은 <b>≡</b> → <b>현재 페이지 추가</b> → <b>홈 화면</b>.";
-    };
-    $("#pinBtn").onclick = () => { $("#pinForm").hidden = !$("#pinForm").hidden; };
-    $("#pinForm").onsubmit = async e => {
-      e.preventDefault(); $("#pinErr").textContent = ""; $("#pinOk").textContent = "";
-      const pin = $("#pinNew").value;
-      try {
-        await api("pin", { method: "POST", body: { old: $("#pinOld").value, pin } });
-        store.set("pinLen", String(pin.length));
-        $("#pinOld").value = ""; $("#pinNew").value = ""; $("#pinOk").textContent = "PIN을 바꿨어요. 다른 기기는 새 PIN으로 다시 로그인해야 해요.";
-      } catch (er) { $("#pinErr").textContent = er.message; }
-    };
-    $("#logoutBtn").onclick = async () => { await api("logout", { method: "POST" }).catch(() => {}); closeSheet(); showLogin(); };
-  });
-
-// ---- 로그인 ----
-let pinBuf = "";
-function showLogin() { $("#appView").hidden = true; $("#loginView").hidden = false; pinBuf = ""; drawDots(); }
-function showApp() { $("#loginView").hidden = true; $("#appView").hidden = false; }
-function drawDots() {
-  const n = Math.max(4, pinBuf.length);
-  $("#dots").innerHTML = Array.from({ length: n }, (_, i) => `<i class="${i < pinBuf.length ? "on" : ""}"></i>`).join("");
-}
-async function tryLogin() {
-  if (pinBuf.length < 4) { $("#loginErr").textContent = "PIN은 4자리 이상이에요."; return; }
-  const pin = pinBuf;
-  try {
-    await api("login", { method: "POST", body: { pin } });
-    store.set("pinLen", String(pin.length));
-    $("#loginErr").textContent = ""; showApp(); render();
-  } catch (e) { $("#loginErr").textContent = e.message; }
-  pinBuf = ""; drawDots();
-}
-$("#pad").onclick = e => {
-  const b = e.target.closest("button"); if (!b) return;
-  if (b.dataset.k === "back") pinBuf = pinBuf.slice(0, -1);
-  else if (b.dataset.k === "ok") return tryLogin();
-  else if (pinBuf.length < 6) pinBuf += b.textContent;
-  $("#loginErr").textContent = ""; drawDots();
-  if (pinBuf.length === Number(store.get("pinLen"))) tryLogin();
-};
-document.addEventListener("keydown", e => {
-  if ($("#loginView").hidden) return;
-  if (/^\d$/.test(e.key) && pinBuf.length < 6) { pinBuf += e.key; drawDots(); if (pinBuf.length === Number(store.get("pinLen"))) tryLogin(); }
-  else if (e.key === "Backspace") { pinBuf = pinBuf.slice(0, -1); drawDots(); }
-  else if (e.key === "Enter") tryLogin();
-});
-
-// ---- 설치 ----
-let installEvt = null;
-function standalone() { return matchMedia("(display-mode: standalone)").matches || navigator.standalone; }
-window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; });
-
-document.addEventListener("visibilitychange", () => { if (!document.hidden && !$("#appView").hidden && $("#sheet").hidden) render(); });
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
-
-(async () => {
-  try { await api("me"); showApp(); if (tab !== "today") { try { T = await api("today"); $("#hdate").textContent = `${ymd(T.date)} (${WD[T.wday]})`; } catch (_) {} } render(); }
-  catch (e) { if (!(e instanceof AuthError)) { showApp(); status("서버에 연결할 수 없어요. 인터넷 연결을 확인해 주세요."); } }
-})();
-</script>
+<nav class="tabs"><div class="in" id="tabs"></div></nav>
+<div id="layer"></div>
+<div id="sheet"></div>
+<div id="timer"></div>
+<script src="data.js"></script>
+<script src="i18n/ko.js"></script>
+<script src="i18n/mn.js"></script>
+<script src="i18n/en.js"></script>
+<script src="figures.js"></script>
+<script src="logic.js"></script>
+<script src="app.js"></script>
 </body>
 </html>

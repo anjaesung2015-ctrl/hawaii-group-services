@@ -2,11 +2,11 @@
   "name": "money",
   "version": "1.0.0",
   "private": true,
-  "description": "나의 비서 — 배움이 있는 회사를 위해 대표가 할 일",
+  "description": "나의 운동 — 피트니스 회원용 운동 프로그램·자세·식단·기록",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test test/*.test.js"
+    "test": "node --test \"test/*.test.js\""
   },
   "dependencies": {
     "better-sqlite3": "^13.0.3",
