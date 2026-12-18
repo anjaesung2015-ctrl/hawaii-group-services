@@ -95,11 +95,11 @@ function tabCtx() { return (state.isBoss && state.asCtx) ? { isBoss: false, mana
 function navList() {
   const c = tabCtx();
   if (c.as) return (c.managerSite ? ['today', 'rep', 'kpis', 'more'] : c.tkpi ? ['today', 'kpis'] : ['today']);
-  if (state.isBoss && state.myId != null && state.targetStaff === state.myId) return ['home', 'today', 'kpis', 'hist', 'more'];   // 🏠 내 업무엔 일일보고 탭 없음 (2026-12-08)
-  if (state.isBoss) return ['home', 'rep', 'today', 'kpis', 'hist', 'more'];   // 일일보고는 한눈에 옆 (2026-12-07)
-  if (state.managerSite) return ['today', 'rep', 'kpis', 'team', 'more'];   // 해야 할 일 · 일일보고 · KPI · 직원 (2026-12-07: 오늘/내일/주간/월간 나누지 않음)
-  if (state.tkpi) return ['today', 'kpis'];
-  return ['today'];
+  if (state.isBoss && state.myId != null && state.targetStaff === state.myId) return ['home', 'work', 'today', 'kpis', 'hist', 'more'];   // 🏠 내 업무엔 일일보고 탭 없음 (2026-12-08)
+  if (state.isBoss) return ['home', 'work', 'rep', 'today', 'kpis', 'hist', 'more'];   // 일일보고는 한눈에 옆 (2026-12-07), 📥 업무함은 한눈에 다음 (2026-12-19)
+  if (state.managerSite) return ['today', 'work', 'rep', 'kpis', 'team', 'more'];   // 해야 할 일 · 일일보고 · KPI · 직원 (2026-12-07: 오늘/내일/주간/월간 나누지 않음)
+  if (state.tkpi) return ['today', 'kpis', 'work'];
+  return ['today', 'work'];   // 직원: 자기에게 배정된 업무만 (workbox.js)
 }
 function kpiSubs() { return KPI_SUBS.filter(p => !tabHidden(p)); }
 function moreSubs() {
@@ -137,7 +137,7 @@ const BOSS_OPT = '__boss__';
 function tabHidden(p) {
   const c = tabCtx();
   if (c.as) {   // 대표가 직원을 고름 — 그 직원에게 있는 탭만
-    if (p === 'home' || p === 'team' || p === 'hist' || p === 'att' || p === 'hr' || p === 'year' || p === 'score') return true;
+    if (p === 'home' || p === 'team' || p === 'hist' || p === 'att' || p === 'hr' || p === 'year' || p === 'score' || p === 'work') return true;
     if (p === 'kall') return !c.managerSite;
     if (p === 'tkpi') return !c.tkpi;
     if (p === 'rep' || p === 'kpi' || p === 'mkpi' || p === 'ykpi' || p === 'mscore' || p === 'coach') return !c.managerSite;
@@ -338,6 +338,7 @@ async function render() {
   if (state.period === 'tkpi' && typeof renderTKpi === 'function') return renderTKpi();
   if (state.period === 'ykpi' && typeof renderYKpi === 'function') return renderYKpi();
   if (state.period === 'kall' && typeof renderKAll === 'function') return renderKAll();
+  if (state.period === 'work' && typeof renderWork === 'function') return renderWork();   // 📥 업무함 (workbox.js)
   if (state.period === 'coach') return renderCoach();
   if (state.period === 'table') return renderJobTable();
   if (state.period === 'hr' && typeof renderHR === 'function') return renderHR();

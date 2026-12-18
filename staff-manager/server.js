@@ -77,6 +77,7 @@ cron.schedule('*/5 * * * *', async () => {
     if (n) console.log(`[alarm] ${date} ${time} — ${n}건 발송`);
   } catch (e) { console.error('[alarm] tick 오류:', e.message); }
   try { reportRouter.ensureAll(date); } catch (e) { console.error('[checklist] 오류:', e.message); }
+  try { const made = reportRouter.workbox.tick(date); if (made.length) console.log(`[workbox] 새 업무 ${made.length}건`); } catch (e) { console.error('[workbox] 오류:', e.message); }
   // 대표 리마인드 09:40 / 21:30 (월~토)
   try {
     const r = await reportRouter.reminders.tick(date, time);

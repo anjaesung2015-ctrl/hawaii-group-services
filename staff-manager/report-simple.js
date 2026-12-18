@@ -981,6 +981,8 @@ module.exports = function createReportRoutes(db, opts = {}) {
   mountCoach(router, db, { bizToday, chk });
   // KPI·일일보고 추가 항목 수정·삭제 — 대표 추가 항목을 매니저가 고치면 대표 승인 (kpireq.js, 2026-12-18)
   require('./kpireq')(router, db, { bizToday, whoSees: daily.whoSees, notify: opts.notify, bossRowId });
+  // 📥 업무함 — 기존 데이터에서 업무 자동 생성 (workbox.js, 2026-12-19). server.js 5분 cron 이 router.workbox.tick 을 부른다
+  router.workbox = require('./workbox')(router, db, { bizToday, chk, staffScope, clock: opts.wbClock, ext: opts.workboxExt || {} });
   // 대표 리마인드 09:40 / 21:30 (server.js 가 cron 으로 부른다)
   // 직무가 있는 직원 전원의 오늘 체크리스트를 미리 만든다 (앱을 안 열어도 대표 화면에 보이게)
   router.ensureAll = (date) => {
