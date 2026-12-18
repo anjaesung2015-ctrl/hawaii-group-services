@@ -262,31 +262,43 @@ function restoreView() {
   return true;
 }
 
-// ---- 휴대폰 「뒤로」 (2026-12-09 대표 요청: 직원 이름 눌러 보다가 뒤로 누르면 앱이 꺼진다 → 처음 화면으로) ----
-// 화면(탭·사람·날짜)이 바뀔 때마다 브라우저 기록에 한 칸씩 쌓고, 뒤로 누르면 그 전 화면을 다시 그린다.
-let navLast = null, navPopping = false;
-function navKey() { return JSON.stringify({ p: state.period, s: state.targetStaff, d: state.dayOffset || 0, h: state.homeOff || 0, r: state.repOffset || 0, f: !!state.fromHome }); }
+// ---- 휴대폰 「뒤로」 ----
+// 2026-12-19 대표: "뒤로가기 한 번 누르면 메인화면으로, 두 번 누르면 앱에서 나가지게"
+//   (예전 2026-12-09 방식은 본 화면마다 한 칸씩 쌓여 여러 번 눌러야 나갔다)
+//   브라우저 기록은 늘 [메인] 또는 [메인, 다른 화면] 두 칸뿐. 메인 = 대표 「한눈에」(오늘, 전체) / 직원 「오늘」(오늘 날짜).
+let navInit = false, navSkipPop = 0;
+function navIsMain() {
+  return state.isBoss ? (state.period === 'home' && !state.homeOff && state.targetStaff === ALL)
+    : (state.period === 'today' && !state.dayOffset);
+}
+function navGoMain() {
+  state.calDay = null; state.fromHome = false;
+  if (state.isBoss) {
+    state.period = 'home'; state.homeOff = 0; state.targetStaff = ALL; state.autoMine = false;
+    const sel = $('#bossStaffSel'); if (sel) sel.value = ALL;
+  } else { state.period = 'today'; state.dayOffset = 0; }
+}
 function navRecord() {
   try {
     if (typeof history === 'undefined' || !history.pushState) return;
-    const k = navKey();
-    if (k === navLast) return;
-    if (navLast === null || navPopping) history.replaceState({ rv: JSON.parse(k) }, '');
-    else history.pushState({ rv: JSON.parse(k) }, '');
-    navLast = k;
+    const main = navIsMain(), cur = history.state && history.state.nv;
+    if (!navInit || !cur) {   // 처음 — 지금 칸을 메인으로, 메인이 아니면 한 칸 더
+      history.replaceState({ nv: 'main' }, '');
+      if (!main) history.pushState({ nv: 'sub' }, '');
+      navInit = true;
+      return;
+    }
+    if (main && cur === 'sub') { navSkipPop++; history.back(); }   // 메인으로 돌아왔으면 위 칸을 걷어 낸다 → 다음 뒤로 = 나가기
+    else if (!main && cur === 'main') history.pushState({ nv: 'sub' }, '');
   } catch (e) { /* 기록 불가 — 무시 */ }
 }
 if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('popstate', (e) => {
-  const v = e.state && e.state.rv;
-  if (!v || $('#appView').style.display === 'none') return;
-  state.period = v.p; state.dayOffset = v.d; state.homeOff = v.h; state.repOffset = v.r; state.fromHome = v.f; state.calDay = null;
-  if (state.isBoss) {
-    state.targetStaff = v.s; state.autoMine = false;
-    const sel = $('#bossStaffSel');
-    if (sel && sel.querySelector(`option[value="${v.s}"]`)) sel.value = String(v.s);
-  }
-  navPopping = true;
-  Promise.resolve(render()).finally(() => { navPopping = false; });
+  if ($('#appView').style.display === 'none') return;
+  if (navSkipPop > 0) { navSkipPop--; return; }
+  const nv = e.state && e.state.nv;
+  if (nv === 'sub') { navSkipPop++; history.back(); return; }   // 「앞으로」는 쓰지 않는다
+  if (!navIsMain()) { navGoMain(); render(); }
+  window.scrollTo(0, 0);
 });
 // 한눈에서 사람·보고를 눌러 들어오면 맨 위에 「← 한눈에로 돌아가기」 (그 사람 탭 줄엔 한눈에 탭이 없어서)
 function homeBackSync() {
