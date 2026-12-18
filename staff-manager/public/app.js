@@ -1057,7 +1057,7 @@ function repCfgHtml(s) {
   if (!canAddKpi()) return '';
   const st = 'width:100%;padding:8px;border:1px solid #d1d5db;border-radius:8px;box-sizing:border-box;font-family:inherit';
   const list = (s.fields || []).map(f => `<div class="ov"><span class="tx">📌 ${escapeHtml(f.name)}${f.unit ? ` <span class="m">(${escapeHtml(uL(f.unit))})</span>` : ''} <span class="tag">${t(f.kind === 'text' ? 'dKindText' : 'dKindNum')}</span> ` +
-    (canDelKpi(f) ? `<button data-dfdel="${f.id}" style="border:1px solid #fca5a5;background:#fff;color:#dc2626;border-radius:6px;padding:1px 8px;font-size:12px">${t('mkDel')}</button>` : `<span class="m">🔒 ${t('bossAdded')}</span>`) + `</span></div>`).join('');
+    (canDelKpi(f) ? `<button data-dfdel="${f.id}" style="border:1px solid #fca5a5;background:#fff;color:#dc2626;border-radius:6px;padding:1px 8px;font-size:12px">${t('mkDel')}</button>` : `<span class="m">🔒 ${t('bossAdded')}</span>`) + krqBtnHtml('field', f.id, f) + `</span></div>`).join('');
   return `<details class="dcfg" style="margin-top:12px"><summary style="cursor:pointer;font-weight:600;color:#2563eb">${t('dCfgTitle')}</summary>` +
     (state.isBoss ? `<label style="display:block;margin-top:8px">${t('dDefTarget')}<input data-ddef="${escapeHtml(s.site)}" inputmode="numeric" value="${escapeHtml(fmtNum(s.def_target ?? ''))}" style="${st}"></label>` : '') +
     `<div style="margin-top:10px"><b>${t('dFields')}</b>${list || ` <span class="m">-</span>`}</div>` +
@@ -1650,6 +1650,11 @@ function bindKin(el, d) {
 function canAddKpi() { return !!(state.isBoss || state.managerSite); }
 // 빼기: 대표는 전부, 매니저는 대표가 추가한 것 빼고
 function canDelKpi(x) { return state.isBoss || (canAddKpi() && !(x && x.by_boss)); }
+// ✎ 수정 버튼 — 누르면 kpireq.js 가 수정·삭제 칸을 연다. 대표가 추가한 항목을 매니저가 고치면 대표 승인 요청 (2026-12-18)
+function krqBtnHtml(kind, id, x) {
+  const tg = x.def_target != null ? x.def_target : (x.target != null ? x.target : '');
+  return ` <button type="button" data-krq="${kind}:${id}" data-boss="${x.by_boss ? 1 : 0}" data-name="${escapeHtml(x.name || '')}" data-unit="${escapeHtml(x.unit || '')}" data-target="${escapeHtml(String(tg))}" style="margin-left:4px;border:1px solid #93c5fd;background:#fff;color:#2563eb;border-radius:6px;padding:1px 8px;font-size:12px">${t('krqEdit')}${(!state.isBoss && x.by_boss) ? ' 🔒' : ''}</button>`;
+}
 // KPI 추가 칸
 function mkAddHtml() {
   if (!canAddKpi()) return '';
@@ -1690,7 +1695,7 @@ function mkRowHtml(it, edit, week) {   // week=true: 주간KPI에서 그릴 때 
   return `<div class="mkrow ${it.status || ''}" data-key="${escapeHtml(it.key)}" data-dir="${it.dir}" data-unit="${escapeHtml(it.unit)}"${it.auto ? ` data-auto="${escapeHtml(it.auto.join(','))}"` : ''}${it.auto_val != null ? ` data-autoval="${it.auto_val}"` : ''}>
     <div class="mkhead"><b>${escapeHtml(name)}</b>${it.unit ? ` <span class="m">(${escapeHtml(uL(it.unit))})</span>` : ''}${it.custom ? ` <span class="tag new">${t(it.by_boss ? 'bossAdded' : 'mkCustom')}</span>` : ''}
       <span class="tag">${t('area_' + it.area)}</span><span class="tag ${it.dir === 'down' ? 'dn' : ''}">${t(it.dir === 'down' ? 'mkDown' : 'mkUp')}</span></div>
-    <div class="mkmeta">${method ? escapeHtml(method) + ' · ' : ''}${t('mkOwner')} ${escapeHtml(owner)}${(it.custom && !week && canDelKpi(it)) ? ` <button class="mkdel" data-mkdel="${it.cid}" style="margin-left:6px;border:1px solid #fca5a5;background:#fff;color:#dc2626;border-radius:6px;padding:2px 8px;font-size:12px">${t('mkDel')}</button>` : ''}</div>
+    <div class="mkmeta">${method ? escapeHtml(method) + ' · ' : ''}${t('mkOwner')} ${escapeHtml(owner)}${(it.custom && !week && canDelKpi(it)) ? ` <button class="mkdel" data-mkdel="${it.cid}" style="margin-left:6px;border:1px solid #fca5a5;background:#fff;color:#dc2626;border-radius:6px;padding:2px 8px;font-size:12px">${t('mkDel')}</button>` : ''}${(it.custom && !week && canAddKpi()) ? krqBtnHtml('kpi', it.cid, it) : ''}</div>
     ${ex ? `<div class="mkex">${t('mkExLabel')} ${escapeHtml(ex)}</div>` : ''}
     <div class="mkvals"><label>${t('mkTarget')}${inp('target', it.target)}</label><label>${t('mkActual')}${actual}</label>
       <div class="mkres"><span class="mkrate">${it.rate == null ? '' : it.rate + '%'}</span>${it.status ? `<span class="st ${it.status}">${t('st_' + it.status)}</span>` : ''}</div></div>

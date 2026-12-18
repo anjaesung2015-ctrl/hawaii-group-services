@@ -979,6 +979,8 @@ module.exports = function createReportRoutes(db, opts = {}) {
   const trainerKpi = mountTrainerKpi(router, db, { bizToday, chk, daily });
   // 팀 코칭 — 매니저가 팀원 면담·칭찬·피드백·성장 목표 기록
   mountCoach(router, db, { bizToday, chk });
+  // KPI·일일보고 추가 항목 수정·삭제 — 대표 추가 항목을 매니저가 고치면 대표 승인 (kpireq.js, 2026-12-18)
+  require('./kpireq')(router, db, { bizToday, whoSees: daily.whoSees, notify: opts.notify, bossRowId });
   // 대표 리마인드 09:40 / 21:30 (server.js 가 cron 으로 부른다)
   // 직무가 있는 직원 전원의 오늘 체크리스트를 미리 만든다 (앱을 안 열어도 대표 화면에 보이게)
   router.ensureAll = (date) => {

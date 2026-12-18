@@ -87,6 +87,11 @@ function inbTarget0(link) {
   return { p: 'today' };
 }
 function inbGo(it) {
+  // KPI 수정·삭제 승인 요청·결과 → 요청 목록 창 (kpireq.js)
+  if (String(it.link || '').startsWith('kreq:') && typeof krqOpen === 'function') {
+    document.getElementById('inbPanel').style.display = 'none';
+    return krqOpen();
+  }
   const tg = inbTarget(it);
   document.getElementById('inbPanel').style.display = 'none';
   if (state.isBoss && typeof ALL !== 'undefined') {   // 직원을 골라 둔 채면 한눈에·일일보고 탭이 숨는다 (popup.js 와 같은 처리)
