@@ -113,7 +113,7 @@ module.exports = function mountReplies(router, db, { notify, bossRowId, staffSco
     for (const sid of targets) {
       const toBoss = sid === bossRowId();
       const title = boss ? '💬 대표 답글 / Захирлын хариу' : `💬 ${myName} 답글`;
-      const body = `${m}/${d} ${where} ${toBoss ? '보고' : '/ тайлан'}${snip ? `\n「${snip}」` : ''}\n→ ${text}` + (tr ? `\n🌐 ${tr}` : '');
+      const body = `${m}/${d} ${where}${kind === 'idea' ? '' : (toBoss ? ' 보고' : ' / тайлан')}${snip ? `\n「${snip}」` : ''}\n→ ${text}` + (tr ? `\n🌐 ${tr}` : '');
       Promise.resolve().then(() => notify(sid, body, title, { link })).catch(() => {});
     }
   });
