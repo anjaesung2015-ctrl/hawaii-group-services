@@ -49,6 +49,29 @@ function kaSumHtml(s) {
   return `<span class="st ok">✅ ${s.ok}</span> <span class="st warn">⚠ ${s.warn}</span> <span class="st bad">❌ ${s.bad}</span>`;
 }
 
+function kaIsB2b(it) { return [].concat(it.src || []).some(x => /^dfield_\d+$/.test(x)); }
+// 「한 / 몽」 이름은 화면 언어 쪽만
+function kaB2bName(n, L) {
+  const p = String(n || '').split(' / ');
+  return p.length > 1 ? (L ? p[p.length - 1] : p[0]) : String(n || '');
+}
+function kaB2bHtml(mo, wk, yr, L) {
+  let rows = '';
+  for (const s of mo.sites) {
+    const list = s.items.filter(kaIsB2b);
+    if (!list.length) continue;
+    const w = wk && wk.sites.find(x => x.site === s.site);
+    const y = yr && yr.sites.find(x => x.site === s.site);
+    rows += `<tr><th colspan="4" class="ka-b2b-site">🏢 ${escapeHtml(L ? s.label_mn : s.label)}</th></tr>` +
+      list.map(it => `<tr><th>${escapeHtml(kaB2bName(it.name, L))}${it.unit ? ` <span class="m">(${escapeHtml(typeof uL === 'function' ? uL(it.unit) : it.unit)})</span>` : ''}</th>` +
+        `${kaCell(w && w.items.find(i => i.key === it.key))}${kaCell(it)}${kaCell(y && y.items.find(i => i.key === it.key))}</tr>`).join('');
+  }
+  if (!rows) return '';
+  return `<div class="card ka-site" id="kaB2b" style="border-left:4px solid #2563eb"><h3>🤝 B2B</h3>` +
+    `<div class="m">${L ? 'Өдрийн тайлангийн B2B мөрийн нийлбэр (автомат)' : '일일보고 B2B 칸 합계 (자동)'}</div>` +
+    `<div class="ka-wrap"><table class="ka"><thead><tr><th></th><th>${t('kaWeek')}</th><th>${t('kaMonth')}</th><th>${t('kaYear')}</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
+}
+
 async function renderKAll() {
   const el = $('#content');
   const today = kst();
@@ -73,6 +96,10 @@ async function renderKAll() {
     state.kaSaved = null;
   }
   h += `<div class="card"><b>📊 ${t('kaTitle')}</b><div class="m" style="margin-top:4px">${t('kaHint', { w: week.slice(5).replace('-', '/') })}</div></div>`;
+
+  // ---- 🤝 B2B (2026-12-18 대표: "KPI B2B 한눈에에서 볼 수 있도록") ----
+  // 일일보고 칸과 연결된 추가 KPI(src dfield_*) = 한눈에 🤝 B2B 칸과 같은 기준. 사업장마다 주 · 월 · 연
+  h += kaB2bHtml(mo, wk, yr, L);
 
   // ---- 아직 비어 있는 것 ----
   const todo = [];
