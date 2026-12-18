@@ -430,6 +430,19 @@
   .masgAll{display:block;font-weight:600;margin-bottom:6px}
   .masgList{display:flex;flex-wrap:wrap;gap:6px 12px;margin-bottom:6px}
   .masgList label{display:flex;align-items:center;gap:4px;padding:4px 8px;border:1px solid #e5e7eb;border-radius:8px}
+  /* 오늘 미팅 팝업 (2026-12-18) */
+  #mtPop{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:10000;display:flex;align-items:flex-start;justify-content:center;padding:16px 10px;overflow:auto}
+  #mtPop .mtBox{background:#fff;border-radius:14px;width:min(100%,560px);padding:14px 16px;box-shadow:0 10px 30px rgba(0,0,0,.3);border-top:5px solid #f59e0b}
+  #mtPop .mtHead{display:flex;align-items:center;gap:8px;font-size:17px;margin-bottom:6px}
+  #mtPop .mtHead b{flex:1}
+  #mtPop .mtCnt{font-size:13px;color:#b45309;font-weight:700}
+  #mtPop .mtX{border:0;background:none;font-size:20px;color:#9ca3af;cursor:pointer}
+  #mtPop .mtSec{margin-top:10px}
+  #mtPop .mtSt{font-weight:700;font-size:14px;color:#1d4ed8;padding:4px 0;border-bottom:2px solid #dbeafe;margin-bottom:2px}
+  #mtPop .mtIt{display:flex;gap:10px;align-items:flex-start;padding:8px 2px;border-bottom:1px solid #f3f4f6;font-size:15px;line-height:1.45;cursor:pointer}
+  #mtPop .mtIt input{width:20px;height:20px;flex-shrink:0;margin-top:1px}
+  #mtPop .mtIt.on span{text-decoration:line-through;color:#9ca3af}
+  #mtPop .mtClose{display:block;width:100%;margin-top:12px;padding:12px;border:0;border-radius:10px;background:#2563eb;color:#fff;font-size:15px;cursor:pointer}
   #actPop{display:none;position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:9999;width:min(94vw,420px);background:#fff;border:2px solid #10b981;border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.25);padding:12px 14px;animation:apIn .25s ease-out}
   @keyframes apIn{from{opacity:0;transform:translate(-50%,-12px)}to{opacity:1;transform:translate(-50%,0)}}
   #actPop .apHead{font-weight:700;font-size:15px;margin-bottom:6px}
@@ -538,5 +551,6 @@
 <script src="staffdaily.js?v=20261218a"></script>
 <script src="reply.js?v=20261218a"></script>
 <script src="inbox.js?v=20261218a"></script>
+<script src="meeting.js?v=20261218a"></script>
 <script src="tr.js?v=20261218a"></script>
 </body></html>

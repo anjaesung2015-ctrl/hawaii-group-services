@@ -953,6 +953,8 @@ module.exports = function createReportRoutes(db, opts = {}) {
   require('./staffdaily')(router, db, { bizToday, chk, notify: opts.notify, bossRowId, staffScope, replies });
   // 알림함 — 보낸 폰 알림 목록 (notifs.js, 2026-12-16)
   require('./notifs')(router, db, { bossRowId });
+  // 오늘 미팅 팝업 (meeting.js, 2026-12-18)
+  require('./meeting')(router, db, { bizToday });
   // 매니저 일일 보고 (/daily)
   const daily = mountDailyReport(router, db, { bizToday, notify: opts.notify, bossRowId, chk, photos, clock: opts.clock, photoAlert, replies });
   // 총괄 일일보고 — 총매니저가 대표에게 (gmdaily.js, 2026-12-08)

@@ -202,6 +202,7 @@ function enterApp() {
   restoreView();
   render();
   if (state.isBoss && typeof apStart === 'function') apStart();   // 직원 업데이트 팝업 (popup.js)
+  if (state.isBoss && typeof mtStart === 'function') mtStart();   // 오늘 미팅 팝업 (meeting.js)
   if (typeof inbLoad === 'function') setTimeout(inbLoad, 0);   // 🔔 알림함 (inbox.js)
 }
 
