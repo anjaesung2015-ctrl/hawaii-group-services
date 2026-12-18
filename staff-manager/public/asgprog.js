@@ -6,12 +6,12 @@ const APG_T = {
     due: '마감', overdue: '마감 지남', dueOpt: '마감일 (선택)', log: '진행 기록', logNone: '기록 없음', title: '지시 진행 상황', hint: '안 끝난 지시 + 최근 30일 마무리. 마감 지난 것·안 시작한 것이 위에.',
     dayN: '{n}일째', none: '진행 중인 지시가 없습니다', last: '마지막', by: '보냄', fail: '저장 실패', needNote: '진행률이나 내용을 적어 주세요', doneHint: '저장하면 대표에게 바로 보고됩니다. 진행될 때마다 계속 적을 수 있어요. 다 끝나면 ☑ 체크하세요',
     k_start: '시작', k_note: '진행', k_done: '마무리', k_reopen: '다시 열림', more: '마무리 {n}건 보기', rest: '나머지 {n}건 보기', boss: '대표',
-    all: '전체', graph: '📊 그래프로 보기', byPerson: '사람별', avg: '진행중 평균 진행률 {n}%', cnt: '{n}건', noneF: '해당 지시가 없습니다' },
+    all: '전체', graph: '📊 그래프로 보기', byPerson: '사람별', avg: '진행중 평균 진행률 {n}%', cnt: '{n}건', noneF: '해당 지시가 없습니다', tapHint: '👆 이름을 누르면 그 사람 「오늘」 화면, 색깔 막대를 누르면 그 지시 목록', goPerson: '{name} 「오늘」 화면 보기 ›' },
   mn: { todo: 'Эхлээгүй', doing: 'Хийгдэж байна', done: 'Дууссан', start: '▶ Эхлэх', upd: '📝 Явцаа бичих', save: 'Хадгалах', pct: 'Гүйцэтгэл', note: 'Өнөөдөр юу хийсэн, юу саад болсон, дараа юу хийх',
     due: 'Хугацаа', overdue: 'Хугацаа хэтэрсэн', dueOpt: 'Дуусах хугацаа (заавал биш)', log: 'Явцын түүх', logNone: 'Түүх алга', title: 'Даалгаврын явц', hint: 'Дуусаагүй даалгавар + сүүлийн 30 хоногт дууссан. Хугацаа хэтэрсэн, эхлээгүй нь дээр.',
     dayN: '{n} дэх өдөр', none: 'Хийгдэж буй даалгавар алга', last: 'Сүүлд', by: 'илгээсэн', fail: 'Хадгалж чадсангүй', needNote: 'Гүйцэтгэл эсвэл тайлбар бичнэ үү', doneHint: 'Хадгалмагц захиралд шууд тайлагнагдана. Явц гарах бүрт дахин бичиж болно. Бүрэн дуусвал ☑ тэмдэглэнэ үү',
     k_start: 'Эхэлсэн', k_note: 'Явц', k_done: 'Дууссан', k_reopen: 'Дахин нээсэн', more: 'Дууссан {n}-г харах', rest: 'Үлдсэн {n}-г харах', boss: 'Захирал',
-    all: 'Бүгд', graph: '📊 Графикаар харах', byPerson: 'Хүн тус бүр', avg: 'Хийгдэж буй дундаж гүйцэтгэл {n}%', cnt: '{n}', noneF: 'Ийм даалгавар алга' },
+    all: 'Бүгд', graph: '📊 Графикаар харах', byPerson: 'Хүн тус бүр', avg: 'Хийгдэж буй дундаж гүйцэтгэл {n}%', cnt: '{n}', noneF: 'Ийм даалгавар алга', tapHint: '👆 Нэр дээр дарвал тэр хүний «Өнөөдөр», өнгөт зурвас дээр дарвал даалгаврын жагсаалт', goPerson: '{name} «Өнөөдөр» харах ›' },
 };
 function apgT(k, v) {
   let s = (APG_T[typeof LANG !== 'undefined' && LANG === 'mn' ? 'mn' : 'ko'] || APG_T.ko)[k] || k;
@@ -144,36 +144,74 @@ async function apgHomeHtml() {
 // 📊 그래프 — 전체 비율 막대 + 사람별 막대 (상태색: 안 시작 빨강 · 진행중 노랑 · 마무리 초록, 글자·아이콘 같이)
 const APG_COL = { todo: '#ef4444', doing: '#f59e0b', done: '#16a34a' };
 const APG_ICON = { todo: '⬜', doing: '🔄', done: '✅' };
+// 2026-12-18 대표: "그래프 누르면 그 사람이 뭐 하고 있는지 들어가서 볼 수 있게, 안 한 것 누르면 뭘 안 했는지"
+//   이름 → 그 사람 「오늘」 화면 (data-hmp, home.js 가 연결) · 색깔 막대 → 그 상태 지시 목록이 막대 밑에 펼쳐짐
+//   맨 위 전체 막대 → 위 상태 버튼(안 시작·진행중·마무리)을 누른 것과 같이 그 목록으로
 function apgGraphHtml(items) {
   if (!items.length) return '';
   const ks = ['todo', 'doing', 'done'];
   const cnt = { todo: 0, doing: 0, done: 0 };
   items.forEach(i => cnt[i.state]++);
   const tot = items.length;
-  const seg = (k, n, tip) => n ? `<i title="${escapeHtml(tip)}" style="flex:${n} 1 0;background:${APG_COL[k]};border-radius:4px;min-width:6px"></i>` : '';
-  const bar = (c, h, tipPre) => `<div style="display:flex;gap:2px;height:${h}px">${ks.map(k => seg(k, c[k], `${tipPre}${apgT(k)} ${apgT('cnt', { n: c[k] })}`)).join('')}</div>`;
+  const seg = (k, n, tip, who) => n ? `<i title="${escapeHtml(tip)}" data-apgseg="${k}" data-apgwho="${who}" style="flex:${n} 1 0;background:${APG_COL[k]};border-radius:4px;min-width:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;color:#fff;font-style:normal;font-size:11px;font-weight:700">${n}</i>` : '';
+  const bar = (c, h, tipPre, who) => `<div style="display:flex;gap:2px;height:${h}px">${ks.map(k => seg(k, c[k], `${tipPre}${apgT(k)} ${apgT('cnt', { n: c[k] })}`, who)).join('')}</div>`;
   // 사람별 — 안 끝난 것 많은 사람이 위
   const by = {};
-  items.forEach(i => { const p = by[i.name] || (by[i.name] = { name: i.name, todo: 0, doing: 0, done: 0 }); p[i.state]++; });
+  items.forEach(i => { const key = i.staff_id || i.name; const p = by[key] || (by[key] = { id: i.staff_id, name: i.name, todo: 0, doing: 0, done: 0, list: [] }); p[i.state]++; p.list.push(i); });
   const ppl = Object.values(by).sort((a, b) => (b.todo + b.doing) - (a.todo + a.doing) || (b.todo + b.doing + b.done) - (a.todo + a.doing + a.done));
   const max = Math.max(...ppl.map(p => p.todo + p.doing + p.done));
   const doing = items.filter(i => i.state === 'doing');
   const avg = doing.length ? Math.round(doing.reduce((a, i) => a + (Number(i.prog_pct) || 0), 0) / doing.length) : null;
-  const legend = ks.map(k => `<span style="white-space:nowrap"><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${APG_COL[k]};vertical-align:middle"></i> ${APG_ICON[k]} ${apgT(k)} <b>${cnt[k]}</b> <span class="m">(${Math.round(cnt[k] * 100 / tot)}%)</span></span>`).join(' ');
+  const legend = ks.map(k => `<span data-apgseg="${k}" data-apgwho="all" style="white-space:nowrap;cursor:pointer"><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${APG_COL[k]};vertical-align:middle"></i> ${APG_ICON[k]} ${apgT(k)} <b>${cnt[k]}</b> <span class="m">(${Math.round(cnt[k] * 100 / tot)}%)</span></span>`).join(' ');
+  // 한 사람·한 상태의 지시 목록 (처음엔 숨김)
+  const listHtml = (p, k) => {
+    const l = p.list.filter(i => i.state === k);
+    if (!l.length) return '';
+    return `<div class="apgpl" data-apgpl="${p.id || p.name}:${k}" style="display:none;grid-column:1/-1;margin:4px 0 6px;padding:6px 8px;border-left:4px solid ${APG_COL[k]};background:#fff;border-radius:6px">` +
+      `<div style="font-weight:600;margin-bottom:2px">${APG_ICON[k]} ${escapeHtml(p.name)} · ${apgT(k)} ${apgT('cnt', { n: l.length })}</div>` +
+      l.map(i => `<div style="padding:4px 0;border-bottom:1px solid #f3f4f6">` +
+        `<div>${escapeHtml(String(i.title || '').split('\n')[0].slice(0, 120))}</div>` +
+        `<div class="m">${apgMD(i.item_date)} · ${apgT('dayN', { n: i.days })}${i.due_date ? ` · ${apgT('due')} ${apgMD(i.due_date)}${i.overdue ? ' ⚠' : ''}` : ''}${i.state === 'doing' && i.prog_pct != null ? ` · ${i.prog_pct}%` : ''}</div>` +
+        (i.last_note ? `<div class="m" style="color:#374151">📝 ${escapeHtml(String(i.last_note.note).slice(0, 140))}</div>` : '') +
+        `</div>`).join('') +
+      (p.id ? `<a data-hmp="${p.id}" style="display:inline-block;margin-top:4px;color:#2563eb;cursor:pointer;text-decoration:underline">${apgT('goPerson', { name: escapeHtml(p.name) })}</a>` : '') +
+      `</div>`;
+  };
   return `<details class="apggraph" open style="margin:6px 0;padding:8px;background:#f9fafb;border-radius:8px"><summary style="cursor:pointer;font-weight:600">${apgT('graph')}</summary>` +
-    `<div style="margin-top:8px">${bar(cnt, 20, '')}</div>` +
+    `<div class="m" style="margin-top:4px">${apgT('tapHint')}</div>` +
+    `<div style="margin-top:8px">${bar(cnt, 22, '', 'all')}</div>` +
     `<div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px">${legend}</div>` +
     (avg != null ? `<div class="m" style="margin-top:4px">${apgT('avg', { n: avg })}</div>` : '') +
     `<div style="margin-top:10px;font-weight:600;font-size:13px">${apgT('byPerson')}</div>` +
     ppl.map(p => {
       const t = p.todo + p.doing + p.done;
       return `<div style="display:grid;grid-template-columns:72px 1fr 34px;gap:6px;align-items:center;margin-top:5px;font-size:13px">` +
-        `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(p.name)}</span>` +
-        `<div><div style="width:${Math.max(8, Math.round(t * 100 / max))}%">${bar(p, 14, p.name + ' · ')}</div></div>` +
-        `<span class="m" style="text-align:right">${t}</span></div>`;
+        (p.id ? `<a data-hmp="${p.id}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#2563eb;text-decoration:underline;cursor:pointer">${escapeHtml(p.name)}</a>`
+          : `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(p.name)}</span>`) +
+        `<div><div style="width:${Math.max(12, Math.round(t * 100 / max))}%">${bar(p, 20, p.name + ' · ', p.id || p.name)}</div></div>` +
+        `<span class="m" style="text-align:right">${t}</span>` +
+        ks.map(k => listHtml(p, k)).join('') + `</div>`;
     }).join('') +
     `</details>`;
 }
+// 색깔 막대 누르기 — 사람 막대: 그 목록 펼치기/접기, 전체 막대·범례: 위 상태 버튼과 같게
+if (typeof document !== 'undefined') document.addEventListener('click', (e) => {
+  const sg = e.target.closest && e.target.closest('[data-apgseg]');
+  if (!sg) return;
+  e.preventDefault(); e.stopPropagation();
+  const k = sg.dataset.apgseg, who = sg.dataset.apgwho;
+  const card = sg.closest('#apgCard') || document;
+  if (who === 'all') {
+    const b = card.querySelector(`[data-apgf="${k}"]`);
+    if (b) { b.click(); const v = card.querySelector(`[data-apgv="${k}"]`); if (v) v.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
+    return;
+  }
+  const box = card.querySelector(`[data-apgpl="${CSS.escape(who + ':' + k)}"]`);
+  if (!box) return;
+  const show = box.style.display === 'none';
+  box.parentElement.querySelectorAll('.apgpl').forEach(x => { x.style.display = 'none'; });
+  if (show) box.style.display = '';
+}, true);
 function apgBindFilter(root) {
   const card = root.querySelector('#apgCard');
   if (!card || card.dataset.apgfBound) return; card.dataset.apgfBound = '1';
