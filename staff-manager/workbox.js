@@ -11,13 +11,14 @@
 //     member  이번 달 회원권 만료 예정        → 피트니스 CRM·센터 회원 만료일이 오늘~이달 말 (높음, 재등록 연락)
 //     expense 지출을 앱에 기록 안 함          → 재무 앱에 그 사업장 이번 달 지출 0건 (3일부터, 중간)
 //     stock   재고 기준 수량 아래             → 재무 앱 재고 stock < min_stock (낮음)
+//   새로 생긴 「높음」 업무는 대표 + 담당자에게 폰 알림 (2026-12-19 대표 "높은 업무는 폰알람으로"). 알림 링크 work:<id> → 업무함 그 업무
 const path = require('path');
 const Database = require('better-sqlite3');
 
 const PRIO = ['high', 'mid', 'low'];
 const FIN_BIZ = { 1: '센터', 2: '피트니스' };   // finance.db businesses: 1 하와이센터, 2 피트니스
 
-module.exports = function mountWorkbox(router, db, { bizToday, chk, staffScope, clock, ext = {} }) {
+module.exports = function mountWorkbox(router, db, { bizToday, chk, staffScope, notify, bossRowId, clock, ext = {} }) {
   db.exec(`CREATE TABLE IF NOT EXISTS report_workbox (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     rkey TEXT NOT NULL UNIQUE,
@@ -232,7 +233,7 @@ module.exports = function mountWorkbox(router, db, { bizToday, chk, staffScope, 
   let lastRun = 0;
   function refresh(date) {
     date = date || bizToday();
-    const made = [];
+    const made = [], fresh = [];
     const t = db.transaction(() => {
       for (const [rule, fn] of Object.entries(RULES)) {
         let list;
@@ -241,7 +242,8 @@ module.exports = function mountWorkbox(router, db, { bizToday, chk, staffScope, 
         for (const w of list) {
           const row = { ...w, ref: JSON.stringify(w.ref || {}), assignee_id: w.assignee_id || null, created_at: stamp() };
           keys.add(w.rkey);
-          if (ins.run(row).changes) made.push(w.rkey); else upd.run(row);
+          const r = ins.run(row);
+          if (r.changes) { made.push(w.rkey); if (w.prio === 'high') fresh.push({ ...w, id: Number(r.lastInsertRowid) }); } else upd.run(row);
         }
         if (AUTO_CLOSE.includes(rule)) {
           for (const o of db.prepare("SELECT id, rkey FROM report_workbox WHERE rule=? AND status<>'done'").all(rule)) {
@@ -262,7 +264,25 @@ module.exports = function mountWorkbox(router, db, { bizToday, chk, staffScope, 
     });
     t();
     lastRun = Date.now();
+    if (fresh.length) alertHigh(fresh);
     return made;
+  }
+
+  // 새 「높음」 업무 → 폰 알림 (대표는 한국어, 담당자는 한국어+몽골어). 사람마다 한 번에 묶어서
+  function alertHigh(list) {
+    if (typeof notify !== 'function') return;
+    const boss = bossRowId ? bossRowId() : null;
+    const per = new Map();
+    const add = (id, w) => { if (!id) return; if (!per.has(id)) per.set(id, []); if (!per.get(id).some(x => x.id === w.id)) per.get(id).push(w); };
+    for (const w of list) { add(boss, w); add(w.assignee_id, w); }
+    for (const [to, ws] of per) {
+      const mn = to !== boss;
+      const line = w => `🔴 ${w.site ? '[' + w.site + '] ' : ''}${w.title}\n   ${w.summary}` + (mn && w.title_mn ? `\n   ${w.title_mn}` : '');
+      const head = ws.length === 1 ? '' : `긴급 업무 ${ws.length}건${mn ? ` / Яаралтай ажил ${ws.length}` : ''}\n`;
+      const tail = ws.length === 1 ? `\n→ ${ws[0].action}` + (mn && ws[0].action_mn ? `\n→ ${ws[0].action_mn}` : '') : '';
+      const text = head + ws.slice(0, 6).map(line).join('\n') + (ws.length > 6 ? `\n… +${ws.length - 6}` : '') + tail;
+      Promise.resolve().then(() => notify(to, text, '📥 긴급 업무', { link: `work:${ws[0].id}` })).catch(e => console.error('[workbox] 알림 실패', e.message));
+    }
   }
 
   // ---- 권한 ----

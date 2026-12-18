@@ -85,6 +85,8 @@ function inbTarget0(link) {
   }
   // 아이디어 답글 — 대표는 한눈에, 매니저는 「오늘」(아이디어 카드가 있는 곳)
   if (link.startsWith('idea:')) return { p: state.isBoss ? 'home' : 'today' };
+  // 📥 업무함 긴급 업무 알림 → 업무함 탭, 그 업무를 펼침 (workbox.js)
+  if (link.startsWith('work:')) { if (typeof wbState !== 'undefined') { wbState.sel = Number(link.slice(5)) || null; wbState.site = 'all'; wbState.showDone = true; } return { p: 'work' }; }
   if (state.isBoss) return { p: 'home' };
   return { p: 'today' };
 }

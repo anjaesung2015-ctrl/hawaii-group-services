@@ -42,7 +42,8 @@ async function withServer(fn, { time = '10:00' } = {}) {
   db.exec(`CREATE TABLE report_users (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE NOT NULL, pin_hash TEXT NOT NULL, is_active INTEGER DEFAULT 1)`);
   const ext = extDbs();
   const clock = { t: time };
-  const router = createReportRoutes(db, { secret: 's', bossPw: 'b', today: () => TODAY, notify: async () => true,
+  const sent = [];
+  const router = createReportRoutes(db, { secret: 's', bossPw: 'b', today: () => TODAY, notify: async (id, text, title, o) => { sent.push({ id, text, title, link: o && o.link }); return true; },
     workboxExt: ext, wbClock: () => new Date(`${TODAY}T${clock.t}:00`) });
   const app = express(); app.use(express.json()); app.use(cookieParser());
   app.use('/api/report', router);
@@ -54,7 +55,7 @@ async function withServer(fn, { time = '10:00' } = {}) {
   const ck = (id, boss) => 'report_sess=' + jwt.sign(boss ? { isBoss: true, staff_id: 6 } : { staff_id: id, name: 'x', isBoss: false }, 's');
   const call = (m, q, c, b) => fetch(base + q, { method: m, headers: { 'Content-Type': 'application/json', cookie: c }, body: b ? JSON.stringify(b) : undefined });
   const get = async (c) => (await call('GET', '/workbox', c)).json();
-  try { await fn({ db, router, call, ck, ids, B: ck(0, true), get, clock }); } finally { server.close(); fs.rmSync(ext.dir, { recursive: true, force: true }); }
+  try { await fn({ db, router, call, ck, ids, B: ck(0, true), get, clock, sent }); } finally { server.close(); fs.rmSync(ext.dir, { recursive: true, force: true }); }
 }
 
 test('업무함: 규칙마다 업무가 생긴다 (출근 사진·POS·코트 중복·회원권·지출·재고) + 개수', async () => {
@@ -159,4 +160,31 @@ test('업무함: 다른 앱 DB가 없어도 업무보고는 그대로 (그 규�
   const made = router.workbox.refresh();
   assert.ok(Array.isArray(made));
   assert.strictEqual(db.prepare("SELECT COUNT(*) n FROM report_workbox WHERE rule IN ('court','member','expense','stock')").get().n, 0);
+});
+
+test('업무함: 새 「높음」 업무만 대표 + 담당자에게 폰 알림, 다시 돌려도 또 안 감', async () => {
+  await withServer(async ({ db, router, get, B, ids, sent }) => {
+    db.prepare("INSERT INTO report_daily (site, rdate, staff_id, pos_diff, issues) VALUES ('피트니스','2026-12-17',?,-5000,'')").run(ids.guen);
+    await get(B);   // 처음 만들 때: 높음 = POS(피트니스) + 회원권(Сараа)
+    await new Promise(r => setTimeout(r, 20));
+    const boss = db.prepare("SELECT id FROM report_users WHERE role='boss'").get().id;
+    const toBoss = sent.filter(s => s.id === boss), toGuen = sent.filter(s => s.id === ids.guen);
+    assert.strictEqual(toBoss.length, 1, '대표에게 한 번에 묶어서');
+    assert.ok(/긴급 업무 2건/.test(toBoss[0].text) && /현금·POS/.test(toBoss[0].text) && /Сараа/.test(toBoss[0].text));
+    assert.ok(/^work:\d+$/.test(toBoss[0].link));
+    assert.strictEqual(toGuen.length, 1);
+    assert.ok(/Яаралтай/.test(toGuen[0].text), '담당자는 몽골어도');
+    assert.ok(!sent.some(s => /재고|지출|코트/.test(s.text)), '중간·낮음은 알림 없음');
+    const n = sent.length;
+    router.workbox.refresh();
+    await new Promise(r => setTimeout(r, 20));
+    assert.strictEqual(sent.length, n, '같은 업무는 다시 알리지 않음');
+    // 새 높음 업무 하나 더 → 하나만
+    db.prepare("INSERT INTO report_daily (site, rdate, staff_id, pos_diff, issues) VALUES ('센터','2026-12-18',?,2000,'')").run(ids.tol);
+    router.workbox.refresh();
+    await new Promise(r => setTimeout(r, 20));
+    const more = sent.slice(n);
+    assert.deepStrictEqual(more.map(s => s.id).sort(), [boss, ids.tol].sort());
+    assert.ok(more.every(s => /현금·POS/.test(s.text) && !/2건/.test(s.text)));
+  });
 });
