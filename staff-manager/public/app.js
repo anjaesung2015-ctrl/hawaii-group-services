@@ -1685,7 +1685,7 @@ function mkRowHtml(it, edit, week) {   // week=true: 주간KPI에서 그릴 때 
   const actual = it.auto ? `<span class="mkv auto">${escapeHtml(mkFmt(it.actual, it.unit) || '-')}</span><span class="m">${t('mkAuto')}</span>`
     : (edit ? inp('actual', manual, it.src ? it.auto_val : null) : inp('actual', it.actual));
   const srcLine = it.src ? `<div class="mkauto${it.actual_src === 'manual' ? ' off' : ''}">🔄 ${it.auto_val != null
-      ? t('mkAutoFrom', { v: mkFmt(it.auto_val, it.unit) + (it.unit === '₮' ? '₮' : it.unit === '%' ? '%' : ''), src: t(it.auto_from === 'att' ? 'mkSrcAtt' : it.auto_from === 'staff' ? 'mkSrcStaff' : 'mkSrcDaily', { n: it.auto_days }) })
+      ? t('mkAutoFrom', { v: mkFmt(it.auto_val, it.unit) + (it.unit === '₮' ? '₮' : it.unit === '%' ? '%' : ''), src: t(it.auto_from === 'att' ? 'mkSrcAtt' : it.auto_from === 'coach' ? 'mkSrcCoach' : it.auto_from === 'staff' ? 'mkSrcStaff' : 'mkSrcDaily', { n: it.auto_days }) })
       : t([].concat(it.src).every(x => x === 'att_late') ? 'mkAutoNoneAtt' : 'mkAutoNone')}${it.actual_src === 'manual' ? ` · ${t('mkManualWins')}` : ''}</div>` : '';
   return `<div class="mkrow ${it.status || ''}" data-key="${escapeHtml(it.key)}" data-dir="${it.dir}" data-unit="${escapeHtml(it.unit)}"${it.auto ? ` data-auto="${escapeHtml(it.auto.join(','))}"` : ''}${it.auto_val != null ? ` data-autoval="${it.auto_val}"` : ''}>
     <div class="mkhead"><b>${escapeHtml(name)}</b>${it.unit ? ` <span class="m">(${escapeHtml(uL(it.unit))})</span>` : ''}${it.custom ? ` <span class="tag new">${t(it.by_boss ? 'bossAdded' : 'mkCustom')}</span>` : ''}

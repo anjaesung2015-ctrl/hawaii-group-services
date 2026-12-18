@@ -11,9 +11,9 @@ const CATALOG = {
   '센터': { label: '하와이클럽', label_mn: 'Хавай клуб', kpis: [
     { key: 'sales', src: ['daily_sales'], name: '월 총매출', name_mn: 'Сарын нийт орлого', unit: '₮', dir: UP, area: 'sales', method: '코트 대관+레슨+테니스샵+카페 합계', method_mn: 'Талбай түрээс + хичээл + теннисний дэлгүүр + кафе нийлбэр', owner: '대표', owner_mn: 'Захирал', ex: '코트 2,000만 + 레슨 1,800만 + 샵 700만 + 카페 500만 = 5,000만₮', ex_mn: 'талбай 20 сая + хичээл 18 сая + дэлгүүр 7 сая + кафе 5 сая = 50 сая₮' },
     { key: 'court_util', src: ['staff_court', 'daily_court'], name: '코트 가동률', name_mn: 'Талбайн ашиглалт', unit: '%', dir: UP, area: 'ops', target: 60, method: '예약된 코트 시간 ÷ 운영 가능 시간 ×100', method_mn: 'Захиалсан цаг ÷ ажиллах боломжтой цаг ×100', owner: '프런트', owner_mn: 'Ресепшн', ex: '운영 가능 300시간 중 예약 186시간 → 62%', ex_mn: 'боломжит 300 цагаас 186 цаг захиалсан → 62%' },
-    { key: 'lesson_students', src: ['staff_lesson_paid'], name: '레슨생 수', name_mn: 'Хичээлийн суралцагч', unit: '명', dir: UP, area: 'customer', method: '이번 달 레슨비 낸 인원', method_mn: 'Энэ сард хичээлийн төлбөр төлсөн хүн', owner: '코치', owner_mn: 'Дасгалжуулагч', ex: '이번 달 레슨비 낸 사람 42명 → 42', ex_mn: 'энэ сард хичээлийн төлбөр төлсөн 42 хүн → 42' },
-    { key: 'new_students', src: ['staff_lesson_new', 'daily_new'], name: '신규 레슨생', name_mn: 'Шинэ суралцагч', unit: '명', dir: UP, area: 'customer', method: '이번 달 처음 등록한 인원', method_mn: 'Энэ сард анх бүртгүүлсэн хүн', owner: '프런트', owner_mn: 'Ресепшн', ex: '이번 달 처음 등록한 사람 8명 → 8', ex_mn: 'энэ сард анх бүртгүүлсэн 8 хүн → 8' },
-    { key: 'lesson_renew', src: ['staff_lesson_renew'], name: '레슨 재등록률', name_mn: 'Хичээлийн сунгалт', unit: '%', dir: UP, area: 'customer', target: 70, method: '지난달 레슨생 중 이번 달도 등록한 비율', method_mn: 'Өнгөрсөн сарын суралцагчдаас энэ сард дахин бүртгүүлсэн хувь', owner: '코치', owner_mn: 'Дасгалжуулагч', ex: '지난달 레슨생 40명 중 30명이 이번 달도 등록 → 75%', ex_mn: 'өнгөрсөн сарын 40 суралцагчаас 30 нь дахин бүртгүүлсэн → 75%' },
+    { key: 'lesson_students', src: ['coach_students', 'staff_lesson_paid'], name: '레슨생 수', name_mn: 'Хичээлийн суралцагч', unit: '명', dir: UP, area: 'customer', method: '이번 달 레슨비 낸 인원', method_mn: 'Энэ сард хичээлийн төлбөр төлсөн хүн', owner: '코치', owner_mn: 'Дасгалжуулагч', ex: '이번 달 레슨비 낸 사람 42명 → 42', ex_mn: 'энэ сард хичээлийн төлбөр төлсөн 42 хүн → 42' },
+    { key: 'new_students', src: ['coach_new', 'staff_lesson_new', 'daily_new'], name: '신규 레슨생', name_mn: 'Шинэ суралцагч', unit: '명', dir: UP, area: 'customer', method: '이번 달 처음 등록한 인원', method_mn: 'Энэ сард анх бүртгүүлсэн хүн', owner: '프런트', owner_mn: 'Ресепшн', ex: '이번 달 처음 등록한 사람 8명 → 8', ex_mn: 'энэ сард анх бүртгүүлсэн 8 хүн → 8' },
+    { key: 'lesson_renew', src: ['coach_renew', 'staff_lesson_renew'], name: '레슨 재등록률', name_mn: 'Хичээлийн сунгалт', unit: '%', dir: UP, area: 'customer', target: 70, method: '지난달 레슨생 중 이번 달도 등록한 비율', method_mn: 'Өнгөрсөн сарын суралцагчдаас энэ сард дахин бүртгүүлсэн хувь', owner: '코치', owner_mn: 'Дасгалжуулагч', ex: '지난달 레슨생 40명 중 30명이 이번 달도 등록 → 75%', ex_mn: 'өнгөрсөн сарын 40 суралцагчаас 30 нь дахин бүртгүүлсэн → 75%' },
     { key: 'shop_sales', src: ['staff_shop'], name: '테니스샵 매출', name_mn: 'Теннисний дэлгүүрийн орлого', unit: '₮', dir: UP, area: 'sales', method: '옷·라켓·스트링·스트링 작업·용품 합계', method_mn: 'Хувцас, ракет, утас, утас солих, хэрэгслийн нийлбэр', owner: '샵 담당', owner_mn: 'Дэлгүүр хариуцагч', ex: '라켓 300만 + 스트링 작업 120만 + 옷·용품 180만 = 600만₮', ex_mn: 'ракет 3 сая + утас солих 1.2 сая + хувцас, хэрэгсэл 1.8 сая = 6 сая₮' },
     { key: 'cafe_sales', src: ['staff_cafe'], name: '코코카페 매출', name_mn: 'Коко кафены орлого', unit: '₮', dir: UP, area: 'sales', method: '코코카페 음료·음식 매출 합계 (직원 「오늘 숫자」 합)', method_mn: 'Коко кафены ундаа, хоолны орлогын нийлбэр (ажилтны «өнөөдрийн тоо»-ны нийлбэр)', owner: '카페 담당', owner_mn: 'Кафе хариуцагч', ex: '하루 평균 30만 × 26일 = 780만₮', ex_mn: 'өдөрт дунджаар 300 мянга × 26 өдөр = 7.8 сая₮' },
     { key: 'cafe_guests', src: ['staff_cafe_guests'], name: '코코카페 하루 평균 손님', name_mn: 'Коко кафены өдрийн дундаж зочин', unit: '명', dir: UP, area: 'customer', method: '한 달 손님(계산 건수) 합계 ÷ 입력한 날 수', method_mn: 'Сарын нийт зочин (тооцооны тоо) ÷ оруулсан өдөр', owner: '카페 담당', owner_mn: 'Кафе хариуцагч', ex: '한 달 1,170명 ÷ 26일 = 45명', ex_mn: 'сард 1,170 зочин ÷ 26 өдөр = 45' },
@@ -247,6 +247,29 @@ module.exports = function mountMonthKpi(router, db, { bizToday, daily, chk, kpiI
       const saved = db.prepare("SELECT actual FROM report_kpi_month WHERE site=? AND month=? AND kpi='lesson_students'").get(site, pm)?.actual;
       const prevPaid = saved != null ? saved : (kpiIn ? kpiIn.monthTotals(site, pm).lesson_paid?.value : null);
       if (prevPaid > 0) out.staff_lesson_renew = st(Math.round(k.lesson_renew.value / prevPaid * 1000) / 10, k.lesson_renew.days);
+    }
+    // 센터 레슨 KPI(코치 본인 입력, trainerkpi.js) → 레슨생 수·신규 레슨생·레슨 재등록률 (2026-12-18 대표 "적승 레슨 KPI를 센터 월간 KPI에 연결")
+    //   코치가 넣은 값이 직원 「오늘 숫자」보다 먼저 쓰인다. 코치 여럿이면 합. 재등록률 = 재등록 ÷ 지난달 레슨생 수(저장값, 없으면 지난달 코치 입력)
+    if (site === '센터') {
+      try {
+        const coachIds = db.prepare("SELECT id, job FROM report_users WHERE role='staff' AND is_active=1 AND job IS NOT NULL").all()
+          .filter(u => { const j = chk && chk.job(u.job); return j && j.role === '코치' && j.site === site; }).map(u => u.id);
+        const sumK = (kpi, mon) => {
+          if (!coachIds.length) return null;
+          const r = db.prepare(`SELECT SUM(actual) v, COUNT(actual) n FROM report_trainer_kpi WHERE period=? AND kpi=? AND actual IS NOT NULL AND staff_id IN (${coachIds.map(() => '?').join(',')})`).get(mon, kpi, ...coachIds);
+          return r && r.n ? r.v : null;
+        };
+        const co = v => v == null ? null : { value: v, days: 1, from: 'coach' };
+        out.coach_students = co(sumK('ls_members', month));
+        out.coach_new = co(sumK('ls_trial', month));
+        const rn = sumK('ls_renew', month);
+        if (rn != null) {
+          const pm = prevMonth(month);
+          const saved = db.prepare("SELECT actual FROM report_kpi_month WHERE site=? AND month=? AND kpi='lesson_students'").get(site, pm)?.actual;
+          const prev = saved != null ? saved : sumK('ls_members', pm);
+          if (prev > 0) out.coach_renew = co(Math.round(rn / prev * 1000) / 10);
+        }
+      } catch (e) { /* 레슨 KPI 표가 아직 없으면 건너뜀 */ }
     }
     return out;
   }
