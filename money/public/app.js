@@ -58,6 +58,7 @@
     $('#apptitle').textContent = u('app');
     $('#today').textContent = T().date(now());
     renderTabs();
+    document.querySelector('nav.tabs').hidden = false;
     $('#view').innerHTML = ({ today: vToday, prog: vProg, learn: vLearn, food: vFood, log: vLog })[tab]();
     renderLayer();
   }
@@ -109,6 +110,7 @@
         <div class="stat"><b>${L.streakWeeks(S.logs, now(), target())}</b><span>${h(u('stat_streak'))}</span></div>
         <div class="stat"><b>${S.logs.length}</b><span>${h(u('stat_total'))}</span></div>
       </div></section>`;
+    if (isAdmin() && window.PENDING > 0) out += `<section class="card" style="border-color:var(--accent)"><div class="row between"><h2>${h(u('pending_card', window.PENDING))}</h2><button class="btn small" data-act="members">${h(u('review'))}</button></div></section>`;
     if (!S.profile) return out + `<section class="card"><h2>${h(u('need_profile_t'))}</h2><p class="muted">${h(u('need_profile_b'))}</p><button class="btn block" data-act="onboard">${h(u('start_diag'))}</button></section>`;
     if (!p) return out + `<section class="card"><h2>${h(u('need_prog_t'))}</h2><button class="btn block" data-act="tab" data-k="prog">${h(u('see_progs'))}</button></section>`;
     if (S.cur) {
@@ -228,11 +230,15 @@
         <section class="card"><h3>${h(u('per_meal_t'))}</h3><p><b>${h(u('per_meal', mp, mc, Math.round(r.f / 4)))}</b></p>
         <p class="muted small">${h(u('per_meal_eq', mp, Math.round(mp / 0.31 / 10) * 10, Math.max(1, Math.round(mp / 6)), mc, Math.round(mc / 0.31 / 10) * 10))}</p></section>`;
     } else out += `<p class="muted small" style="text-align:center">${h(u('food_empty'))}</p>`;
-    const m = T().menus[f.goal] || T().menus.keep;
+    const FD = window.WKFOOD, goalKey = T().menus[f.goal] ? f.goal : 'keep', m = T().menus[goalKey];
+    out += `<section class="card"><h3>${h(u('plate_t'))}</h3>
+        <div class="plate-wrap">${FD.plate()}<ul class="plate-leg"><li><i style="background:#DDEFD6"></i>${h(u('plate_veg'))}</li><li><i style="background:#FBE0D3"></i>${h(u('plate_pro'))}</li><li><i style="background:#FBEFC9"></i>${h(u('plate_carb'))}</li></ul></div>
+        <p class="muted small">${h(u('plate_note'))}</p></section>
+      <section class="card"><h3>${h(u('hand_t'))}</h3><div class="hands">${u('hand_list').map((t, i) => `<div class="hand"><div class="row"><span class="he">${['🖐', '✊', '🤲', '👍'][i]}</span>${FD.icon(['chicken', 'rice', 'salad', 'nuts'][i], 36)}</div><span class="small">${h(t)}</span></div>`).join('')}</div></section>`;
     out += `<section class="card"><div><h3>${h(m.title)}</h3><p class="muted small">${h(m.kcal)} — ${h(u('menu_adjust'))}</p></div>
-      <table class="t">${m.meals.map(([a, b]) => `<tr><th style="width:84px;border-top:1px solid var(--line)">${h(a)}</th><td>${h(b)}</td></tr>`).join('')}</table></section>
+      <div class="meals">${m.meals.map(([a, b], i) => `<div class="meal"><div class="row between"><b class="small">${h(a)}</b><span class="icons">${(FD.MENU_ICONS[goalKey][i] || []).map(k => FD.icon(k, 34)).join('')}</span></div><p class="small">${h(b)}</p></div>`).join('')}</div></section>
       <section class="card"><h3>${h(u('foods_t'))}</h3><table class="t"><tr><th>${h(u('col_food'))}</th><th class="r">${h(u('protein'))}</th><th class="r">kcal</th></tr>
-      ${FOODS.map(([p, k], i) => `<tr><td>${h(T().foods[i])}</td><td class="r">${p}g</td><td class="r">${k}</td></tr>`).join('')}</table><p class="muted small">${h(u('approx'))}</p></section>
+      ${FOODS.map(([p, k], i) => `<tr><td><span class="row">${window.WKFOOD.icon(window.WKFOOD.FOOD_ICONS[i], 30)}${h(T().foods[i])}</span></td><td class="r">${p}g</td><td class="r">${k}</td></tr>`).join('')}</table><p class="muted small">${h(u('approx'))}</p></section>
       <details class="x" open><summary>${h(u('diet_rules'))}</summary><div class="body"><ul class="dots">${T().dietTips.map(t => `<li>${h(t)}</li>`).join('')}</ul></div></details>
       <p class="muted small">${h(u('diet_warn'))}</p>`;
     return out;
@@ -390,15 +396,51 @@
   }
 
   function menuSheet() {
-    sheet(`<h2>${h(u('settings'))}</h2><span class="label">${h(u('lang'))}</span>${langChips()}<div class="opts">
+    const me = window.ME || {};
+    sheet(`<h2>${h(u('settings'))}</h2>${me.name ? `<p class="muted small">${h(me.name)} · ${h(me.phone)}${me.is_owner ? ` · ${h(u('tag_owner'))}` : me.is_admin ? ` · ${h(u('tag_mgr'))}` : ''}</p>` : ''}
+      ${isAdmin() ? `<button class="btn block" data-act="members">👥 ${h(u('admin_t'))}${window.PENDING ? ` (${h(u('admin_pending'))} ${window.PENDING})` : ''}</button>` : ''}
+      <span class="label">${h(u('lang'))}</span>${langChips()}<div class="opts">
       <button class="opt" data-act="onboard">${h(u('rediag_full'))}</button>
       <button class="opt" data-act="export">${h(u('export'))}</button>
       <label class="opt" style="cursor:pointer">${h(u('import'))}<input type="file" id="importf" accept="application/json,.json" hidden></label>
-      <button class="opt" data-act="wipe" style="color:#C2452D">${h(u(wipeArm ? 'wipe_confirm' : 'wipe'))}</button></div>
+      <button class="opt" data-act="wipe" style="color:#C2452D">${h(u(wipeArm ? 'wipe_confirm' : 'wipe'))}</button>
+      ${me.id ? `<button class="opt" data-act="logout">${h(u('logout'))}</button>` : ''}</div>
       <p class="muted small">${h(u('storage_note'))}</p>
       <button class="btn ghost block" data-act="closesheet">${h(u('close'))}</button>`);
   }
-  let sheetKind = null; // 언어를 바꿀 때 열려 있던 시트를 새 언어로 다시 그리기 위해
+  let sheetKind = null;
+
+  // ---------- 회원 관리 (매니저·대표) ----------
+  const isAdmin = () => !!(window.ME && window.ME.is_admin);
+  let memArm = null;
+  async function membersSheet() {
+    sheetKind = 'members';
+    let d;
+    try { const r = await window.HH.api('admin/members'); if (!r.ok) throw 0; d = await r.json(); } catch { toast(u('err_net')); return; }
+    window.PENDING = d.pending.length;
+    const me = window.ME;
+    const row = (m, pending) => {
+      const tags = m.is_owner ? `<span class="tag">${h(u('tag_owner'))}</span>` : m.is_admin ? `<span class="tag ok">${h(u('tag_mgr'))}</span>` : '';
+      const canDel = !m.is_owner && m.id !== me.id && (!m.is_admin || me.is_owner);
+      const btns = pending
+        ? `<button class="btn small" data-act="mapprove" data-id="${m.id}">${h(u('approve'))}</button><button class="btn ghost small" data-act="mdel" data-id="${m.id}">${h(u(memArm === m.id ? 'confirm_again' : 'reject'))}</button>`
+        : `${me.is_owner && !m.is_owner ? `<button class="btn ghost small" data-act="madmin" data-id="${m.id}" data-on="${m.is_admin ? 0 : 1}">${h(u(m.is_admin ? 'unmake_mgr' : 'make_mgr'))}</button>` : ''}${canDel ? `<button class="btn danger small" data-act="mdel" data-id="${m.id}">${h(u(memArm === m.id ? 'confirm_again' : 'remove'))}</button>` : ''}`;
+      return `<div class="card" style="padding:12px;gap:6px"><div class="row between"><div class="grow"><b>${h(m.name)}</b> ${tags}<div class="muted small num">${h(m.phone)} · ${h((m.created_at || '').slice(0, 10))}</div></div></div>${btns ? `<div class="row" style="flex-wrap:wrap">${btns}</div>` : ''}</div>`;
+    };
+    sheet(`<div class="row between"><h2>👥 ${h(u('admin_t'))}</h2><button class="btn ghost small" data-act="closesheet">${h(u('close'))}</button></div>
+      <span class="label">${h(u('admin_pending'))} (${d.pending.length})</span>
+      ${d.pending.length ? d.pending.map(m => row(m, true)).join('') : `<p class="muted small">${h(u('admin_none'))}</p>`}
+      <span class="label">${h(u('members_n', d.members.length))}</span>
+      ${d.members.map(m => row(m, false)).join('')}`);
+    if (tab === 'today') render();
+  }
+  async function memberAction(path, body, method) {
+    try {
+      const r = await fetch(`api/admin/members/${path}`, { method: method || 'POST', headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined, credentials: 'same-origin' });
+      if (!r.ok) throw 0;
+      return true;
+    } catch { toast(u('err_net')); return false; }
+  } // 언어를 바꿀 때 열려 있던 시트를 새 언어로 다시 그리기 위해
 
   // ---------- 이벤트 ----------
   document.addEventListener('click', e => {
@@ -413,7 +455,7 @@
       case 'lang': {
         const nm = $('#obname'); if (nm && ob) ob.name = nm.value.trim().slice(0, 20);
         S.lang = d.l; save(); render();
-        if (sheetKind === 'menu') menuSheet(); else if (sheetKind === 'onboard') onboard(obStep);
+        if (sheetKind === 'menu') menuSheet(); else if (sheetKind === 'onboard') onboard(obStep); else if (sheetKind === 'members') membersSheet();
         break;
       }
       case 'menu': wipeArm = false; sheetKind = 'menu'; menuSheet(); break;
@@ -429,6 +471,14 @@
       case 'exf': exFilter = d.m; render(); break;
       case 'exinfo': sheetKind = null; sheet(`<h2>${h(exName(d.ex))}</h2><span class="tag gray" style="align-self:flex-start">${h(T().muscles[EX[d.ex].m])}</span>${exBody(d.ex)}<button class="btn ghost block" data-act="closesheet">${h(u('close'))}</button>`); break;
       case 'closesheet': closeSheet(); break;
+      case 'members': memArm = null; membersSheet(); break;
+      case 'mapprove': memberAction(`${d.id}/approve`).then(ok => { if (ok) { toast(u('approved_toast')); membersSheet(); } }); break;
+      case 'madmin': memberAction(`${d.id}/admin`, { on: d.on === '1' }).then(ok => ok && membersSheet()); break;
+      case 'mdel':
+        if (memArm !== +d.id) { memArm = +d.id; membersSheet(); }
+        else { memArm = null; memberAction(`${d.id}`, null, 'DELETE').then(ok => { if (ok) { toast(u('removed_toast')); membersSheet(); } }); }
+        break;
+      case 'logout': window.HH.logout(); break;
       case 'go': layerOpen = true; startWorkout(S.prog, d.key); break;
       case 'pick': sheetKind = null; pickSheet(); break;
       case 'gopick': closeSheet(); layerOpen = true; startWorkout(S.prog, d.key); break;
@@ -493,5 +543,5 @@
 
   render();
   if (!S.profile) { sheetKind = 'onboard'; onboard(0); }
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  window.HH.onPending = n => { if (typeof n === 'number' && n !== window.PENDING) { window.PENDING = n; if (tab === 'today') render(); } };
 })();
