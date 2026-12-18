@@ -4,26 +4,25 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>하와이 헬퍼</title>
-<meta name="theme-color" content="#1B1F24">
+<meta name="theme-color" content="#0C0C0C">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Hawaii Helper">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Inter:wght@400;500;700&family=Noto+Sans+KR:wght@400;500;700&display=swap">
 <style>
 /* Layout: phone column — header, one of 5 views (오늘/프로그램/운동법/식단/기록), fixed bottom tab bar; workout runs as a full-screen layer with a rest timer bar */
 :root {
-  --bg: #F4F3F1; --surface: #FFFFFF; --ink: #1B1F24; --muted: #6B7078; --line: #E2E0DC;
-  --accent: #D9480F; --accent-ink: #FFFFFF; --soft: #FBE9E1; --ok: #2F7D4F; --ok-bg: #E3F2E8; --warn: #9A5B00; --warn-bg: #FFF1D6;
-  --sans: "IBM Plex Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif;
-  --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+  color-scheme: dark;
+  --bg: #0C0C0C; --surface: #171717; --surface2: #202020; --ink: #F4EFE4; --muted: #A39D90; --line: #2C2C2C;
+  --accent: #D6AA45; --gold2: #F0CD75; --accent-ink: #141005; --soft: #2A2312; --ok: #5FBF7A; --ok-bg: rgba(95,191,122,.12); --warn: #F2B84B; --warn-bg: #33290F; --err: #FF9A8A;
+  --sans: Inter, "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif;
+  --head: Oswald, "Noto Sans KR", "Malgun Gothic", sans-serif;
+  --mono: Oswald, "Noto Sans KR", ui-monospace, monospace;
   --nav: 62px;
 }
-@media (prefers-color-scheme: dark) { :root {
-  --bg: #121416; --surface: #1C1F23; --ink: #ECEDEE; --muted: #9BA1A8; --line: #2C3036;
-  --accent: #FF7A45; --accent-ink: #1B0E08; --soft: #33231C; --ok: #6CCB8F; --ok-bg: #1B2E22; --warn: #F2B84B; --warn-bg: #33290F; color-scheme: dark } }
 * { box-sizing: border-box }
 html { -webkit-text-size-adjust: 100% }
 body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--sans); font-size: 15px; line-height: 1.5;
@@ -178,7 +177,61 @@ nav.tabs button.on { color: var(--accent) }
 .meal .icons { display: flex; gap: 2px }
 .fl { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted) }
 .btn:disabled { opacity: .5 }
-.toast { position: fixed; left: 50%; bottom: calc(var(--nav) + 20px); transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 12px; z-index: 60; font-size: 14px }
+/* ---- 검정·골드 ---- */
+h1, h2, h3 { font-family: var(--head); letter-spacing: .2px; line-height: 1.15 }
+h2 { font-size: 20px } h3 { font-size: 17px }
+header.top h1 { font-family: var(--head); font-size: 22px; letter-spacing: .6px; text-transform: uppercase }
+header.top h1 b { color: var(--accent) }
+.card { border: 1px solid var(--line); border-radius: 18px }
+.card.hero { background: linear-gradient(150deg, #2B220D 0%, #171717 60%); color: var(--ink); border: 1px solid #3A2F14 }
+.card.hero h2 { font-size: 26px }
+.card.hero .muted, .hero .stat span { color: var(--muted) }
+.hero .stats .stat { background: rgba(0,0,0,.35) }
+.stat { background: var(--surface); border-radius: 14px }
+.stat b { font-size: 24px; color: var(--gold2); font-weight: 700 }
+.btn { border-radius: 14px; font-weight: 700 }
+.btn:active { transform: scale(.98) }
+.btn.ghost { background: var(--surface2); border-color: var(--line) }
+.btn.danger { color: var(--err) }
+.tag { background: var(--soft); color: var(--gold2) }
+.tag.gray { background: var(--surface2) }
+.seg button.on, .chip.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent) }
+.chip { background: var(--surface2) }
+input, select { background: var(--surface2) }
+.week .d { background: var(--surface2) }
+.week .d.on { background: var(--soft); color: var(--gold2) }
+.week .d.today { outline-color: var(--accent) }
+.cal .c { background: var(--surface2) }
+.cal .c.t { outline-color: var(--gold2) }
+nav.tabs { background: #111 }
+nav.tabs button.on { color: var(--gold2) }
+.hint { background: var(--surface2) }
+.set-h { grid-template-columns: 26px 1fr 1fr 1fr 46px }
+.set { grid-template-columns: 26px 1fr 1fr 1fr 46px }
+.set-h.nokg, .set.nokg { grid-template-columns: 26px 1fr 1fr 46px }
+.set .pv { font-size: 12px; color: var(--muted); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.set .ok { height: 44px; background: var(--surface2) }
+.set.done { background: var(--ok-bg); border-radius: 10px }
+.set.done .ok { background: var(--ok); border-color: var(--ok); color: #06210F }
+.set.done input { background: transparent }
+.wkbar { height: 6px; background: var(--surface2); border-radius: 9px; overflow: hidden }
+.wkbar i { display: block; height: 100%; background: var(--accent); transition: width .3s }
+.clock { font-family: var(--head); font-size: 20px; color: var(--gold2); font-variant-numeric: tabular-nums }
+.timer { background: #1D180B; color: var(--ink); border-top: 2px solid var(--accent) }
+.timer b { color: var(--gold2); font-size: 32px }
+.timer button { background: var(--surface2); color: var(--ink) }
+.timer.end { background: var(--ok); color: #06210F; border-top-color: var(--ok) }
+.sheet { background: #121212; border-top: 1px solid var(--line) }
+.opt { background: var(--surface) }
+.opt.on { background: var(--soft); border-color: var(--accent) }
+.figbox, .thumb, .hand, .meal { background: var(--surface2) }
+.rules { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 12px }
+.rules b { color: var(--gold2) }
+.ask { border-left: 3px solid var(--accent); padding: 4px 0 4px 10px; font-size: 14px; color: var(--muted) }
+main#view { width: 100% }
+.big { font-family: var(--head); font-size: 56px; color: var(--gold2); line-height: 1; text-align: center }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important } }
+.toast { position: fixed; left: 50%; bottom: calc(var(--nav) + 20px); transform: translateX(-50%); background: var(--accent); color: var(--accent-ink); font-weight: 600; padding: 10px 16px; border-radius: 12px; z-index: 60; font-size: 14px }
 </style>
 </head>
 <body>

@@ -23,7 +23,7 @@
   function screen() {
     document.documentElement.lang = lang;
     document.title = u('app');
-    $('#apptitle').textContent = u('app');
+    { const n = u('app'), i = n.indexOf(' '); $('#apptitle').innerHTML = i < 0 ? `<b>${h(n)}</b>` : `<b>${h(n.slice(0, i))}</b>${h(n.slice(i))}`; }
     $('#today').textContent = '';
     $('nav.tabs').hidden = true;
     const chips = `<div class="chips" style="justify-content:center">${['mn', 'ko', 'en'].map(l => `<button class="chip ${lang === l ? 'on' : ''}" data-lang="${l}">${h(window.WKT[l].langName)}</button>`).join('')}</div>`;
@@ -37,14 +37,14 @@
         <label class="fl">${h(u('f_phone'))}<input name="phone" inputmode="numeric" autocomplete="tel" maxlength="14" required></label>
         <label class="fl">${h(u('f_pin'))}<input name="pin" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password" required></label>
         <label class="fl">${h(u('f_pin2'))}<input name="pin2" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password" required></label>
-        ${msg ? `<p class="hint" style="color:#C2452D">${h(msg)}</p>` : ''}
+        ${msg ? `<p class="hint" style="color:var(--err)">${h(msg)}</p>` : ''}
         <button class="btn block" ${busy ? 'disabled' : ''}>${h(u('join_btn'))}</button>
         <button type="button" class="link" data-mode="login">${h(u('have_account'))}</button></form>`;
     } else {
       body = `<form class="card" id="authf" autocomplete="on"><h2>${h(u('login_t'))}</h2><p class="muted small">${h(u('login_sub'))}</p>
         <label class="fl">${h(u('f_phone'))}<input name="phone" inputmode="numeric" autocomplete="username" maxlength="14" required></label>
         <label class="fl">${h(u('f_pin'))}<input name="pin" type="password" inputmode="numeric" maxlength="4" autocomplete="current-password" required></label>
-        ${msg ? `<p class="hint" style="color:#C2452D">${h(msg)}</p>` : ''}
+        ${msg ? `<p class="hint" style="color:var(--err)">${h(msg)}</p>` : ''}
         <button class="btn block" ${busy ? 'disabled' : ''}>${h(u('login_btn'))}</button>
         <button type="button" class="btn ghost block" data-mode="join">${h(u('join_link'))}</button></form>`;
     }

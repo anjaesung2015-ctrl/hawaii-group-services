@@ -1,4 +1,4 @@
-// 나의 운동 — 화면. 기록은 모두 이 휴대폰(localStorage)에 저장한다. 서버에는 아무것도 보내지 않는다.
+// 하와이 헬퍼 — 화면 (검정·골드). 기록은 모두 이 휴대폰(localStorage)에 저장한다. 서버에는 아무것도 보내지 않는다.
 // 글은 i18n/{mn,ko,en}.js (window.WKT[언어]) 에서 가져온다. 없는 키는 한국어로.
 (() => {
   const { EX, MUSCLES, PROGRAMS, recommend, FOODS, LANGS } = window.WK;
@@ -27,7 +27,7 @@
   const wd = n => T().wd[n];
 
   let tab = 'today', learnSeg = 'ex', exFilter = '', exQuery = '', openProg = null, delArm = null;
-  let layerOpen = true, cancelArm = false, wipeArm = false, ob = null;
+  let layerOpen = false, cancelArm = false, wipeArm = false, ob = null;  // 2026-12-19: 앱을 열면 늘 「오늘」 — 하던 운동은 「오늘」 카드의 이어서로 (대표: 열면 전신기초로 들어가짐)
   const now = () => new Date();
   const todayY = () => L.ymd(now());
   const prog = () => PROGRAMS.find(p => p.id === S.prog) || null;
@@ -35,6 +35,8 @@
   const target = () => (prog() ? prog().days.length : 3);
   const fmtN = n => Math.round(n).toLocaleString('en-US');
 
+  // 앱 이름 첫 단어를 골드로
+  const brand = n => { const i = n.indexOf(' '); return i < 0 ? `<b>${h(n)}</b>` : `<b>${h(n.slice(0, i))}</b>${h(n.slice(i))}`; };
   function toast(msg) {
     const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t);
     setTimeout(() => t.remove(), 2200);
@@ -55,7 +57,7 @@
   function render() {
     document.documentElement.lang = S.lang;
     document.title = u('app');
-    $('#apptitle').textContent = u('app');
+    $('#apptitle').innerHTML = brand(u('app'));
     $('#today').textContent = T().date(now());
     renderTabs();
     document.querySelector('nav.tabs').hidden = false;
@@ -132,7 +134,8 @@
         <div class="row between"><div><span class="label">${h(u('today_label', progT(p.id).name, wk))}</span><h2>${h(sesT(p.id, key).name)}</h2></div><span class="tag gray">${h(u('about_min', ses.min))}</span></div>
         ${deload ? deloadHint() : ''}
         ${exList(ses, deload, true)}
-        <div class="row"><button class="btn grow" data-act="go" data-key="${key}">${h(u('go'))}</button><button class="btn ghost" data-act="pick">${h(u('other'))}</button></div></section>`;
+        <div class="row"><button class="btn grow" data-act="go" data-key="${key}">${h(u('go'))}</button><button class="btn ghost" data-act="pick">${h(u('other'))}</button></div>
+        <p class="ask">${h(u('ask_trainer'))}</p></section>`;
     } else {
       out += `<section class="card"><h2>${h(u('rest_t'))}</h2>
         <ul class="dots small">${u('rest_tips').map(x => `<li>${h(x)}</li>`).join('')}</ul>
@@ -174,6 +177,7 @@
       out += `<input type="search" id="exq" placeholder="${h(u('search'))}" value="${h(exQuery)}" autocomplete="off">
         <div class="chips">${['', ...MUSCLES].map(m => `<button class="chip ${exFilter === m ? 'on' : ''}" data-act="exf" data-m="${m}">${h(m ? T().muscles[m] : u('all'))}</button>`).join('')}</div><div id="exlist" class="wrap" style="gap:8px">${exCards()}</div>`;
     } else if (learnSeg === 'guide') {
+      out += `<section class="card"><h2>${h(u('rules_t'))}</h2><ol class="rules">${T().rules.map(r => `<li><b>${h(r[0])}</b><br><span class="small">${h(r[1])}</span></li>`).join('')}</ol><p class="ask">${h(u('ask_trainer'))}</p></section>`;
       out += T().guide.map(g => `<details class="x"><summary>${h(g.t)}</summary><div class="body"><ul class="dots">${g.b.map(b => `<li>${h(b)}</li>`).join('')}</ul></div></details>`).join('');
     } else {
       out += T().faq.map(f => `<details class="x"><summary>${h(f.q)}</summary><div class="body"><p>${h(f.a)}</p></div></details>`).join('');
@@ -247,7 +251,7 @@
   // ---------- 기록 ----------
   function vLog() {
     const month = todayY().slice(0, 7);
-    let out = `<div class="stats"><div class="stat"><b>${S.logs.length}</b><span>${h(u('stat_total'))}</span></div><div class="stat"><b>${new Set(S.logs.filter(l => l.date.startsWith(month)).map(l => l.date)).size}</b><span>${h(u('stat_month'))}</span></div><div class="stat"><b>${L.streakWeeks(S.logs, now(), target())}</b><span>${h(u('stat_streak'))}</span></div></div>`;
+    let out = `<div class="stats"><div class="stat"><b>${S.logs.length}</b><span>${h(u('stat_total'))}</span></div><div class="stat"><b>${new Set(S.logs.filter(l => l.date.startsWith(month)).map(l => l.date)).size}</b><span>${h(u('stat_month'))}</span></div><div class="stat"><b>${fmtN(S.logs.reduce((a, l) => a + L.volume(l), 0))}</b><span>${h(u('s_vol'))}</span></div></div>`;
     const days = new Set(S.logs.map(l => l.date)), t = todayY();
     let cal = '<div class="cal">' + [1, 2, 3, 4, 5, 6, 7].map(d => `<div class="h">${h(wd(d))}</div>`).join('');
     const first = L.addDays(L.mondayOf(now()), -28);
@@ -297,25 +301,35 @@
     const c = S.cur;
     if (!c || !layerOpen) { $('#layer').innerHTML = ''; document.body.style.overflow = ''; return; }
     document.body.style.overflow = 'hidden';
-    const min = Math.max(1, Math.round((Date.now() - c.started) / 60000));
+    const all = c.items.flatMap(it => it.sets), dn = all.filter(x => x.ok).length;
     $('#layer').innerHTML = `<div class="layer"><div class="wrap">
-      <div class="wk-head"><button class="icon-btn" data-act="hide" aria-label="${h(u('close'))}">‹</button><div class="grow"><h2>${h(sesT(c.prog, c.key).name)}</h2><span class="muted small" id="elapsed">${h(u('elapsed', min))}</span></div><button class="btn small" data-act="finish">${h(u('finish'))}</button></div>
+      <div class="wk-head"><button class="icon-btn" data-act="hide" aria-label="${h(u('close'))}">‹</button><div class="grow"><h2>${h(sesT(c.prog, c.key).name)}</h2><span class="muted small">${dn}/${all.length} ${h(u('s_sets'))}</span></div><span class="clock" id="elapsed"></span><button class="btn small" data-act="finish">${h(u('finish'))}</button></div>
+      <div class="wkbar"><i style="width:${all.length ? dn / all.length * 100 : 0}%"></i></div>
       ${c.deload ? `<p class="hint"><b>${h(u('deload_b'))}</b> — ${h(u('deload_short'))}</p>` : ''}
       ${c.items.map((it, i) => itemCard(it, i)).join('')}
       <button class="btn block" data-act="finish">${h(u('finish_long'))}</button>
       <button class="link" data-act="cancel" style="color:var(--muted);font-weight:500">${h(u(cancelArm ? 'cancel_confirm' : 'cancel'))}</button>
     </div></div>`;
+    tickClock(); clearInterval(clockT); clockT = setInterval(tickClock, 1000);
+  }
+  let clockT = null;
+  function tickClock() {
+    const el = document.getElementById('elapsed');
+    if (!S.cur || !el) { clearInterval(clockT); clockT = null; return; }
+    const sec = Math.floor((Date.now() - S.cur.started) / 1000);
+    el.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
   }
   function itemCard(it, i) {
     const ex = EX[it.ex], kg = ex.load === 'kg' || ex.load === 'bw';
     const hint = it.hint && it.hint.last ? `<p class="hint">${h(u('last_time', it.hint.last + (ex.load === 'kg' ? '' : repsUnit(ex))))}${it.hint.up ? ` → <span class="up">${h(u('try_up', L.fmtKg(it.hint.w)))}</span>` : ''}</p>` : '';
     const note = it.plan.note ? noteT(S.cur.prog, S.cur.key, it.ex) : '';
     const unitCol = ex.load === 'time' ? 'col_sec' : ex.load === 'cardio' ? 'col_min' : 'col_reps';
+    const prev = (L.lastOf(it.ex, S.logs) || {}).sets || [];
     return `<section class="card">
       <div class="row"><button class="thumb" data-act="exinfo" data-ex="${it.ex}" aria-label="${h(exName(it.ex))}">${fig(it.ex)}</button><div class="grow"><button class="link" style="color:inherit;text-align:left" data-act="exinfo" data-ex="${it.ex}"><h3>${h(exName(it.ex))} <span class="muted small" style="font-weight:400">ⓘ</span></h3></button><span class="tag gray">${planTxt(it.plan, S.cur.deload)}</span></div></div>
       ${hint}${note ? `<p class="muted small">${h(note)}</p>` : ''}
-      <div class="set-h ${kg ? '' : 'nokg'}"><span>${h(u('col_set'))}</span>${kg ? `<span>${h(u(ex.load === 'bw' ? 'col_addkg' : 'col_kg'))}</span>` : ''}<span>${h(u(unitCol))}</span><span></span></div>
-      ${it.sets.map((s, j) => `<div class="set ${kg ? '' : 'nokg'} ${s.ok ? 'done' : ''}"><span class="i">${j + 1}</span>
+      <div class="set-h ${kg ? '' : 'nokg'}"><span>${h(u('col_set'))}</span><span>${h(u('col_prev'))}</span>${kg ? `<span>${h(u(ex.load === 'bw' ? 'col_addkg' : 'col_kg'))}</span>` : ''}<span>${h(u(unitCol))}</span><span></span></div>
+      ${it.sets.map((s, j) => `<div class="set ${kg ? '' : 'nokg'} ${s.ok ? 'done' : ''}"><span class="i">${j + 1}</span><span class="pv">${prev[j] ? h(setTxt(ex, prev[j])) : '—'}</span>
         ${kg ? `<input type="number" inputmode="decimal" step="0.5" data-in="w" data-i="${i}" data-j="${j}" value="${h(s.w)}" placeholder="${ex.load === 'bw' ? '0' : 'kg'}">` : ''}
         <input type="number" inputmode="numeric" data-in="r" data-i="${i}" data-j="${j}" value="${h(s.r)}">
         <button class="ok" data-act="setok" data-i="${i}" data-j="${j}" aria-label="${h(u('set_done', j + 1))}">✓</button></div>`).join('')}
@@ -334,7 +348,7 @@
     const left = Math.ceil((restEnd - Date.now()) / 1000);
     if (left <= 0) {
       clearInterval(timerT); timerT = null;
-      if (restEnd) { try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch {} }
+      if (restEnd) { try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch {} beep(); }
       restEnd = 0;
       $('#timer').innerHTML = `<div class="timer end"><div class="in"><b>GO</b><span class="grow">${h(u('rest_end'))}</span></div></div>`;
       setTimeout(() => { if (!restEnd) $('#timer').innerHTML = ''; }, 3000);
@@ -342,6 +356,9 @@
     }
     $('#timer').innerHTML = `<div class="timer"><div class="in"><b>${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}</b><span class="grow small">${h(u('rest_lbl'))}</span><button data-act="rest+">${h(u('rest_plus'))}</button><button data-act="restskip">${h(u('skip'))}</button></div></div>`;
   }
+  let ac = null;
+  const unlockAudio = () => { try { if (!ac) { const C = window.AudioContext || window.webkitAudioContext; if (C) ac = new C(); } } catch {} };
+  function beep() { try { if (!ac) return; const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = 880; o.connect(g); g.connect(ac.destination); g.gain.setValueAtTime(.2, ac.currentTime); o.start(); o.stop(ac.currentTime + .35); } catch {} }
   function stopRest() { clearInterval(timerT); timerT = null; restEnd = 0; $('#timer').innerHTML = ''; }
 
   function finishWorkout() {
@@ -355,11 +372,19 @@
     const after = L.bests(S.logs);
     const prs = Object.keys(after).filter(id => EX[id].load === 'kg' && after[id].date === log.date && (!before[id] || after[id].v > before[id].v + 0.01));
     render();
-    sheet(`<h2>${h(u('great'))}</h2>
+    sheet(`<div class="big">✓</div><h2 style="text-align:center">${h(u('great'))}</h2>
       <div class="stats"><div class="stat"><b>${log.min}</b><span>${h(u('s_min'))}</span></div><div class="stat"><b>${n}</b><span>${h(u('s_sets'))}</span></div><div class="stat"><b>${fmtN(L.volume(log))}</b><span>${h(u('s_vol'))}</span></div></div>
       ${prs.length ? `<div class="card"><h3>${h(u('new_pr'))}</h3>${prs.map(id => `<p>${h(exName(id))} — ${L.fmtKg(after[id].w)}kg × ${after[id].r}</p>`).join('')}</div>` : ''}
+      ${nextTxt(log) ? `<div class="card"><span class="muted small">${h(u('next_up'))}</span><h2>${h(nextTxt(log))}</h2></div>` : ''}
       <p class="muted small">${h(u('post_tip'))}</p>
       <button class="btn block" data-act="closesheet">${h(u('ok'))}</button>`);
+  }
+
+  // 다음 운동: 내일부터 7일 안에 프로그램이 정한 첫 세션
+  function nextTxt(log) {
+    const p = prog(); if (!p || log.prog !== p.id) return '';
+    for (let d = 1; d <= 7; d++) { const day = L.addDays(now(), d), k = L.sessionKeyFor(p, S.logs, day); if (k) return `${wd(L.weekday(day))} · ${sesT(p.id, k).name}`; }
+    return '';
   }
 
   // ---------- 시트 ----------
@@ -403,7 +428,7 @@
       <button class="opt" data-act="onboard">${h(u('rediag_full'))}</button>
       <button class="opt" data-act="export">${h(u('export'))}</button>
       <label class="opt" style="cursor:pointer">${h(u('import'))}<input type="file" id="importf" accept="application/json,.json" hidden></label>
-      <button class="opt" data-act="wipe" style="color:#C2452D">${h(u(wipeArm ? 'wipe_confirm' : 'wipe'))}</button>
+      <button class="opt" data-act="wipe" style="color:var(--err)">${h(u(wipeArm ? 'wipe_confirm' : 'wipe'))}</button>
       ${me.id ? `<button class="opt" data-act="logout">${h(u('logout'))}</button>` : ''}</div>
       <p class="muted small">${h(u('storage_note'))}</p>
       <button class="btn ghost block" data-act="closesheet">${h(u('close'))}</button>`);
@@ -444,6 +469,7 @@
 
   // ---------- 이벤트 ----------
   document.addEventListener('click', e => {
+    unlockAudio();
     const el = e.target.closest('[data-act]');
     if (!el) return;
     const a = el.dataset.act, d = el.dataset;
@@ -538,8 +564,6 @@
       }).catch(() => toast(u('bad_file')));
     }
   });
-
-  setInterval(() => { const el = $('#elapsed'); if (el && S.cur) el.textContent = u('elapsed', Math.max(1, Math.round((Date.now() - S.cur.started) / 60000))); }, 30000);
 
   // ---------- 휴대폰 「뒤로」 (2026-12-19 대표: "뒤로 한 번은 메인화면, 두 번은 앱에서 나가기") ----------
   //   브라우저 기록은 늘 [메인] 또는 [메인, 다른 화면] 두 칸. 메인 = 「오늘」 탭, 열린 창(시트·운동 중 화면) 없음.

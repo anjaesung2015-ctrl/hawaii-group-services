@@ -4,6 +4,7 @@
   wd: ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
   date: d => `${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][d.getDay()]}, ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()]} ${d.getDate()}`,
   ui: {
+    rules_t: '6 rules for results', ask_trainer: 'Not sure how to use a machine or what weight to pick? Ask a floor trainer — it\'s free.', col_prev: 'Last', next_up: 'Next workout',
     app: 'Hawaii Helper', tagline: 'Members-only training helper for Hawaii Fitness',
     login_t: 'Log in', login_sub: 'Enter the phone number and 4-digit PIN you signed up with.', login_btn: 'Log in', join_link: 'New here? Request to join', have_account: 'Already joined? Log in',
     join_t: 'Request to join', join_note: 'Only Hawaii Fitness members can use this app. A manager will check and approve your request.',
@@ -174,6 +175,7 @@
       sessions: { A: { name: 'Full Body Strength A + Intervals', tag: 'Strength A' }, B: { name: 'Full Body Strength B', tag: 'Strength B' }, C: { name: 'Cardio (Zone 2)', tag: 'Cardio' }, D: { name: 'Long Cardio (Zone 2)', tag: 'Long cardio' } },
       notes: { 'D.zone2': 'Outdoor walking, hiking or cycling also work' } },
   },
+  rules: [['Warm up 5–10 min', 'Bike or walk to warm up, then do one light set of your first exercise.'], ['Leave 1–2 reps in reserve', 'End each set when you feel you could do 1–2 more. Stop if your form breaks.'], ['Add weight slowly', 'When you hit the target reps on every set, add 2.5 kg next time (dumbbells +1 kg). The "Last" column shows what you lifted before.'], ['Keep your rest', 'Tap ✓ and the rest timer starts automatically. Big lifts 90–120 s, small ones 60 s.'], ['Consistency wins', 'Come on the same days each week. Missed a day? Just continue next time — the app remembers where you are.'], ['Stop if it hurts', 'Tired muscles are normal; joint pain is not. Drink water and sleep enough.']],
   guide: [
     { t: 'Warm-up before training (5–10 min)', b: ['Warm up with 5 min of easy walking or cycling', 'For your first exercise of the day, do 2–3 ramp-up sets with the empty bar or light weight (warm-up sets) — don\'t log them', 'Save static stretching (long holds) for after training'] },
     { t: 'Progressive overload — the one rule of growth', b: ['Your body grows when you do "a little more than last time": add a bit of weight, reps or sets', 'This app checks your last logs and tells you when to add weight (⬆ mark)', 'If your form breaks down after adding weight, dropping back is the faster path'] },
