@@ -541,6 +541,33 @@
 
   setInterval(() => { const el = $('#elapsed'); if (el && S.cur) el.textContent = u('elapsed', Math.max(1, Math.round((Date.now() - S.cur.started) / 60000))); }, 30000);
 
+  // ---------- 휴대폰 「뒤로」 (2026-12-19 대표: "뒤로 한 번은 메인화면, 두 번은 앱에서 나가기") ----------
+  //   브라우저 기록은 늘 [메인] 또는 [메인, 다른 화면] 두 칸. 메인 = 「오늘」 탭, 열린 창(시트·운동 중 화면) 없음.
+  //   뒤로 → 시트 닫고 운동 화면은 접어 두고(운동은 계속, 「이어서」로 다시 열림) 「오늘」 탭.
+  let navInit = false, navSkip = 0;
+  const navIsMain = () => tab === 'today' && (!$('#sheet').innerHTML || !S.profile) && !(S.cur && layerOpen);
+  function navRecord() {
+    try {
+      const main = navIsMain(), cur = history.state && history.state.nv;
+      if (!navInit || !cur) { history.replaceState({ nv: 'main' }, ''); if (!main) history.pushState({ nv: 'sub' }, ''); navInit = true; return; }
+      if (main && cur === 'sub') { navSkip++; history.back(); }
+      else if (!main && cur === 'main') history.pushState({ nv: 'sub' }, '');
+    } catch (e) { /* 기록 불가 — 무시 */ }
+  }
+  let navT = null;
+  const navSync = () => { clearTimeout(navT); navT = setTimeout(navRecord, 0); };
+  new MutationObserver(navSync).observe($('#sheet'), { childList: true });
+  new MutationObserver(navSync).observe($('#layer'), { childList: true });
+  new MutationObserver(navSync).observe($('#tabs'), { childList: true });
+  window.addEventListener('popstate', e => {
+    if (navSkip > 0) { navSkip--; return; }
+    if (e.state && e.state.nv === 'sub') { navSkip++; history.back(); return; }
+    if (navIsMain()) return;
+    if (S.profile) closeSheet();
+    if (S.cur) layerOpen = false;
+    tab = 'today'; window.scrollTo(0, 0); render();
+  });
+
   render();
   if (!S.profile) { sheetKind = 'onboard'; onboard(0); }
   window.HH.onPending = n => { if (typeof n === 'number' && n !== window.PENDING) { window.PENDING = n; if (tab === 'today') render(); } };
