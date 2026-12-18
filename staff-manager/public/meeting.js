@@ -11,7 +11,18 @@ async function mtStart() {
   mtButton();
   const seen = 'mt_seen_' + kst();
   if (!localStorage.getItem(seen)) { localStorage.setItem(seen, '1'); mtOpen(); }
-  else mtRefresh(false);
+  else mtLoadSaved();
+}
+// 앱 열 때는 저장된 미팅만 읽어 버튼 숫자를 맞춘다 (4KB). 무거운 다시 채우기(mtBuild, 요청 7개·약 1MB)는 팝업을 열 때만
+//   2026-12-18 대표 "업무보고 앱이 느려졌어" — 열 때마다 mtBuild 가 한눈에와 같은 요청을 한 번 더 보내 2배로 받고 있었음
+async function mtLoadSaved() {
+  try {
+    const r = await api('/meeting?date=' + kst(), { cache: 'no-store' });
+    if (!r.ok) return;
+    const j = await r.json();
+    if (j.meeting) { mtData = j.meeting; mtDate = j.date; }
+    mtCount();
+  } catch (e) { /* 네트워크 — 팝업 열 때 다시 */ }
 }
 
 function mtButton() {
