@@ -73,3 +73,26 @@ test('직원이 글로 보고 → 대표 알림(내용), 대표는 전원·매�
     assert.equal((await call('POST', '/staff-daily', K, { date: '2026-12-10', done: 'x' })).status, 400);
   } finally { server.close(); }
 });
+
+test('대표 확인: 확인 안 한 지난 보고는 ?pending=1 에 계속, ✓ 확인하면 빠짐, 직원은 확인 못 함', async () => {
+  const sent = [];
+  const { db, server, call } = makeServer(sent);
+  try {
+    const ins = db.prepare("INSERT INTO report_staff_daily (staff_id, rdate, data) VALUES (?,?,?)");
+    const a = ins.run(2, '2026-12-14', '{"done":"a"}').lastInsertRowid;
+    ins.run(2, '2026-12-01', '{"done":"too old"}');
+    const c = ins.run(2, '2026-12-16', '{"done":"c"}').lastInsertRowid;
+    let v = await (await call('GET', '/staff-daily?date=2026-12-16&pending=1', B)).json();
+    let p = v.people.find(x => x.name === '가나');
+    assert.deepEqual(p.old.map(e => e.id), [a]);   // 14일 넘은 건 빠짐
+    assert.equal(p.entries[0].boss_ok, false);
+    assert.equal((await call('POST', '/staff-daily/ok', K, { ids: [a] })).status, 403);
+    assert.equal((await call('POST', '/staff-daily/ok', B, { ids: [a, c] })).status, 200);
+    v = await (await call('GET', '/staff-daily?date=2026-12-16&pending=1', B)).json();
+    p = v.people.find(x => x.name === '가나');
+    assert.deepEqual(p.old, []);
+    assert.equal(p.entries[0].boss_ok, true);
+    // 매니저에겐 pending 목록을 주지 않는다
+    assert.equal((await (await call('GET', '/staff-daily?date=2026-12-16&pending=1', G)).json()).people[0].old, undefined);
+  } finally { server.close(); }
+});
