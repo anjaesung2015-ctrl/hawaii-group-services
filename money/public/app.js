@@ -1,7 +1,7 @@
 // 하와이 헬퍼 — 화면 (검정·골드). 기록은 모두 이 휴대폰(localStorage)에 저장한다. 서버에는 아무것도 보내지 않는다.
 // 글은 i18n/{mn,ko,en}.js (window.WKT[언어]) 에서 가져온다. 없는 키는 한국어로.
 (() => {
-  const { EX, MUSCLES, PROGRAMS, recommend, FOODS, LANGS } = window.WK;
+  const { EX, MUSCLES, PROGRAMS, CATS, recommend, FOODS, LANGS } = window.WK;
   const L = window.WKL;
   const KEY = 'myworkout.v1';
   const $ = s => document.querySelector(s);
@@ -13,6 +13,7 @@
   let S;
   try { S = Object.assign(blank(), JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { S = blank(); }
   if (!LANGS.includes(S.lang)) S.lang = guessLang();
+  if (S.cur && Array.isArray(S.cur.items)) S.cur.items = S.cur.items.filter(it => EX[it.ex]); // 사전에서 빠진 운동(예: 로잉 머신) 정리
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { toast(u('storage_full')); } };
 
   // ---------- 글 ----------
@@ -26,7 +27,7 @@
   const noteT = (pid, key, ex) => (progT(pid).notes || {})[`${key}.${ex}`] || '';
   const wd = n => T().wd[n];
 
-  let tab = 'today', learnSeg = 'ex', exFilter = '', exQuery = '', openProg = null, delArm = null;
+  let progCat = '', tab = 'today', learnSeg = 'ex', exFilter = '', exQuery = '', openProg = null, delArm = null;
   let layerOpen = false, cancelArm = false, wipeArm = false, ob = null;  // 2026-12-19: 앱을 열면 늘 「오늘」 — 하던 운동은 「오늘」 카드의 이어서로 (대표: 열면 전신기초로 들어가짐)
   const now = () => new Date();
   const todayY = () => L.ymd(now());
@@ -112,6 +113,7 @@
         <div class="stat"><b>${L.streakWeeks(S.logs, now(), target())}</b><span>${h(u('stat_streak'))}</span></div>
         <div class="stat"><b>${S.logs.length}</b><span>${h(u('stat_total'))}</span></div>
       </div></section>`;
+    if (isAdmin()) out += `<section class="card" style="border-color:var(--accent)"><div class="row between"><div class="grow"><h2>🎟️ ${h(u('inv_t'))}</h2><p class="muted small">${h(u('inv_short'))}</p></div><button class="btn small" data-act="invmake">${h(u('inv_go'))}</button></div></section>`;
     if (isAdmin() && window.PENDING > 0) out += `<section class="card" style="border-color:var(--accent)"><div class="row between"><h2>${h(u('pending_card', window.PENDING))}</h2><button class="btn small" data-act="members">${h(u('review'))}</button></div></section>`;
     if (!S.profile) return out + `<section class="card"><h2>${h(u('need_profile_t'))}</h2><p class="muted">${h(u('need_profile_b'))}</p><button class="btn block" data-act="onboard">${h(u('start_diag'))}</button></section>`;
     if (!p) return out + `<section class="card"><h2>${h(u('need_prog_t'))}</h2><button class="btn block" data-act="tab" data-k="prog">${h(u('see_progs'))}</button></section>`;
@@ -150,7 +152,9 @@
     const rec = recommend(S.profile);
     let out = `<section class="card"><div class="row between"><div><span class="label">${h(u('rec_label'))}</span><h2>${h(progT(rec).name)}</h2></div><button class="btn ghost small" data-act="onboard">${h(u(S.profile ? 'rediag' : 'diag'))}</button></div>
       <p class="muted small">${h(u(S.profile ? 'rec_note_yes' : 'rec_note_no'))}</p></section>`;
-    for (const p of PROGRAMS) {
+    const shown = PROGRAMS.filter(p => !progCat || p.cat === progCat);
+    out += `<div class="chips">${['', ...CATS].map(c => `<button class="chip ${progCat === c ? 'on' : ''}" data-act="pcat" data-c="${c}">${h(u(c ? `pf_${c}` : 'pf_all'))}</button>`).join('')}</div><p class="muted small">${h(u('prog_count', shown.length))}</p>`;
+    for (const p of shown) {
       const pt = progT(p.id), cur = S.prog === p.id, open = openProg === p.id, plan = L.weekPlan(p);
       out += `<section class="card" ${cur ? 'style="border-color:var(--accent)"' : ''}>
         <button data-act="openprog" data-id="${p.id}" style="all:unset;cursor:pointer;display:flex;flex-direction:column;gap:6px">
@@ -370,7 +374,7 @@
     const log = { id: Date.now().toString(36), date: c.date, prog: c.prog, key: c.key, min: Math.max(1, Math.round((Date.now() - c.started) / 60000)), items };
     S.logs.push(log); S.cur = null; layerOpen = true; stopRest(); save();
     const after = L.bests(S.logs);
-    const prs = Object.keys(after).filter(id => EX[id].load === 'kg' && after[id].date === log.date && (!before[id] || after[id].v > before[id].v + 0.01));
+    const prs = Object.keys(after).filter(id => EX[id] && EX[id].load === 'kg' && after[id].date === log.date && (!before[id] || after[id].v > before[id].v + 0.01));
     render();
     sheet(`<div class="big">✓</div><h2 style="text-align:center">${h(u('great'))}</h2>
       <div class="stats"><div class="stat"><b>${log.min}</b><span>${h(u('s_min'))}</span></div><div class="stat"><b>${n}</b><span>${h(u('s_sets'))}</span></div><div class="stat"><b>${fmtN(L.volume(log))}</b><span>${h(u('s_vol'))}</span></div></div>
@@ -423,6 +427,7 @@
   function menuSheet() {
     const me = window.ME || {};
     sheet(`<h2>${h(u('settings'))}</h2>${me.name ? `<p class="muted small">${h(me.name)} · ${h(me.phone)}${me.is_owner ? ` · ${h(u('tag_owner'))}` : me.is_admin ? ` · ${h(u('tag_mgr'))}` : ''}</p>` : ''}
+      ${isAdmin() ? `<button class="btn block" data-act="invmake">🎟️ ${h(u('inv_t'))}</button>` : ''}
       ${isAdmin() ? `<button class="btn block" data-act="members">👥 ${h(u('admin_t'))}${window.PENDING ? ` (${h(u('admin_pending'))} ${window.PENDING})` : ''}</button>` : ''}
       <span class="label">${h(u('lang'))}</span>${langChips()}<div class="opts">
       <button class="opt" data-act="onboard">${h(u('rediag_full'))}</button>
@@ -441,7 +446,11 @@
   async function membersSheet() {
     sheetKind = 'members';
     let d;
-    try { const r = await window.HH.api('admin/members'); if (!r.ok) throw 0; d = await r.json(); } catch { toast(u('err_net')); return; }
+    let inv = [];
+    try {
+      const [r, ri] = await Promise.all([window.HH.api('admin/members'), window.HH.api('admin/invites')]);
+      if (!r.ok) throw 0; d = await r.json(); if (ri.ok) inv = (await ri.json()).invites;
+    } catch { toast(u('err_net')); return; }
     window.PENDING = d.pending.length;
     const me = window.ME;
     const row = (m, pending) => {
@@ -452,12 +461,30 @@
         : `${me.is_owner && !m.is_owner ? `<button class="btn ghost small" data-act="madmin" data-id="${m.id}" data-on="${m.is_admin ? 0 : 1}">${h(u(m.is_admin ? 'unmake_mgr' : 'make_mgr'))}</button>` : ''}${canDel ? `<button class="btn danger small" data-act="mdel" data-id="${m.id}">${h(u(memArm === m.id ? 'confirm_again' : 'remove'))}</button>` : ''}`;
       return `<div class="card" style="padding:12px;gap:6px"><div class="row between"><div class="grow"><b>${h(m.name)}</b> ${tags}<div class="muted small num">${h(m.phone)} · ${h((m.created_at || '').slice(0, 10))}</div></div></div>${btns ? `<div class="row" style="flex-wrap:wrap">${btns}</div>` : ''}</div>`;
     };
+    const link = c => `${location.origin}${location.pathname}?invite=${encodeURIComponent(c)}`;
     sheet(`<div class="row between"><h2>👥 ${h(u('admin_t'))}</h2><button class="btn ghost small" data-act="closesheet">${h(u('close'))}</button></div>
+      <section class="card" style="gap:8px"><h3>🎟️ ${h(u('inv_t'))}</h3><p class="muted small">${h(u('inv_note'))}</p>
+        <div class="row"><input id="invnote" maxlength="40" placeholder="${h(u('inv_ph'))}" class="grow"><button class="btn small" data-act="invmake">${h(u('inv_make'))}</button></div>
+        ${newInvite ? `<div class="hint" style="display:flex;flex-direction:column;gap:6px"><b>${h(u('inv_ready'))}</b><input id="invlink" readonly value="${h(link(newInvite))}"><div class="row"><button class="btn small grow" data-act="invshare" data-c="${h(newInvite)}">${h(u('inv_share'))}</button><button class="btn ghost small grow" data-act="invcopy" data-c="${h(newInvite)}">${h(u('inv_copy'))}</button></div></div>` : ''}
+        ${inv.length ? inv.map(i => `<div class="row" style="border-top:1px solid var(--line);padding-top:6px"><div class="grow small"><b>${h(i.note || '—')}</b><div class="muted">${h(u('inv_until', i.expires_at.slice(5, 10).replace('-', '/')))} · ${h(i.by_name || '')}</div></div><button class="btn ghost small" data-act="invcopy" data-c="${h(i.code)}">${h(u('inv_copy'))}</button><button class="link small" style="color:var(--muted)" data-act="invdel" data-c="${h(i.code)}">${h(u('inv_cancel'))}</button></div>`).join('') : `<p class="muted small">${h(u('inv_none'))}</p>`}
+      </section>
       <span class="label">${h(u('admin_pending'))} (${d.pending.length})</span>
       ${d.pending.length ? d.pending.map(m => row(m, true)).join('') : `<p class="muted small">${h(u('admin_none'))}</p>`}
       <span class="label">${h(u('members_n', d.members.length))}</span>
       ${d.members.map(m => row(m, false)).join('')}`);
     if (tab === 'today') render();
+  }
+  let newInvite = null;
+  const inviteLink = c => `${location.origin}${location.pathname}?invite=${encodeURIComponent(c)}`;
+  async function copyInvite(c) {
+    const url = inviteLink(c);
+    try { await navigator.clipboard.writeText(url); toast(u('inv_copied')); }
+    catch { const el = document.getElementById('invlink'); if (el) { el.value = url; el.select(); } toast(u('inv_select')); }
+  }
+  async function shareInvite(c) {
+    const url = inviteLink(c);
+    if (navigator.share) { try { await navigator.share({ title: u('app'), text: u('inv_msg'), url }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+    copyInvite(c);
   }
   async function memberAction(path, body, method) {
     try {
@@ -492,12 +519,22 @@
       }
       case 'obback': obStep = +d.step - 1; onboard(obStep); break;
       case 'startprog': S.prog = d.id; S.start = L.ymd(L.mondayOf(now())); save(); closeSheet(); tab = 'today'; openProg = null; render(); toast(u('started', progT(d.id).name)); break;
+      case 'pcat': progCat = d.c; openProg = null; render(); break;
       case 'openprog': openProg = openProg === d.id ? null : d.id; render(); break;
       case 'seg': learnSeg = d.k; render(); break;
       case 'exf': exFilter = d.m; render(); break;
       case 'exinfo': sheetKind = null; sheet(`<h2>${h(exName(d.ex))}</h2><span class="tag gray" style="align-self:flex-start">${h(T().muscles[EX[d.ex].m])}</span>${exBody(d.ex)}<button class="btn ghost block" data-act="closesheet">${h(u('close'))}</button>`); break;
       case 'closesheet': closeSheet(); break;
-      case 'members': memArm = null; membersSheet(); break;
+      case 'members': memArm = null; newInvite = null; membersSheet(); break;
+      case 'invmake': {
+        const note = (document.getElementById('invnote') || {}).value || '';
+        fetch('api/admin/invites', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ note }), credentials: 'same-origin' })
+          .then(r => (r.ok ? r.json() : Promise.reject())).then(x => { newInvite = x.code; membersSheet(); }).catch(() => toast(u('err_net')));
+        break;
+      }
+      case 'invcopy': copyInvite(d.c); break;
+      case 'invshare': shareInvite(d.c); break;
+      case 'invdel': fetch(`api/admin/invites/${encodeURIComponent(d.c)}`, { method: 'DELETE', credentials: 'same-origin' }).then(() => { if (newInvite === d.c) newInvite = null; membersSheet(); }); break;
       case 'mapprove': memberAction(`${d.id}/approve`).then(ok => { if (ok) { toast(u('approved_toast')); membersSheet(); } }); break;
       case 'madmin': memberAction(`${d.id}/admin`, { on: d.on === '1' }).then(ok => ok && membersSheet()); break;
       case 'mdel':

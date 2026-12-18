@@ -37,7 +37,23 @@ CREATE TABLE IF NOT EXISTS member (
   approved_at TEXT,
   approved_by INTEGER,
   last_seen TEXT
+);
+-- 초대 링크: 대표·매니저가 만든다. 한 사람만, 7일 안에. 초대로 가입하면 승인 없이 바로 회원
+CREATE TABLE IF NOT EXISTS invite (
+  code TEXT PRIMARY KEY,
+  note TEXT,
+  created_by INTEGER NOT NULL,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  used_by INTEGER,
+  used_at TEXT
 );`);
+const INVITE_DAYS = 7;
+function liveInvite(code) {
+  if (!/^[\w-]{8,40}$/.test(String(code || ''))) return null;
+  const v = db.prepare('SELECT * FROM invite WHERE code=?').get(String(code));
+  return v && !v.used_by && v.expires_at > new Date().toISOString() ? v : null;
+}
 
 const nowIso = () => new Date().toISOString();
 const hashPin = pin => { const salt = crypto.randomBytes(16).toString('hex'); return `${salt}:${crypto.scryptSync(pin, salt, 32).toString('hex')}`; };
@@ -105,15 +121,21 @@ app.post('/api/join', (req, res) => {
   if (!name) return res.status(400).json({ error: 'name' });
   if (!validPhone(phone)) return res.status(400).json({ error: 'phone' });
   if (!validPin(pin)) return res.status(400).json({ error: 'pin' });
+  const inv = req.body.invite ? liveInvite(req.body.invite) : null;
+  if (req.body.invite && !inv) return res.status(400).json({ error: 'invite' });
   const ex = db.prepare('SELECT * FROM member WHERE phone=?').get(phone);
-  if (ex) return res.status(409).json({ error: ex.status === 'pending' ? 'pending' : 'exists' });
+  if (ex && !(inv && ex.status === 'pending')) return res.status(409).json({ error: ex.status === 'pending' ? 'pending' : 'exists' });
+  if (ex) db.prepare('DELETE FROM member WHERE id=?').run(ex.id); // 대기 중이던 사람이 초대를 받으면 새로 바로 가입
   const owner = OWNER_PHONES.includes(phone);
   const lang = ['mn', 'ko', 'en'].includes(req.body.lang) ? req.body.lang : null;
-  const t = nowIso();
-  const r = db.prepare(`INSERT INTO member (name, phone, pin_hash, status, is_admin, is_owner, lang, created_at, approved_at)
-    VALUES (?,?,?,?,?,?,?,?,?)`).run(name, phone, hashPin(pin), owner ? 'approved' : 'pending', owner ? 1 : 0, owner ? 1 : 0, lang, t, owner ? t : null);
-  const m = getMember(r.lastInsertRowid);
-  if (owner) { setSession(res, m.id); return res.json({ status: 'approved', me: pub(m) }); }
+  const t = nowIso(), ok = owner || !!inv;
+  const m = db.transaction(() => {
+    const r = db.prepare(`INSERT INTO member (name, phone, pin_hash, status, is_admin, is_owner, lang, created_at, approved_at, approved_by)
+      VALUES (?,?,?,?,?,?,?,?,?,?)`).run(name, phone, hashPin(pin), ok ? 'approved' : 'pending', owner ? 1 : 0, owner ? 1 : 0, lang, t, ok ? t : null, inv ? inv.created_by : null);
+    if (inv && db.prepare('UPDATE invite SET used_by=?, used_at=? WHERE code=? AND used_by IS NULL').run(r.lastInsertRowid, t, inv.code).changes !== 1) throw new Error('invite race');
+    return getMember(r.lastInsertRowid);
+  })();
+  if (ok) { setSession(res, m.id); return res.json({ status: 'approved', me: pub(m) }); }
   notifySignup(m);
   res.json({ status: 'pending' });
 });
@@ -166,6 +188,29 @@ app.delete('/api/admin/members/:id', requireAdmin, (req, res) => {
   db.prepare('DELETE FROM member WHERE id=?').run(m.id);
   res.json({ ok: true });
 });
+// 초대 링크 — 대표·매니저만 (사장님: "초대기능 … 나랑 구엔한테만")
+app.get('/api/invite/:code', (req, res) => {
+  if (limited(`inv:${ip(req)}`, 30, 10 * 60e3)) return res.status(429).json({ error: 'rate' });
+  res.set('Cache-Control', 'no-store').json({ valid: !!liveInvite(req.params.code) });
+});
+app.get('/api/admin/invites', requireAdmin, (req, res) => {
+  const rows = db.prepare(`SELECT i.code, i.note, i.created_at, i.expires_at, m.name AS by_name FROM invite i LEFT JOIN member m ON m.id = i.created_by
+    WHERE i.used_by IS NULL AND i.expires_at > ? ORDER BY i.created_at DESC`).all(nowIso());
+  res.set('Cache-Control', 'no-store').json({ invites: rows });
+});
+app.post('/api/admin/invites', requireAdmin, (req, res) => {
+  const live = db.prepare('SELECT COUNT(*) n FROM invite WHERE used_by IS NULL AND expires_at > ?').get(nowIso()).n;
+  if (live >= 100) return res.status(429).json({ error: 'too_many' });
+  const code = crypto.randomBytes(12).toString('base64url'), t = nowIso();
+  const exp = new Date(Date.now() + INVITE_DAYS * 864e5).toISOString();
+  db.prepare('INSERT INTO invite (code, note, created_by, created_at, expires_at) VALUES (?,?,?,?,?)').run(code, String(req.body.note || '').trim().slice(0, 40) || null, req.me.id, t, exp);
+  res.json({ code, expires_at: exp });
+});
+app.delete('/api/admin/invites/:code', requireAdmin, (req, res) => {
+  db.prepare('DELETE FROM invite WHERE code=? AND used_by IS NULL').run(String(req.params.code));
+  res.json({ ok: true });
+});
+
 // 매니저 지정·해제 — 대표만
 app.post('/api/admin/members/:id/admin', requireAdmin, (req, res) => {
   if (!req.me.is_owner) return res.status(403).json({ error: 'forbidden' });

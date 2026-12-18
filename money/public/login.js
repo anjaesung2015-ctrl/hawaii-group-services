@@ -19,6 +19,9 @@
   }
 
   let mode = 'login', msg = '', busy = false;
+  // 초대 링크(?invite=코드)로 들어오면 가입 화면 + 승인 없이 바로
+  let invite = new URLSearchParams(location.search).get('invite'), inviteState = invite ? 'checking' : null;
+  const dropInviteFromUrl = () => { try { history.replaceState(history.state, '', location.pathname); } catch {} };
   const errText = e => u(`err_${e}`) || u('err_net');
   function screen() {
     document.documentElement.lang = lang;
@@ -32,7 +35,8 @@
       body = `<section class="card" style="text-align:center"><div style="font-size:42px">⏳</div><h2>${h(u('wait_t'))}</h2><p class="muted">${h(u('wait_b'))}</p>
         <button class="btn ghost block" data-mode="login">${h(u('to_login'))}</button></section>`;
     } else if (mode === 'join') {
-      body = `<form class="card" id="authf" autocomplete="on"><h2>${h(u('join_t'))}</h2><p class="muted small">${h(u('join_note'))}</p>
+      const invNote = inviteState === 'ok' ? `<p class="hint" style="border-left:3px solid var(--accent)">🎟️ ${h(u('inv_banner'))}</p>` : inviteState === 'bad' ? `<p class="hint">${h(u('inv_bad'))}</p>` : '';
+      body = `<form class="card" id="authf" autocomplete="on"><h2>${h(u('join_t'))}</h2>${invNote}${inviteState === 'ok' ? '' : `<p class="muted small">${h(u('join_note'))}</p>`}
         <label class="fl">${h(u('f_name'))}<input name="name" maxlength="40" autocomplete="name" required></label>
         <label class="fl">${h(u('f_phone'))}<input name="phone" inputmode="numeric" autocomplete="tel" maxlength="14" required></label>
         <label class="fl">${h(u('f_pin'))}<input name="pin" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password" required></label>
@@ -64,10 +68,11 @@
     if (mode === 'join' && f.pin !== f.pin2) { msg = u('err_pin_match'); screen(); return; }
     busy = true;
     try {
-      const r = await api(mode === 'join' ? 'join' : 'login', mode === 'join' ? { name: f.name, phone: f.phone, pin: f.pin, lang } : { phone: f.phone, pin: f.pin });
+      const r = await api(mode === 'join' ? 'join' : 'login', mode === 'join' ? { name: f.name, phone: f.phone, pin: f.pin, lang, invite: inviteState === 'ok' ? invite : undefined } : { phone: f.phone, pin: f.pin });
       const d = await r.json().catch(() => ({}));
       busy = false;
-      if (r.ok && (d.me || d.status === 'approved')) { location.reload(); return; }
+      if (r.ok && (d.me || d.status === 'approved')) { location.replace(location.pathname); return; }
+      if (d.error === 'invite') { inviteState = 'bad'; invite = null; dropInviteFromUrl(); }
       if (r.ok && d.status === 'pending') { mode = 'wait'; msg = ''; screen(); return; }
       if (d.error === 'pending') { mode = 'wait'; msg = ''; screen(); return; }
       msg = errText(d.error); screen();
@@ -87,8 +92,13 @@
   });
 
   api('me').then(async r => {
-    if (r.ok) { const d = await r.json(); window.ME = d.me; window.PENDING = d.pending; return loadApp(); }
+    if (r.ok) { if (invite) dropInviteFromUrl(); const d = await r.json(); window.ME = d.me; window.PENDING = d.pending; return loadApp(); }
     if (r.status === 403) mode = 'wait';
+    if (invite) {
+      mode = 'join';
+      try { const v = await (await api(`invite/${encodeURIComponent(invite)}`)).json(); inviteState = v.valid ? 'ok' : 'bad'; } catch { inviteState = 'bad'; }
+      if (inviteState === 'bad') { invite = null; dropInviteFromUrl(); }
+    }
     screen();
   }).catch(() => {
     // 오프라인(체육관 와이파이 끊김): 캐시된 앱이 있으면 그대로 연다
