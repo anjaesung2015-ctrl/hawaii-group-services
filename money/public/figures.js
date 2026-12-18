@@ -80,6 +80,9 @@
     hlr: { st: BAR_TOP(5), a: { root: 'P', x: 50, y: 56, t: 0, th: 180, sh: 180, ua: 0, fa: 0 }, b: { root: 'P', x: 50, y: 56, t: 352, th: 88, sh: 88, ft: 0, ua: 5, fa: 0 } },
     zone2: { dur: 1.4, a: { root: 'P', x: 50, y: 55, t: 3, th: 160, sh: 182, th2: 202, sh2: 200, ua: 160, fa: 120 }, b: { root: 'P', x: 50, y: 55, t: 3, th: 202, sh: 200, th2: 160, sh2: 182, ua: 205, fa: 160 } },
     interval: { dur: 0.8, st: '<path d="M10 90 L90 82" stroke-width="2"/>', a: { root: 'P', x: 50, y: 52, t: 12, th: 130, sh: 200, th2: 215, sh2: 245, ua: 140, fa: 60 }, b: { root: 'P', x: 50, y: 52, t: 12, th: 215, sh: 245, th2: 130, sh2: 200, ua: 220, fa: 150 } },
+    chestpress: { st: '<rect x="30" y="64" width="26" height="5" rx="2"/><rect x="40" y="69" width="5" height="21"/><rect x="28" y="30" width="5" height="36" rx="2"/>', a: S({ ua: 200, fa: 90 }, SIT), b: S({ ua: 95, fa: 92 }, SIT) },
+    kb: { eq: [{ at: 'W', k: 'db' }], a: S({ sh: 190, th: 150, t: 70, ua: 200, fa: 200 }, STAND), b: S({ ua: 90, fa: 90 }, STAND) },
+    rower: { dur: 1.2, st: '<path d="M6 80 L94 80" stroke-width="2"/>', a: { root: 'P', x: 40, y: 74, t: 30, th: 50, sh: 150, ft: 90, ua: 120, fa: 95 }, b: { root: 'P', x: 30, y: 74, t: 345, th: 88, sh: 95, ft: 0, ua: 200, fa: 92 } },
   };
 
   const f1 = n => Math.round(n * 10) / 10;

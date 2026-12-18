@@ -1,5 +1,5 @@
 // 화면 파일만 캐시(체육관 와이파이가 끊겨도 앱이 뜨게). 네트워크 먼저, 안 되면 캐시.
-const CACHE = 'workout-v7';
+const CACHE = 'workout-v8';
 // 회원 전용 파일(app.js 등)은 설치 때 받지 않는다 — 로그인 후 열 때 캐시에 들어간다
 const SHELL = ['./', 'index.html', 'login.js', 'i18n/ko.js', 'i18n/mn.js', 'i18n/en.js', 'manifest.json', 'icon-192.png', 'icon.svg'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });

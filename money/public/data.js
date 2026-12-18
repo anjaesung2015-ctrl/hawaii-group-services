@@ -37,6 +37,10 @@ window.WK = (() => {
     hlr: { m: 'core', load: 'bw', rest: 60, alt: ['deadbug'] },
     zone2: { m: 'cardio', load: 'cardio', rest: 0, alt: ['interval'] },
     interval: { m: 'cardio', load: 'cardio', rest: 0, alt: ['zone2'] },
+    // 2026-12-19 「운동 가이드」에서 흡수
+    chestpress: { m: 'chest', load: 'kg', inc: 5, rest: 90, c: 1, alt: ['dbbench', 'pushup'] },
+    kb: { m: 'legs', load: 'kg', inc: 4, rest: 60, c: 1, alt: ['rdl', 'hipthrust'] },
+    rower: { m: 'cardio', load: 'cardio', rest: 0, alt: ['interval', 'zone2'] },
   };
   const MUSCLES = ['legs', 'chest', 'back', 'shoulders', 'arms', 'core', 'cardio'];
   const it = (ex, sets, reps, more = {}) => ({ ex, sets, reps, ...more });
@@ -70,6 +74,23 @@ window.WK = (() => {
         B: { min: 60, items: [ it('rdl', 3, '8-10'), it('dbohp', 3, '8-10'), it('cablerow', 3, '10-12'), it('lunge', 3, '10'), it('deadbug', 2, '10') ] },
         C: { min: 45, items: [ it('zone2', 1, '40') ] },
         D: { min: 60, items: [ it('zone2', 1, '50-60', { note: 1 }) ] } } },
+    // 2026-12-19 「운동 가이드」 프로그램 흡수 — 머신 위주 입문, 근육 4일, 서킷 감량 (순서대로 돌아가며)
+    { id: 'gbeg', days: [1, 3, 5], weeks: 8, rotate: ['A', 'B', 'C'],
+      sessions: {
+        A: { min: 40, items: [ it('legpress', 3, '12'), it('chestpress', 3, '12'), it('latpull', 3, '12'), it('dbohp', 2, '12'), it('plank', 3, '30'), it('zone2', 1, '10') ] },
+        B: { min: 40, items: [ it('goblet', 3, '10'), it('cablerow', 3, '12'), it('pushup', 3, '10'), it('legcurl', 2, '12'), it('deadbug', 3, '10'), it('interval', 1, '10') ] },
+        C: { min: 40, items: [ it('legpress', 3, '12'), it('incline', 3, '10'), it('latpull', 3, '12'), it('hipthrust', 3, '12'), it('lateral', 2, '15'), it('plank', 3, '30') ] } } },
+    { id: 'gmus', days: [1, 2, 4, 5], weeks: 12, deload: 5, rotate: ['U1', 'L1', 'U2', 'L2'],
+      sessions: {
+        U1: { min: 60, items: [ it('bench', 4, '8'), it('latpull', 4, '10'), it('dbohp', 3, '10'), it('cablerow', 3, '10'), it('triceps', 3, '12'), it('curl', 3, '12') ] },
+        L1: { min: 60, items: [ it('squat', 4, '8'), it('rdl', 3, '10'), it('legpress', 3, '12'), it('legcurl', 3, '12'), it('plank', 3, '40') ] },
+        U2: { min: 60, items: [ it('incline', 4, '10'), it('cablerow', 4, '10'), it('chestpress', 3, '12'), it('lateral', 3, '15'), it('curl', 3, '12'), it('triceps', 3, '12') ] },
+        L2: { min: 60, items: [ it('legpress', 4, '10'), it('hipthrust', 4, '10'), it('lunge', 3, '10'), it('legext', 3, '15'), it('deadbug', 3, '10') ] } } },
+    { id: 'gfat', days: [1, 3, 5], weeks: 12, rotate: ['A', 'B', 'C'],
+      sessions: {
+        A: { min: 50, items: [ it('goblet', 3, '15', { rest: 30 }), it('pushup', 3, '10', { rest: 30 }), it('cablerow', 3, '15', { rest: 30 }), it('kb', 3, '15', { rest: 30 }), it('plank', 3, '30', { rest: 60 }), it('zone2', 1, '20') ] },
+        B: { min: 50, items: [ it('interval', 1, '20'), it('lunge', 3, '12', { rest: 30 }), it('latpull', 3, '15', { rest: 30 }), it('hipthrust', 3, '15', { rest: 30 }), it('deadbug', 3, '12', { rest: 30 }), it('rower', 1, '10') ] },
+        C: { min: 50, items: [ it('legpress', 3, '15', { rest: 45 }), it('chestpress', 3, '15', { rest: 45 }), it('rdl', 3, '12', { rest: 45 }), it('lateral', 3, '15', { rest: 30 }), it('kb', 3, '15', { rest: 45 }), it('zone2', 1, '20') ] } } },
   ];
 
   // 레벨 진단 → 추천 프로그램

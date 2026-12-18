@@ -516,7 +516,7 @@
         if (s.ok) {
           const ex = EX[it.ex], heavy = L.parseReps(it.plan.reps).hi <= 6 && ex.c;
           const last = it.sets.every(x => x.ok) && S.cur.items.indexOf(it) === S.cur.items.length - 1;
-          if (!last) startRest(heavy ? Math.max(ex.rest, 150) : ex.rest);
+          if (!last) startRest(it.plan.rest != null ? it.plan.rest : heavy ? Math.max(ex.rest, 150) : ex.rest);
         }
         break;
       }
