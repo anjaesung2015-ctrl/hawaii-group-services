@@ -34,5 +34,11 @@ test('미팅 팝업: 대표 전용·체크 저장·내용 교체', async () => {
     await call('PUT', '/meeting', B, { title: '12/18 미팅', sections: [{ title: '미가', items: ['대회 확정', '코코카페'] }] });
     m = (await (await call('GET', '/meeting', B)).json()).meeting;
     assert.deepStrictEqual(m.sections[0].items, [{ t: '대회 확정', done: true }, { t: '코코카페', done: false }]);
+    // 자동 채우기: 키(k)가 같으면 글(숫자)이 바뀌어도 체크 유지
+    await call('PUT', '/meeting', B, { title: '자동', sections: [{ title: '전원', items: [{ k: 'all-push', t: '알림 안 켠 사람 7명' }, { k: 'all-zero', t: '체크 0개 9명' }] }] });
+    await call('POST', '/meeting/check', B, { s: 0, i: 0, done: true });
+    await call('PUT', '/meeting', B, { title: '자동', sections: [{ title: '전원', items: [{ k: 'all-zero', t: '체크 0개 3명' }, { k: 'all-push', t: '알림 안 켠 사람 2명' }] }] });
+    m = (await (await call('GET', '/meeting', B)).json()).meeting;
+    assert.deepStrictEqual(m.sections[0].items, [{ k: 'all-zero', t: '체크 0개 3명', done: false }, { k: 'all-push', t: '알림 안 켠 사람 2명', done: true }]);
   } finally { server.close(); }
 });

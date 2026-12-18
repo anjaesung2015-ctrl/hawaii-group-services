@@ -2,6 +2,7 @@
 // 오늘 미팅 팝업 (2026-12-18 대표: "오늘 미팅할 내용을 팝업처럼 띄워 줘")
 //   대표만. 날짜별 미팅 체크리스트(report_meeting.data = { title, sections:[{ title, items:[{ t, done }] }] }).
 //   체크는 서버에 저장 → 폰·PC 똑같이 보인다. 화면 public/meeting.js(mt*).
+//   자동 채우기(2026-12-18): 화면이 열 때마다 업무보고 데이터로 목록을 만들어 PUT — 줄마다 고정 키(k)로 체크를 이어 받는다.
 function mountMeeting(router, db, { bizToday }) {
   db.exec(`CREATE TABLE IF NOT EXISTS report_meeting (
     mdate TEXT PRIMARY KEY,
@@ -25,12 +26,13 @@ function mountMeeting(router, db, { bizToday }) {
     if (!Array.isArray(b.sections) || !b.sections.length) return res.status(400).json({ error: 'sections_required' });
     const old = load(date);
     const wasDone = new Set();
-    if (old) for (const s of old.sections || []) for (const it of s.items || []) if (it.done) wasDone.add(it.t);
+    if (old) for (const s of old.sections || []) for (const it of s.items || []) if (it.done) wasDone.add(it.k ? 'k:' + it.k : it.t);
     const m = { title: String(b.title || '').slice(0, 100), sections: b.sections.slice(0, 30).map(s => ({
       title: String(s.title || '').slice(0, 100),
       items: (Array.isArray(s.items) ? s.items : []).slice(0, 60).map(x => {
         const t = String(typeof x === 'string' ? x : (x && x.t) || '').slice(0, 300);
-        return { t, done: wasDone.has(t) };
+        const k = x && typeof x === 'object' && x.k ? String(x.k).slice(0, 80) : null;
+        return k ? { k, t, done: wasDone.has('k:' + k) } : { t, done: wasDone.has(t) };
       }).filter(x => x.t),
     })) };
     db.prepare(`INSERT INTO report_meeting (mdate, data) VALUES (?,?)
