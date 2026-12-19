@@ -601,7 +601,7 @@ function openAssign(btn, staffId, name) {
       body: JSON.stringify({ staff_id: staffId, title, date, memo: (box.querySelector('.asgMemo') || {}).value || '', due_date: typeof apgDueOf === 'function' ? apgDueOf(box) : '' }) });
     if (r.ok) {
       const d = await r.json();
-      msg.style.color = d.notified ? '#16a34a' : '#b45309';
+      msg.style.color = d.notified ? '#16a34a' : '#FBBF24';
       msg.textContent = d.notified ? t('assignOk') : t('assignOkNoTg');
       input.value = '';
       setTimeout(render, 900);
@@ -684,7 +684,7 @@ async function renderScore() {
   const hh = (m) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
   const cards = d.rows.map(x => {
     const rate = x.taskRate;
-    const color = rate == null ? '#d1d5db' : (rate >= 80 ? '#22c55e' : rate >= 50 ? '#f59e0b' : '#ef4444');
+    const color = rate == null ? '#4B4B4B' : (rate >= 80 ? '#22c55e' : rate >= 50 ? '#f59e0b' : '#ef4444');
     const empty = !x.tasks && !x.workDays && !x.assigned;
     return `<div class="sc">
       <h4><span class="ev c${colorOf(x.staff_id)}" style="padding:2px 8px">${escapeHtml(x.name)}</span>` +
@@ -1141,7 +1141,7 @@ function repPhotoBlock(site, list, edit) {
 }
 async function uploadRepPhotos(node, date, files, have) {
   const msg = node.querySelector('.pmsg');
-  const say = (k, bad) => { if (msg) { msg.textContent = t(k, { n: REP_PHOTO_MAX }); msg.style.color = bad ? '#dc2626' : '#2563eb'; } };
+  const say = (k, bad) => { if (msg) { msg.textContent = t(k, { n: REP_PHOTO_MAX }); msg.style.color = bad ? '#F87171' : '#F0CD75'; } };
   const list = Array.from(files || []);
   const room = REP_PHOTO_MAX - have;
   if (list.length > room) say('repPhotoMax', true);
@@ -1787,7 +1787,7 @@ async function renderMonthKpi() {
   el.querySelectorAll('[data-mks]').forEach(b => b.onclick = () => { state.mkSite = b.dataset.mks; render(); });
   const card = el.querySelector('.card.mk');
   card.querySelectorAll('[data-mk]').forEach(i => i.oninput = () => mkRecalc(card));
-  const say = (k, bad) => { const msg = $('#mkMsg'); if (msg) { msg.textContent = t(k); msg.style.color = bad ? '#dc2626' : '#2563eb'; } };
+  const say = (k, bad) => { const msg = $('#mkMsg'); if (msg) { msg.textContent = t(k); msg.style.color = bad ? '#F87171' : '#F0CD75'; } };
   const save = card.querySelector('[data-mksave]');
   const mkPut = () => {
     const items = [...card.querySelectorAll('.mkrow')].map(row => {
@@ -2090,7 +2090,7 @@ async function stampPhoto(file, label) {
 }
 async function uploadPhoto(node, id, file) {
   const msg = node.querySelector('.pmsg');
-  const say = (k, bad) => { if (msg) { msg.textContent = t(k); msg.style.color = bad ? '#dc2626' : '#2563eb'; } };
+  const say = (k, bad) => { if (msg) { msg.textContent = t(k); msg.style.color = bad ? '#F87171' : '#F0CD75'; } };
   // 갤러리의 옛 사진은 안 받는다 (오픈·마감 인증만 — 일반 보고 사진은 갤러리 OK)
   const gal = node.querySelector('.camIn')?.dataset.gal === '1';
   if (!gal && file.lastModified && Date.now() - file.lastModified > 10 * 60 * 1000) { say('photoOld', true); return; }

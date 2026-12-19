@@ -123,7 +123,7 @@ async function apgHomeHtml() {
       `</div>`;
   };
   // 상태 버튼(전체·안 시작·진행중·마무리) — 누르면 그 상태 지시만 전부 보인다 (2026-12-15)
-  const tab = (f, label, n, cls) => `<button type="button" class="st ${cls}" data-apgf="${f}" style="border:2px solid ${f === 'all' ? '#374151' : 'transparent'};cursor:pointer;font-family:inherit${f === 'all' ? ';background:#1F1F1F;color:#A4AFC1' : ''}">${label} ${n}</button>`;
+  const tab = (f, label, n, cls) => `<button type="button" class="st ${cls}" data-apgf="${f}" style="border:2px solid ${f === 'all' ? '#D6AA45' : 'transparent'};cursor:pointer;font-family:inherit${f === 'all' ? ';background:#1F1F1F;color:#A4AFC1' : ''}">${label} ${n}</button>`;
   const view = (f, list) => `<div data-apgv="${f}" style="display:none">${list.length ? list.map(row).join('') : `<div class="empty">${apgT('noneF')}</div>`}</div>`;
   return `<div class="card" id="apgCard" style="border:2px solid #fbbf24"><h3>📌 ${apgT('title')}</h3>` +
     `<div style="margin:4px 0;line-height:2.2;display:flex;flex-wrap:wrap;gap:4px">` +
@@ -217,7 +217,7 @@ function apgBindFilter(root) {
   if (!card || card.dataset.apgfBound) return; card.dataset.apgfBound = '1';
   card.querySelectorAll('[data-apgf]').forEach(b => b.onclick = () => {
     const f = b.dataset.apgf;
-    card.querySelectorAll('[data-apgf]').forEach(x => x.style.borderColor = x === b ? '#374151' : 'transparent');
+    card.querySelectorAll('[data-apgf]').forEach(x => x.style.borderColor = x === b ? '#D6AA45' : 'transparent');
     card.querySelectorAll('[data-apgv]').forEach(v => v.style.display = v.dataset.apgv === f ? '' : 'none');
   });
 }

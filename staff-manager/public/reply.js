@@ -6,7 +6,7 @@ const rplL = (ko, mn) => (typeof LANG !== 'undefined' && LANG === 'mn') ? mn : k
 function rplListHtml(list, fresh, chat) {   // fresh: 방금 새로 들어온 답글 id 들 — 잠깐 강조
   fresh = fresh || new Set();
   if (chat) return rplChatHtml(list, fresh);
-  return (list || []).map(r => `<div class="rplItem" style="margin-top:5px;padding:6px 9px;border-radius:8px;background:${r.by_boss ? '#fef3c7' : '#eef2ff'}${fresh.has(r.id) ? ';outline:2px solid #f97316' : ''}">` +
+  return (list || []).map(r => `<div class="rplItem" style="margin-top:5px;padding:6px 9px;border-radius:8px;background:${r.by_boss ? '#2A2210' : '#1E1A12'}${fresh.has(r.id) ? ';outline:2px solid #f97316' : ''}">` +
     (fresh.has(r.id) ? `<span style="color:#F89D6D;font-weight:700;font-size:12px">🆕 ${rplL('새 답글', 'Шинэ хариу')}</span>` : '') +
     `<div class="m" style="font-size:12px">💬 <b>${escapeHtml(r.by_boss ? rplL('대표', 'Захирал') : r.name)}</b> · ${escapeHtml(String(r.at || '').replace('-', '/'))}` +
     (r.mine ? ` <button type="button" data-rpldel="${r.id}" style="border:0;background:none;color:#dc2626;font-size:12px;padding:0 4px;cursor:pointer">${rplL('지우기', 'Устгах')}</button>` : '') + `</div>` +
@@ -20,7 +20,7 @@ function rplChatHtml(list, fresh) {
   return list.map(r => { const me = !!r.mine;
     return `<div style="display:flex;justify-content:${me ? 'flex-end' : 'flex-start'};margin-top:6px">` +
       `<div style="max-width:82%;padding:7px 11px;border-radius:14px;${me ? 'border-bottom-right-radius:4px;background:#112C1A' : 'border-bottom-left-radius:4px;background:#1F1F1F'}${fresh.has(r.id) ? ';outline:2px solid #f97316' : ''}">` +
-      (me ? '' : `<div style="font-size:12px;font-weight:700;color:${r.by_boss ? '#b45309' : '#4338ca'}">${escapeHtml(r.by_boss ? rplL('대표', 'Захирал') : r.name)}</div>`) +
+      (me ? '' : `<div style="font-size:12px;font-weight:700;color:${r.by_boss ? '#FBBF24' : '#F0CD75'}">${escapeHtml(r.by_boss ? rplL('대표', 'Захирал') : r.name)}</div>`) +
       `<div style="white-space:pre-wrap;word-break:break-word">${escapeHtml(r.text)}</div>` +
       `<div class="m" style="font-size:11px;text-align:right">${escapeHtml(String(r.at || '').replace('-', '/').slice(6) || '')}` +
       (r.mine ? ` <button type="button" data-rpldel="${r.id}" style="border:0;background:none;color:#dc2626;font-size:11px;padding:0 2px;cursor:pointer">${rplL('지우기', 'Устгах')}</button>` : '') + `</div></div></div>`; }).join('');

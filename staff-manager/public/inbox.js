@@ -155,7 +155,7 @@ function inbToast(it, n) {
 function inbRender() {
   const p = document.getElementById('inbPanel');
   if (!p) return;
-  const rows = inbItems.map((it, i) => `<div data-inbi="${i}" style="padding:8px 10px;margin-top:6px;border-radius:8px;cursor:pointer;background:${it.unread ? '#fff' : '#fafafa'};border:1px solid ${it.unread ? '#fb923c' : '#e5e7eb'}">` +
+  const rows = inbItems.map((it, i) => `<div data-inbi="${i}" style="padding:8px 10px;margin-top:6px;border-radius:8px;cursor:pointer;background:${it.unread ? '#2A2414' : '#171717'};border:1px solid ${it.unread ? '#D6AA45' : '#2E2E2E'}">` +
     `<div class="m" style="font-size:12px">${it.unread ? '🟠 ' : ''}${escapeHtml(it.at.replace('-', '/'))} · <b>${escapeHtml(it.title)}</b></div>` +
     `<div style="white-space:pre-wrap;word-break:break-word;font-size:14px;margin-top:2px">${escapeHtml(it.body)}</div></div>`).join('');
   p.innerHTML = `<div style="display:flex;align-items:center;gap:8px"><b>🔔 ${inbL('받은 알림 (최근 30일)', 'Ирсэн мэдэгдэл (30 хоног)')}</b><span class="grow" style="flex:1"></span>` +
