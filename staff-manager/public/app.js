@@ -1681,6 +1681,8 @@ function mkAddHtml() {
     `<label>${t('mkDirLabel')}<select data-mka="dir" style="${st}"><option value="up">${t('mkUp')}</option><option value="down">${t('mkDown')}</option></select></label>` +
     `<label>${t('mkAreaLabel')}<select data-mka="area" style="${st}">` + ['sales', 'ops', 'customer', 'staff'].map(a => `<option value="${a}">${t('area_' + a)}</option>`).join('') + `</select></label>` +
     `<label style="grid-column:1/-1">${t('mkMethodLabel')}<input data-mka="method" maxlength="200" style="${st}"></label>` +
+    `<label style="grid-column:1/-1;display:flex;gap:8px;align-items:flex-start;padding:8px;border:1px solid #604220;border-radius:8px;background:#2A2210"><input type="checkbox" data-mka="b2b" style="width:20px;height:20px;flex:none;margin:0">` +
+    `<span><b>🤝 ${LANG === 'mn' ? 'B2B зорилт' : 'B2B 항목'}</b><br><span class="m">${LANG === 'mn' ? 'Өдрийн тайланд өдөр бүр бичих нүд хамт үүснэ → 7 хоног · сар · жилийн гүйцэтгэл автоматаар нэмэгдэнэ' : '일일보고에 매일 적는 칸이 같이 생겨요 → 주·월·연 실적이 자동으로 합산'}</span></span></label>` +
     `</div><button class="save" data-mkadd>${t('mkAddBtn')}</button><span class="m" id="mkAddMsg"></span></details>`;
 }
 function mkGuideHtml() {
@@ -1821,7 +1823,7 @@ async function renderMonthKpi() {
   const addBtn = card.querySelector('[data-mkadd]');
   if (addBtn) addBtn.onclick = async () => {
     const body = { site: s.site };
-    card.querySelectorAll('[data-mka]').forEach(i => { body[i.dataset.mka] = i.value; });
+    card.querySelectorAll('[data-mka]').forEach(i => { body[i.dataset.mka] = i.type === 'checkbox' ? i.checked : i.value; });
     const m = $('#mkAddMsg');
     if (!String(body.name || '').trim()) { if (m) { m.textContent = t('mkNeedName'); m.style.color = '#dc2626'; } return; }
     addBtn.disabled = true;

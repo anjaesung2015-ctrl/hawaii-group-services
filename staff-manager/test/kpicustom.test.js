@@ -43,6 +43,19 @@ test('대표가 KPI 추가 → 그 사업장에만 생기고, 매니저가 목�
   });
 });
 
+test('B2B 항목 추가 — 매니저도, 일일보고 칸이 같이 생기고 이어진다 (2026-12-21)', async () => {
+  await withServer(async ({ call, ck, ids, B }) => {
+    const r = await call('POST', '/kpi-month/custom', ck(ids.guen), { site: '피트니스', name: 'B2B 미팅', unit: '회', target: 4, b2b: true });
+    assert.strictEqual(r.status, 200);
+    const { key } = await r.json();
+    const it = (await items(call, B, '피트니스')).find(i => i.key === key);
+    assert.ok(it && [].concat(it.src || []).some(x => /^dfield_\d+$/.test(x)), 'B2B 연결');
+    const plain = (await (await call('POST', '/kpi-month/custom', ck(ids.guen), { site: '피트니스', name: '그냥', target: 1, b2b: false })).json()).key;
+    assert.ok(!(await items(call, B, '피트니스')).find(i => i.key === plain).src);
+    assert.strictEqual((await call('POST', '/kpi-month/custom', ck(ids.guen), { site: '센터', name: 'x', b2b: true })).status, 403);
+  });
+});
+
 test('매니저는 자기 사업장만 KPI 추가·빼기, 이름 없으면 거절', async () => {
   await withServer(async ({ call, ck, ids, B }) => {
     assert.strictEqual((await call('POST', '/kpi-month/custom', ck(ids.guen), { site: '센터', name: 'a' })).status, 403);   // 남의 사업장

@@ -349,8 +349,16 @@ module.exports = function mountMonthKpi(router, db, { bizToday, daily, chk, kpiI
     const area = AREAS.includes(b.area) ? b.area : 'ops';
     const target = toNum(b.target);
     if (target === undefined) return res.status(400).json({ error: 'bad_number' });
-    const r = db.prepare("INSERT INTO report_kpi_custom (site, name, unit, dir, area, method, target, by_boss) VALUES (?,?,?,?,?,?,?,?)")
-      .run(b.site, name, String(b.unit || '').trim().slice(0, 10), dir, area, String(b.method || '').trim().slice(0, 200), target, req.rsess.isBoss ? 1 : 0);
+    const unit = String(b.unit || '').trim().slice(0, 10), byBoss = req.rsess.isBoss ? 1 : 0;
+    // 🤝 B2B 항목 (2026-12-21 대표: "KPI B2B 매니저들이 추가할 수 있게") — 일일보고 숫자 칸을 같이 만들고 이어 준다
+    //   → 매일 일일보고에 적은 값이 주·월·연 실적으로 자동 합산, 한눈에·KPI 한눈에 🤝 B2B 에 나온다
+    const b2b = b.b2b === true || b.b2b === 1 || b.b2b === '1' || b.b2b === 'true';
+    const r = db.transaction(() => {
+      let dfield = null;
+      if (b2b) dfield = db.prepare("INSERT INTO report_daily_field (site, name, unit, kind, by_boss) VALUES (?,?,?,'num',?)").run(b.site, name, unit, byBoss).lastInsertRowid;
+      return db.prepare("INSERT INTO report_kpi_custom (site, name, unit, dir, area, method, target, by_boss, dfield) VALUES (?,?,?,?,?,?,?,?,?)")
+        .run(b.site, name, unit, dir, area, String(b.method || '').trim().slice(0, 200), target, byBoss, dfield);
+    })();
     res.json({ ok: true, key: 'x' + r.lastInsertRowid });
   });
   // 기본 목표 정하기 — 대표·사장님만. 아직 저장 안 한 달과 '지난달 목표 복사'(지난달이 없을 때)에 쓰인다
