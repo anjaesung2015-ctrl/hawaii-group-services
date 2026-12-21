@@ -108,9 +108,9 @@ function kaMonthWeeks(month) {
   while (kaWkInfo(mon).month === month) { out.push(mon); mon = kaAddDays(mon, 7); }
   return out;
 }
-// 주 범위 글자 — 2026-12-21 대표: "12/14 주 말고 14일부터 20일까지 이런 식으로". 주간 집계는 월~토(weekly.js addDays(week,5))
+// 주 범위 글자 — 2026-12-21 대표: "12/14 주 말고 14일부터 20일까지 이런 식으로". 주간 집계는 월~일(weekly.js addDays(week,6), 2026-12-21부터)
 function kaWkRange(mon) {
-  const end = kaAddDays(mon, 5);
+  const end = kaAddDays(mon, 6);
   const L = LANG === 'mn';
   const wd = L ? ['Ня', 'Да', 'Мя', 'Лх', 'Пү', 'Ба', 'Бя'] : ['일', '월', '화', '수', '목', '금', '토'];
   const p = d => ({ m: Number(d.slice(5, 7)), d: Number(d.slice(8)), w: wd[new Date(d + 'T00:00:00Z').getUTCDay()] });

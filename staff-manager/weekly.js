@@ -97,9 +97,9 @@ module.exports = function mountWeekly(router, db, { bizToday, notify, bossRowId,
       });
   }
 
-  // 그 주 월~토 일일보고 합계
+  // 그 주 월~일 일일보고 합계 (2026-12-21 대표: 일요일까지)
   function actualOf(site, week) {
-    const end = daily.addDays(week, 5);
+    const end = daily.addDays(week, 6);
     const rows = db.prepare("SELECT cash, card, transfer FROM report_daily WHERE site=? AND rdate BETWEEN ? AND ?").all(site, week, end);
     let sum = 0, any = false;
     for (const r of rows) for (const v of [r.cash, r.card, r.transfer]) if (v != null) { sum += v; any = true; }
@@ -122,7 +122,7 @@ module.exports = function mountWeekly(router, db, { bizToday, notify, bossRowId,
     const r = db.prepare("SELECT * FROM report_weekly WHERE site=? AND week_start=?").get(site, week);
     const a = actualOf(site, week);
     const customs = customsOf(site, r ? parseCustom(r.custom) : {});
-    const wv = monthKpi.weekView(site, week, savedOf(site, r), daily.addDays(week, 5));
+    const wv = monthKpi.weekView(site, week, savedOf(site, r), daily.addDays(week, 6));
     const items = wv.items, summary = wv.summary;
     if (!r || r.tasks == null) return { kpi: null, ...a, rate: null, customs, items, summary };   // tasks NULL = 숫자만 저장(아직 안 올림)
     let tasks = [];

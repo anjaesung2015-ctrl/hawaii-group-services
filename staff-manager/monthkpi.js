@@ -181,7 +181,7 @@ module.exports = function mountMonthKpi(router, db, { bizToday, daily, chk, kpiI
   //   daily_*  : 그 사업장 매니저 일일보고 (총매출=현금+카드+계좌 합, 코트 가동률=평균, 신규·불만=합)
   //   att_late : 그 사업장 직원 근태 — 출근 시각이 근무 시작(report_config.work_start, 기본 09:00)보다 늦은 날 수
   function autoValues(site, month) { return autoRange(site, month + '-01', month + '-31'); }
-  // from~to(날짜 포함) 기간의 자동 실적 — 월간은 한 달, 주간 KPI는 월~토
+  // from~to(날짜 포함) 기간의 자동 실적 — 월간은 한 달, 주간 KPI는 월~일
   function autoRange(site, from, to) {
     const month = from.slice(0, 7);
     const out = {};
@@ -415,7 +415,7 @@ module.exports = function mountMonthKpi(router, db, { bizToday, daily, chk, kpiI
 
   // 주간 KPI — 월간과 같은 항목. saved = {키: {target, actual}} (report_weekly.kpis)
   //   목표가 저장 안 된 주는 그 달 목표로 채워 보여 준다: 합계형(₮·명·회·건)은 ÷4, %·평균·활성 회원 수는 그대로
-  //   실적은 그 주 월~토 업무보고 기록으로 자동, 직접 넣으면 그게 우선
+  //   실적은 그 주 월~일 업무보고 기록으로 자동, 직접 넣으면 그게 우선
   const SAME = new Set(['active', 'daily_visits', 'per_member', 'lesson_students']);
   function weekView(site, week, saved, end) {
     const cat = CATALOG[site];
@@ -496,7 +496,7 @@ module.exports = function mountMonthKpi(router, db, { bizToday, daily, chk, kpiI
     const upto = weeks.filter(w => w <= today || saved.has(w));
     const autoCache = new Map();
     const autoOf = (w, k) => {
-      if (!autoCache.has(w)) autoCache.set(w, autoRange(site, w, addDay(w, 5)));
+      if (!autoCache.has(w)) autoCache.set(w, autoRange(site, w, addDay(w, 6)));
       const a = [].concat(k.src || []).map(x => autoCache.get(w)[x]).find(x => x);
       return a ? a.value : null;
     };
