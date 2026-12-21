@@ -108,7 +108,10 @@ function kaMonthWeeks(month) {
   while (kaWkInfo(mon).month === month) { out.push(mon); mon = kaAddDays(mon, 7); }
   return out;
 }
-function kaMD(d) { return Number(d.slice(5, 7)) + '/' + Number(d.slice(8)); }
+function kaMD(d) {
+  const wd = LANG === 'mn' ? ['Ня', 'Да', 'Мя', 'Лх', 'Пү', 'Ба', 'Бя'] : ['일', '월', '화', '수', '목', '금', '토'];
+  return Number(d.slice(5, 7)) + '/' + Number(d.slice(8)) + '(' + wd[new Date(d + 'T00:00:00Z').getUTCDay()] + ')';
+}
 function kaWkLabel(mon, L) {
   const i = kaWkInfo(mon), m = Number(i.month.slice(5));
   return L ? `${m}-р сарын ${i.n}-р 7 хоног` : `${m}월 ${i.n}주차`;
