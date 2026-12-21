@@ -49,6 +49,7 @@ async function kaGo(el) {
   const lastDay = new Date(Date.parse(kaMonthAdd(month, 1) + '-01T00:00:00Z') - 86400000).toISOString().slice(0, 10);
   state.mkOffset = off; state.msOffset = off; state.tkOffset = off;
   state.kpiOffset = off === 0 ? 0 : Math.round((Date.parse(kaMonday(lastDay)) - Date.parse(kaMonday(today))) / (7 * 86400000));
+  if (el.dataset.kawk) state.kpiOffset = Math.round((Date.parse(el.dataset.kawk) - Date.parse(kaMonday(today))) / (7 * 86400000));
   state.ykOffset = Number(month.slice(0, 4)) - Number(today.slice(0, 4));
   state.period = p; state.calDay = null;
   if (typeof syncActiveTab === 'function') syncActiveTab();
@@ -90,6 +91,80 @@ function kaB2bName(n, L) {
   const p = String(n || '').split(' / ');
   return p.length > 1 ? (L ? p[p.length - 1] : p[0]) : String(n || '');
 }
+// ---- 📅 주간 B2B — 월요일 미팅용 (2026-12-21 대표: "그 달 첫째 주부터 마지막 주까지 따로, 날짜 넘기는 방식으로.
+//      매주 월요일에 지난주 실적과 이번 주 목표를 같이 미팅한다") ----
+// 주차 = 그 주 목요일이 속한 달 기준 (12/1(화)이 낀 11/30~12/6 주 = 12월 1주차). 주 = 월~일.
+function kaAddDays(d, n) { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); }
+function kaWkInfo(mon) {
+  const thu = kaAddDays(mon, 3);
+  return { month: thu.slice(0, 7), n: Math.ceil(Number(thu.slice(8)) / 7) };
+}
+// 그 달의 주차 월요일 목록
+function kaMonthWeeks(month) {
+  const first = month + '-01';
+  let mon = kaMonday(first);
+  if (kaWkInfo(mon).month !== month) mon = kaAddDays(mon, 7);
+  const out = [];
+  while (kaWkInfo(mon).month === month) { out.push(mon); mon = kaAddDays(mon, 7); }
+  return out;
+}
+function kaMD(d) { return Number(d.slice(5, 7)) + '/' + Number(d.slice(8)); }
+function kaWkLabel(mon, L) {
+  const i = kaWkInfo(mon), m = Number(i.month.slice(5));
+  return L ? `${m}-р сарын ${i.n}-р 7 хоног` : `${m}월 ${i.n}주차`;
+}
+// 그릴 자리만 먼저 — 숫자는 kaWkB2bLoad 가 따로 받아 채운다 (주를 넘겨도 화면 전체를 다시 안 받음)
+function kaWkB2bShell(mo) {
+  const any = mo.sites.some(s => s.items.some(kaIsB2b));
+  return any ? `<div class="card ka-site" id="kaWkB2b" style="border-left:4px solid #D6AA45"><div class="empty">…</div></div>` : '';
+}
+async function kaWkB2bLoad(mo, defWeek) {
+  const box = document.getElementById('kaWkB2b');
+  if (!box) return;
+  const L = LANG === 'mn';
+  const cur = kaMonday(kst());
+  const wk = state.kaWk || defWeek;
+  const prev = kaAddDays(wk, -7);
+  const get = p => api(p).then(r => r.ok ? r.json() : null).catch(() => null);
+  const [a, b] = await Promise.all([get(`/weekly?week=${prev}`), get(`/weekly?week=${wk}`)]);
+  if (!document.body.contains(box)) return;
+  if (!a || !b) { box.innerHTML = `<div class="empty">${t('svErrNet')}</div>`; return; }
+  const info = kaWkInfo(wk);
+  const weeks = kaMonthWeeks(info.month);
+  const lastLbl = L ? 'Өмнөх 7 хоног' : '지난주 실적';
+  const thisLbl = L ? 'Энэ 7 хоногийн зорилт' : '이번 주 목표';
+  let h = `<h3>📅 ${L ? '7 хоногийн B2B — Даваа гарагийн уулзалт' : '주간 B2B — 월요일 미팅'}</h3>` +
+    `<div class="daybar${wk !== cur ? ' past' : ''}" style="margin:6px 0"><button data-kawn="-7">‹</button>` +
+    `<span>${escapeHtml(kaWkLabel(wk, L))} <span class="m">${kaMD(wk)}~${kaMD(kaAddDays(wk, 6))}</span></span>` +
+    `<button data-kawn="7"${wk >= cur ? ' disabled style="opacity:.3"' : ''}>›</button>` +
+    (wk !== cur ? `<button class="back" data-kawn="0">${L ? 'Энэ 7 хоног' : '이번 주'}</button>` : '') + `</div>` +
+    `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">` +
+    weeks.map((w, i) => `<button type="button" data-kaws="${w}" class="st" style="cursor:pointer;font-family:inherit;padding:4px 10px;border-radius:14px;border:1px solid ${w === wk ? '#D6AA45' : '#2E2E2E'};background:${w === wk ? '#D6AA45' : '#1F1F1F'};color:${w === wk ? '#0C0C0C' : '#ECE7DC'}${w > cur ? ';opacity:.4' : ''}"${w > cur ? ' disabled' : ''}>${L ? (i + 1) + '-р' : (i + 1) + '주'}</button>`).join('') +
+    `</div><div class="m">${L ? `Зүүн: өмнөх 7 хоног (${kaMD(prev)}~${kaMD(kaAddDays(prev, 6))}) гүйцэтгэл / зорилт · Баруун: энэ 7 хоногийн зорилт (одоогийн гүйцэтгэл)` : `왼쪽: 지난주(${kaMD(prev)}~${kaMD(kaAddDays(prev, 6))}) 실적 / 목표 · 오른쪽: 이번 주 목표 (지금까지 실적)`}</div>`;
+  let rows = '';
+  for (const s of mo.sites) {
+    const list = s.items.filter(kaIsB2b);
+    if (!list.length) continue;
+    const pa = a.sites.find(x => x.site === s.site), pb = b.sites.find(x => x.site === s.site);
+    const lb = L ? s.label_mn : s.label;
+    rows += `<tr><th colspan="3" class="ka-b2b-site" data-kawk="${wk}"${kaGoAttr('kpi', s.site)}>🏢 ${escapeHtml(lb)} ›</th></tr>` +
+      list.map(it => {
+        const ia = pa && pa.items.find(i => i.key === it.key), ib = pb && pb.items.find(i => i.key === it.key);
+        const tgt = ib && ib.target != null ? kaShort(ib.target) : '-';
+        const so = ib && ib.actual != null ? kaShort(ib.actual) : '0';
+        return `<tr><th>${escapeHtml(kaB2bName(it.name, L))}${it.unit ? ` <span class="m">(${escapeHtml(typeof uL === 'function' ? uL(it.unit) : it.unit)})</span>` : ''}</th>` +
+          kaCell(ia, ` data-kawk="${prev}"` + kaGoAttr('kpi', s.site, it.key)) +
+          `<td class="ka-c" data-kawk="${wk}"${kaGoAttr('kpi', s.site, it.key)}><b style="color:#F0CD75">🎯 ${escapeHtml(tgt)}</b><span>${L ? 'одоо' : '지금'} ${escapeHtml(so)}</span></td></tr>`;
+      }).join('');
+  }
+  h += `<div class="ka-wrap"><table class="ka"><thead><tr><th></th><th>${lastLbl}</th><th>${thisLbl}</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  box.innerHTML = h;
+  const go = w => { state.kaWk = w; kaWkB2bLoad(mo, defWeek); };
+  box.querySelectorAll('[data-kawn]').forEach(x => x.onclick = () => { const n = Number(x.dataset.kawn); go(n === 0 ? cur : kaAddDays(wk, n)); });
+  box.querySelectorAll('[data-kaws]').forEach(x => x.onclick = () => go(x.dataset.kaws));
+  box.querySelectorAll('[data-kago]').forEach(x => x.onclick = (e) => { e.stopPropagation(); kaGo(x); });
+}
+
 function kaB2bHtml(mo, wk, yr, L) {
   let rows = '';
   for (const s of mo.sites) {
@@ -136,6 +211,7 @@ async function renderKAll() {
   // ---- 🤝 B2B (2026-12-18 대표: "KPI B2B 한눈에에서 볼 수 있도록") ----
   // 일일보고 칸과 연결된 추가 KPI(src dfield_*) = 한눈에 🤝 B2B 칸과 같은 기준. 사업장마다 주 · 월 · 연
   h += kaB2bHtml(mo, wk, yr, L);
+  h += kaWkB2bShell(mo);
 
   // ---- 아직 비어 있는 것 ----
   const todo = [];   // [글, 갈 곳]
@@ -182,8 +258,12 @@ async function renderKAll() {
   h += `<div class="m" style="text-align:center;margin:10px 0 20px">${t('kaGoTabs')}</div>`;
   el.innerHTML = h;
   el.querySelectorAll('[data-kago]').forEach(b => b.onclick = (e) => { e.stopPropagation(); kaGo(b); });
+  // 보는 주가 이 달 밖이면 이 달 기본 주로 (달을 넘기면 그 달 주로 따라감)
+  if (state.kaWk && kaWkInfo(state.kaWk).month !== month) state.kaWk = null;
+  kaWkB2bLoad(mo, off === 0 ? week : (kaMonthWeeks(month).slice(-1)[0] || week));
   el.querySelectorAll('[data-kam]').forEach(b => b.onclick = () => {
     const v = Number(b.dataset.kam);
+    state.kaWk = null;
     state.kaOffset = v === 0 ? 0 : Math.min(0, (state.kaOffset || 0) + v);
     render();
   });
