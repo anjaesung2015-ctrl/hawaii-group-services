@@ -1300,7 +1300,7 @@ function kpiNums(site) { return KPI_NUM.filter(k => k !== 'court_util' || site =
 function weekBar(week) {
   const [, m, d] = week.split('-').map(Number);
   const past = state.kpiOffset !== 0;
-  return `<div class="daybar${past ? ' past' : ''}"><button data-wk="-1">‹</button><span>${t('kpiWeek', { m, d })}</span>` +
+  return `<div class="daybar${past ? ' past' : ''}"><button data-wk="-1">‹</button><span>${typeof kaWkRange === 'function' ? kaWkRange(week) : t('kpiWeek', { m, d })}</span>` +
     `<button data-wk="1">›</button>` + (past ? `<button class="back" data-wk="0">${t('goToday')}</button>` : '') + `</div>`;
 }
 function kpiSummary(s) {

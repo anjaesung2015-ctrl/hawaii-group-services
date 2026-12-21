@@ -108,6 +108,16 @@ function kaMonthWeeks(month) {
   while (kaWkInfo(mon).month === month) { out.push(mon); mon = kaAddDays(mon, 7); }
   return out;
 }
+// 주 범위 글자 — 2026-12-21 대표: "12/14 주 말고 14일부터 20일까지 이런 식으로". 주간 집계는 월~토(weekly.js addDays(week,5))
+function kaWkRange(mon) {
+  const end = kaAddDays(mon, 5);
+  const L = LANG === 'mn';
+  const wd = L ? ['Ня', 'Да', 'Мя', 'Лх', 'Пү', 'Ба', 'Бя'] : ['일', '월', '화', '수', '목', '금', '토'];
+  const p = d => ({ m: Number(d.slice(5, 7)), d: Number(d.slice(8)), w: wd[new Date(d + 'T00:00:00Z').getUTCDay()] });
+  const a = p(mon), b = p(end);
+  if (L) return `${a.m}/${a.d}(${a.w}) ~ ${b.m}/${b.d}(${b.w})`;
+  return `${a.m}월 ${a.d}일(${a.w}) ~ ${a.m === b.m ? '' : b.m + '월 '}${b.d}일(${b.w})`;
+}
 function kaMD(d) {
   const wd = LANG === 'mn' ? ['Ня', 'Да', 'Мя', 'Лх', 'Пү', 'Ба', 'Бя'] : ['일', '월', '화', '수', '목', '금', '토'];
   return Number(d.slice(5, 7)) + '/' + Number(d.slice(8)) + '(' + wd[new Date(d + 'T00:00:00Z').getUTCDay()] + ')';
@@ -138,12 +148,12 @@ async function kaWkB2bLoad(mo, defWeek) {
   const thisLbl = L ? 'Энэ 7 хоногийн зорилт' : '이번 주 목표';
   let h = `<h3>📅 ${L ? '7 хоногийн B2B — Даваа гарагийн уулзалт' : '주간 B2B — 월요일 미팅'}</h3>` +
     `<div class="daybar${wk !== cur ? ' past' : ''}" style="margin:6px 0"><button data-kawn="-7">‹</button>` +
-    `<span>${escapeHtml(kaWkLabel(wk, L))} <span class="m">${kaMD(wk)}~${kaMD(kaAddDays(wk, 6))}</span></span>` +
+    `<span>${escapeHtml(kaWkLabel(wk, L))} <span class="m">${kaWkRange(wk)}</span></span>` +
     `<button data-kawn="7"${wk >= cur ? ' disabled style="opacity:.3"' : ''}>›</button>` +
     (wk !== cur ? `<button class="back" data-kawn="0">${L ? 'Энэ 7 хоног' : '이번 주'}</button>` : '') + `</div>` +
     `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">` +
     weeks.map((w, i) => `<button type="button" data-kaws="${w}" class="st" style="cursor:pointer;font-family:inherit;padding:4px 10px;border-radius:14px;border:1px solid ${w === wk ? '#D6AA45' : '#2E2E2E'};background:${w === wk ? '#D6AA45' : '#1F1F1F'};color:${w === wk ? '#0C0C0C' : '#ECE7DC'}${w > cur ? ';opacity:.4' : ''}"${w > cur ? ' disabled' : ''}>${L ? (i + 1) + '-р' : (i + 1) + '주'}</button>`).join('') +
-    `</div><div class="m">${L ? `Зүүн: өмнөх 7 хоног (${kaMD(prev)}~${kaMD(kaAddDays(prev, 6))}) гүйцэтгэл / зорилт · Баруун: энэ 7 хоногийн зорилт (одоогийн гүйцэтгэл)` : `왼쪽: 지난주(${kaMD(prev)}~${kaMD(kaAddDays(prev, 6))}) 실적 / 목표 · 오른쪽: 이번 주 목표 (지금까지 실적)`}</div>`;
+    `</div><div class="m">${L ? `Зүүн: өмнөх 7 хоног (${kaWkRange(prev)}) гүйцэтгэл / зорилт · Баруун: энэ 7 хоногийн зорилт (одоогийн гүйцэтгэл)` : `왼쪽: 지난주(${kaWkRange(prev)}) 실적 / 목표 · 오른쪽: 이번 주 목표 (지금까지 실적)`}</div>`;
   let rows = '';
   for (const s of mo.sites) {
     const list = s.items.filter(kaIsB2b);
@@ -209,7 +219,7 @@ async function renderKAll() {
     h += `<div class="card hm-ok">✅ ${t('kaSavedMsg', { tab: t(state.kaSaved.from), at: state.kaSaved.at })}</div>`;
     state.kaSaved = null;
   }
-  h += `<div class="card"><b>📊 ${t('kaTitle')}</b><div class="m" style="margin-top:4px">${t('kaHint', { w: week.slice(5).replace('-', '/') })}</div></div>`;
+  h += `<div class="card"><b>📊 ${t('kaTitle')}</b><div class="m" style="margin-top:4px">${t('kaHint', { w: kaWkRange(week) })}</div></div>`;
 
   // ---- 🤝 B2B (2026-12-18 대표: "KPI B2B 한눈에에서 볼 수 있도록") ----
   // 일일보고 칸과 연결된 추가 KPI(src dfield_*) = 한눈에 🤝 B2B 칸과 같은 기준. 사업장마다 주 · 월 · 연
