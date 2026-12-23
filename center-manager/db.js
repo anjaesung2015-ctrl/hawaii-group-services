@@ -40,7 +40,7 @@ function openDb(file = process.env.CENTER_DB || path.join(__dirname, 'center.db'
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       student_id INTEGER NOT NULL REFERENCES lesson_students(id),
       start_date TEXT NOT NULL,
-      end_date TEXT NOT NULL,   -- 안 씀 (늘 빈칸)
+      end_date TEXT NOT NULL,   -- 선수반만 씀. 빈칸 = 횟수로 하는 레슨 (total), 날짜 = 기간으로 하는 선수반
       total INTEGER NOT NULL CHECK (total > 0),
       prior_done INTEGER NOT NULL DEFAULT 0 CHECK (prior_done >= 0),
       fee INTEGER NOT NULL DEFAULT 0,
@@ -70,6 +70,14 @@ function openDb(file = process.env.CENTER_DB || path.join(__dirname, 'center.db'
     CREATE INDEX IF NOT EXISTS idx_lesson_log_student ON lesson_log(student_id, id);
     CREATE TABLE IF NOT EXISTS lesson_settings (k TEXT PRIMARY KEY, v TEXT NOT NULL);
   `);
+  // owner_id: 맡은 선생님(users.id, role=coach). 비어 있으면 대표 레슨생
+  if (!db.pragma('table_info(lesson_students)').some((c) => c.name === 'owner_id')) {
+    db.exec('ALTER TABLE lesson_students ADD COLUMN owner_id INTEGER');
+  }
+  // note: 특이사항. 대표·매니저·선생님만 보고, 개인 링크에는 내보내지 않는다
+  if (!db.pragma('table_info(lesson_students)').some((c) => c.name === 'note')) {
+    db.exec("ALTER TABLE lesson_students ADD COLUMN note TEXT NOT NULL DEFAULT ''");
+  }
   // must_change=1: 임시 비밀번호 → 새 비밀번호를 정하기 전에는 아무것도 못 본다
   if (!db.pragma('table_info(users)').some((c) => c.name === 'must_change')) {
     db.exec('ALTER TABLE users ADD COLUMN must_change INTEGER NOT NULL DEFAULT 0');

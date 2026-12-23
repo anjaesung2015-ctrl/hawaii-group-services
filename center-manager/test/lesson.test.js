@@ -106,6 +106,60 @@ test('달력: 등록 전 날짜는 이미 진행한 횟수를 채우고, 그 뒤
   assert.equal((await go('2026-12-24')).student.term.done, 3);
   assert.equal((await go('2026-11-30')).error, 'before_start');
 });
+const E1 = { kind: 'elite', name: '선수', phone: '88', start_date: '2026-12-01', end_date: '2026-12-31', fee: 800000, paid: true };
+test('선수반: 기간으로만, 출석해도 차감 없음, 종료일까지 되고 다음 날 막힘', async (t) => {
+  const x = await setup(t); await x.login();
+  const s = (await x.req('/api/lessons', 'POST', E1)).d, p = '/api/s/' + s.token;
+  assert.deepEqual([s.kind, s.term.days_left, s.low, s.blocked, 'total' in s.term], ['elite', 9, false, false, false]);
+  const rs = await Promise.all(Array.from({ length: 10 }, () => x.req(p + '/checkin', 'POST')));
+  assert.equal(rs.filter((r) => r.status === 200 && !r.d.already).length, 1);
+  let v = (await x.req(p)).d;
+  assert.deepEqual([v.kind, v.done, v.days_left, 'left' in v, 'phone' in v], ['elite', 1, 9, false, false]);
+  x.c.now = new Date('2026-12-25T04:00:00Z'); assert.equal((await x.req(p)).d.low, true);        // 7일 남음
+  x.c.now = new Date('2026-12-31T15:59:00Z'); assert.equal((await x.req(p + '/checkin', 'POST')).d.done, 2);   // 마지막 날 23:59
+  x.c.now = new Date('2026-12-31T16:01:00Z');
+  v = (await x.req(p)).d; assert.deepEqual([v.blocked, v.low, v.days_left], [true, false, 0]);
+  assert.equal((await x.req(p + '/checkin', 'POST')).d.error, 'period_over');
+  assert.equal((await x.req('/api/lessons/' + s.id + '/attend', 'POST', { date: '2026-12-20' })).status, 200);   // 빠뜨린 날은 나중에도 체크
+  assert.equal((await x.req('/api/lessons/' + s.id + '/attend', 'POST', { date: '2026-11-30' })).d.error, 'out_period');
+});
+test('선수반: 미리 재등록해도 지금 기간 출석 가능, 기록 유지, 수정·반 옮기기', async (t) => {
+  const x = await setup(t); await x.login();
+  const s = (await x.req('/api/lessons', 'POST', E1)).d, p = '/api/lessons/' + s.id;
+  await x.req(p + '/attend', 'POST', { date: '2026-12-10' });
+  let r = (await x.req(p + '/renew', 'POST', { kind: 'elite', start_date: '2027-01-01', end_date: '2027-01-31', fee: 1 })).d;
+  assert.deepEqual([r.blocked, r.waiting, r.low, r.term.days_left], [false, false, false, 40]);
+  assert.equal((await x.req('/api/s/' + s.token + '/checkin', 'POST')).d.done, 2);
+  let d = (await x.req(p)).d;
+  assert.deepEqual([d.days.length, d.periods.length, d.history[0].done, d.term.done], [2, 2, 2, 0]);
+  assert.equal((await x.req(p, 'PUT', { ...E1, start_date: '2027-01-01', end_date: '2027-02-28' })).d.term.end_date, '2027-02-28');
+  assert.match((await x.req(p)).d.log[0].detail, /end_date: 2027-01-31 → 2027-02-28/);
+  r = (await x.req(p + '/renew', 'POST', { kind: 'lesson', start_date: '2026-12-23', total: 10 })).d;
+  assert.deepEqual([r.kind, r.term.left], ['lesson', 10]);
+  const y = (await x.req('/api/lessons', 'POST', { ...E1, start_date: '2027-01-05', end_date: '2027-02-04' })).d;
+  assert.equal(y.waiting, true);
+  assert.equal((await x.req('/api/s/' + y.token + '/checkin', 'POST')).d.error, 'not_started');
+  const z = (await x.req('/api/lessons', 'POST', E1)).d; await x.req('/api/lessons/' + z.id + '/attend', 'POST', { date: '2026-12-05' });
+  assert.equal((await x.req('/api/lessons/' + z.id, 'PUT', { ...E1, start_date: '2026-12-06' })).d.error, 'period_att');
+  for (const o of [{ end_date: '' }, { end_date: '2026-11-30' }, { end_date: '2026-02-30' }]) assert.equal((await x.req('/api/lessons', 'POST', { ...E1, ...o })).d.error, 'bad_end');
+});
+test('특이사항: 등록·수정·지우기 기록, 정보 수정해도 유지, 레슨생 링크와 남의 선생님에게는 안 보임', async (t) => {
+  const x = await setup(t); await x.login();
+  const s = (await x.req('/api/lessons', 'POST', { ...base, note: '무릎 조심' })).d, p = '/api/lessons/' + s.id;
+  assert.equal(s.note, '무릎 조심');
+  assert.equal((await x.req(p, 'PUT', { ...base, name: '새이름' })).d.note, '무릎 조심');
+  assert.equal((await x.req(p + '/note', 'POST', { note: ' 화요일만\n가능 ' })).d.note, '화요일만\n가능');
+  assert.ok(!JSON.stringify((await x.req('/api/s/' + s.token)).d).includes('화요일'));
+  assert.equal((await x.req(p + '/note', 'POST', { note: 'x'.repeat(1001) })).d.error, 'bad_note');
+  assert.equal((await x.req(p + '/note', 'POST', { note: '' })).d.note, '');
+  assert.deepEqual((await x.req(p)).d.log.map((l) => l.action), ['note', 'note', 'edit', 'register']);
+  const e = (await x.req('/api/lessons', 'POST', { ...E1, note: '비밀메모' })).d;
+  assert.ok(!JSON.stringify((await x.req('/api/s/' + e.token)).d).includes('비밀메모'));
+  x.db.prepare("INSERT INTO users (username,password,name,role) VALUES ('c9',?,'c9','coach')").run(require('../db').hashPassword('coach-pass-1'));
+  await x.req('/api/login', 'POST', { username: 'c9', password: 'coach-pass-1' });
+  assert.equal((await x.req(p + '/note', 'POST', { note: 'z' })).status, 404);
+  assert.equal((await x.req('/api/lessons', 'POST', { ...E1, name: '선수제자' })).d.teacher, 'c9');
+});
 test('잘못된 입력은 저장하지 않는다', async (t) => {
   const x = await setup(t); await x.login();
   for (const o of [{ name: '' }, { total: 0 }, { total: 'x' }, { prior_done: 11 }, { start_date: '2026-02-30' }, { fee: -1 }])
@@ -138,6 +192,37 @@ test('직원 계정: 임시 비밀번호는 바꾸기 전엔 막힘, 계좌는 �
   const s = (await x.req('/api/lessons', 'POST', base)).d;
   assert.equal((await x.req('/api/lessons/' + s.id)).d.log[0].actor, '미가');
   assert.equal((await x.req('/api/bank', 'PUT', { bank_name: 'x' })).d.error, 'boss_only');
+});
+test('선생님 계정: 본인 레슨생·입금·계좌만, 남의 것은 없는 것처럼', async (t) => {
+  const x = await setup(t); await x.login();
+  const boss = (await x.req('/api/lessons', 'POST', base)).d;
+  const att = (await x.req('/api/lessons/' + boss.id + '/attend', 'POST')).d.student.term.attended[0].id;
+  await x.req('/api/bank', 'PUT', { bank_name: 'Khan', bank_account: '5000', bank_holder: 'A' });
+  const add = x.db.prepare("INSERT INTO users (username,password,name,role) VALUES (?,?,?,'coach')");
+  for (const u of ['c1', 'c2']) add.run(u, require('../db').hashPassword('coach-pass-1'), u);
+  const as = (u) => x.req('/api/login', 'POST', { username: u, password: 'coach-pass-1' });
+  await as('c1');
+  let l = (await x.req('/api/lessons')).d;
+  assert.deepEqual([l.students, l.today_list, l.bank.bank_account], [[], [], '']);
+  const mine = (await x.req('/api/lessons', 'POST', { ...base, name: '제자' })).d;
+  await x.req('/api/lessons/' + mine.id + '/attend', 'POST');
+  assert.equal((await x.req('/api/lessons/' + mine.id)).d.log[0].actor, 'coach:c1');
+  assert.equal((await x.req('/api/s/' + mine.token)).d.bank.bank_account, '');   // 대표 계좌가 나가지 않는다
+  assert.equal((await x.req('/api/bank', 'PUT', { bank_account: '7000' })).d.bank_account, '7000');
+  assert.equal((await x.req('/api/s/' + mine.token)).d.bank.bank_account, '7000');
+  assert.equal((await x.req('/api/s/' + boss.token)).d.bank.bank_account, '5000');
+  const blocked = async (id, a) => {
+    const p = '/api/lessons/' + id;
+    for (const [u, m, b] of [[p, 'GET'], [p, 'PUT', base], [p + '/attend', 'POST'], [p + '/renew', 'POST', base], [p + '/hidden', 'POST', { hidden: true }], [p + '/new-link', 'POST'], ['/api/attendance/' + a + '/cancel', 'POST']])
+      assert.equal((await x.req(u, m, b)).status, 404, m + ' ' + u);
+  };
+  await blocked(boss.id, att);
+  await as('c2');
+  assert.equal((await x.req('/api/lessons')).d.students.length, 0);
+  await blocked(mine.id, att);
+  await x.login(); l = (await x.req('/api/lessons')).d;
+  assert.deepEqual(l.students.map((s) => s.teacher).sort(), ['', 'c1']);
+  assert.equal(l.bank.bank_account, '5000');
 });
 test('다른 사이트의 폼 요청 거절, 한국어/몽골어 문구가 빠짐없이 짝', async (t) => {
   const x = await setup(t);

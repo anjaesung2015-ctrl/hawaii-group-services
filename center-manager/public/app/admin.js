@@ -26,43 +26,51 @@ function inviteList() {
 const cls = (s) => (s.blocked ? 'end' : s.low ? 'warn' : '');
 function status(s) {
   const x = s.term, a = [];
+  if (s.teacher) a.push(esc(s.teacher));
   if (x.paid) a.push(t('paid'));
   if (s.today_done) a.push(`<span class="g">✓ ${t('today_list')}</span>`);
   if (s.hidden) a.push(t('hidden'));
   return a.join(' · ');
 }
+const leftText = (s) => (s.kind === 'elite'
+  ? (s.waiting ? t('not_yet') : s.blocked ? t('period_end') : t('days_left', { n: s.term.days_left }))
+  : (s.term.left === 0 ? t('zero') : t('left_n', { n: s.term.left })));
+const termLine = (x) => (x.kind === 'elite' ? `${x.start_date} ~ ${x.end_date} · ${t('att_n', { n: x.done })}` : `${x.done}/${x.total} · ${t('start')} ${x.start_date}`);
 const person = (s) => `<button type="button" class="person ${cls(s)}" data-id="${s.id}">
-  <span class="left ${s.term.left === 0 ? 'r' : s.low ? 'a' : ''}">${s.term.left === 0 ? t('zero') : t('left_n', { n: s.term.left })}</span><b>${esc(s.name)}</b>
-  <small>${s.term.done}/${s.term.total} · ${t('start')} ${s.term.start_date}<br>${status(s)}</small></button>`;
+  <span class="left ${s.blocked ? 'r' : s.low ? 'a' : ''}">${leftText(s)}</span><b>${esc(s.name)}</b>
+  <small>${s.kind === 'elite' ? `<b class="tag">${t('elite')}</b> ` : ''}${termLine(s.term)}<br>${status(s)}</small>${s.note ? `<small class="note">📝 ${esc(s.note)}</small>` : ''}</button>`;
 
 function drawList() {
   const k = query.trim().toLowerCase();
   const l = state.students.filter((s) => !!s.hidden === showHidden && (!k || s.name.toLowerCase().includes(k) || s.phone.toLowerCase().includes(k)));
-  $('#list').innerHTML = l.map(person).join('') || `<p class="dim">${t('none')}</p>`;
+  $('#list').innerHTML = [['lesson', 'students'], ['elite', 'elite']].map(([k2, title]) => {
+    const g = l.filter((s) => s.kind === k2);
+    return `<h2>${t(title)} (${g.length})</h2>${g.map(person).join('') || `<p class="dim">${t('none')}</p>`}`;
+  }).join('');
 }
 function render() {
   if (!me) return renderLogin();
   if (me.must_change) return renderFirstPw();
   const rank = (s) => (s.blocked ? 0 : 1);
-  const warn = state.students.filter((s) => !s.hidden && cls(s)).sort((a, b) => rank(a) - rank(b) || a.term.left - b.term.left);
+  const warn = state.students.filter((s) => !s.hidden && cls(s)).sort((a, b) => rank(a) - rank(b) || (a.term.left ?? a.term.days_left) - (b.term.left ?? b.term.days_left));
   $('#main').innerHTML = `
     <h2>${t('attention')} (${warn.length})</h2>${warn.map(person).join('') || `<p class="dim">${t('attention_none')}</p>`}
     <h2>${t('today_list')} (${state.today_list.length}) · ${md(state.today)}</h2>
     <div class="card">${state.today_list.map((a) => `<div class="att"><span><b>${esc(a.name)}</b> <span class="dim">${a.created_at.slice(11, 16)} · ${who(a.created_by)}</span></span>
       <button class="danger" data-cancel="${a.id}" data-d="${state.today}">${t('cancel_att')}</button></div>`).join('') || `<span class="dim">${t('none')}</span>`}</div>
-    <h2>${t('students')}</h2>
+    <h2>${t('all_list')}</h2>
     <button class="gold" data-a="add" style="width:100%;margin-bottom:10px">${t('add')}</button>
     <button data-a="invite" style="width:100%;margin-bottom:10px;border-color:var(--gold);color:var(--gold2)">${t('invite')}</button>
     <input id="q" type="search" placeholder="${t('search')}" aria-label="${t('search')}" value="${esc(query)}" style="margin-bottom:10px"><div id="list"></div>
     <button data-a="hidden">${t(showHidden ? 'hide_hidden' : 'show_hidden')}</button>
     <h2>${t('bank_edit')}</h2>
     <div class="card bank">${state.bank.bank_account ? `${esc(state.bank.bank_name)}<b>${esc(state.bank.bank_account)}</b>${esc(state.bank.bank_holder)}` : `<span class="dim">${t('none')}</span>`}
-      ${me.boss ? `<div style="margin-top:10px"><button data-a="bank">${t('edit')}</button></div>` : ''}</div>
+      ${me.can_bank ? `<div style="margin-top:10px"><button data-a="bank">${t('edit')}</button></div>` : ''}</div>
     <div class="row"><button data-a="pw">${t('change_pw')}</button><button data-a="logout">${t('logout')}</button></div>`;
   $('#q').oninput = (e) => { query = e.target.value; drawList(); };
   drawList();
 }
-const who = (a) => (a === 'student' ? t('by_student') : a === 'admin' ? t('by_admin') : t('by_manager'));
+const who = (a) => (a === 'student' ? t('by_student') : a === 'admin' ? t('by_admin') : a.startsWith('coach:') ? esc(a.slice(6)) : t('by_manager'));
 function renderLogin() {
   $('#main').innerHTML = `<form class="card" id="login"><h2 style="margin-top:0">${t('login')}</h2>
     <label><span>${t('id')}</span><input name="username" autocomplete="username" autocapitalize="none" required></label>
@@ -108,6 +116,7 @@ function form(title, inner, save, back, note = '') {
   open(`<form><h3>${title}</h3>${note}${inner}<p class="err" role="alert"></p>
     <div class="row"><button class="gold grow">${t('save')}</button><button type="button" id="back">${t('cancel_btn')}</button></div></form>`);
   $('#back').onclick = () => (back ? back() : dlg.close());
+  wireTerm($('form', dlg));
   let saving = false;
   $('form', dlg).onsubmit = async (e) => {
     e.preventDefault();
@@ -115,20 +124,43 @@ function form(title, inner, save, back, note = '') {
     saving = true;
     const btn = $('button.gold', dlg), f = e.target;
     btn.disabled = true; $('.err', dlg).textContent = '';
-    const v = Object.fromEntries([...f.elements].filter((x) => x.name).map((x) => [x.name, x.type === 'checkbox' ? x.checked : x.value]));
+    const v = Object.fromEntries([...f.elements].filter((x) => x.name && !x.matches(':disabled')).map((x) => [x.name, x.type === 'checkbox' ? x.checked : x.value]));
     if ('fee' in v) v.fee = v.fee.replace(/[,\s₮]/g, '') || 0;
     try { await save(v); } catch (x) { fail(x); btn.disabled = false; saving = false; }
   };
 }
 const field = (n, label, v, attr = '') => `<label><span>${label}</span><input name="${n}" value="${esc(v ?? '')}" ${attr}></label>`;
-const termFields = (x, prior) => `<div class="two">${field('start_date', t('start'), x.start_date, 'type="date" required')}
-  ${field('total', t('total'), x.total, 'type="number" inputmode="numeric" min="1" required')}${prior ? field('prior_done', t('prior_done'), x.prior_done, 'type="number" inputmode="numeric" min="0"') : ''}</div>
+// 반 고르기: 레슨 = 횟수, 선수반 = 기간. choose=false면 지금 반 그대로
+const kindPick = (kind, choose) => `<input type="hidden" name="kind" value="${kind}">${choose ? `<div class="seg" role="group">${[['lesson', 'by_count'], ['elite', 'by_period']].map(([k, d]) => `<button type="button" data-kind="${k}"><b>${t(k === 'elite' ? 'elite' : 'lesson')}</b><small>${t(d)}</small></button>`).join('')}</div>` : ''}`;
+const plusMonths = (d, n) => {   // 1/23부터 1개월 = 2/22까지. 1/31처럼 그 날이 없는 달은 말일까지
+  const [y, m, day] = d.split('-').map(Number), last = new Date(Date.UTC(y, m - 1 + n + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m - 1 + n, day > last ? last : day - 1)).toISOString().slice(0, 10);
+};
+const nextDay = (d) => new Date(Date.parse(d) + 864e5).toISOString().slice(0, 10);
+function wireTerm(f) {
+  const k = f.elements.kind, st = f.elements.start_date, en = f.elements.end_date;
+  if (!k) return;
+  const show = () => {
+    f.querySelectorAll('[data-for]').forEach((e) => { e.hidden = e.disabled = e.dataset.for !== k.value; });
+    f.querySelectorAll('[data-kind]').forEach((b) => { const on = b.dataset.kind === k.value; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  };
+  f.querySelectorAll('[data-kind]').forEach((b) => { b.onclick = () => { k.value = b.dataset.kind; show(); }; });
+  let months = en.value ? 0 : 1;   // 종료일을 직접 고르면 시작일을 바꿔도 건드리지 않는다
+  const fill = () => { if (months && st.value) en.value = plusMonths(st.value, months); };
+  f.querySelectorAll('[data-mon]').forEach((b) => { b.onclick = () => { months = Number(b.dataset.mon); fill(); }; });
+  st.addEventListener('change', fill); en.addEventListener('input', () => { months = 0; });
+  fill(); show();
+}
+const termFields = (x, prior, choose) => `${kindPick(x.kind || 'lesson', choose)}${field('start_date', t('start'), x.start_date, 'type="date" required')}
+  <fieldset data-for="lesson" class="two">${field('total', t('total'), x.total, 'type="number" inputmode="numeric" min="1" required')}${prior ? field('prior_done', t('prior_done'), x.prior_done ?? 0, 'type="number" inputmode="numeric" min="0"') : ''}</fieldset>
+  <fieldset data-for="elite">${field('end_date', t('end'), x.end_date, 'type="date" required')}<div class="row" style="margin:-4px 0 12px">${[1, 3, 6].map((n) => `<button type="button" data-mon="${n}">${t('n_months', { n })}</button>`).join('')}</div></fieldset>
   ${field('fee', t('fee') + ' (₮)', x.fee, 'inputmode="numeric"')}
   <label class="check"><input type="checkbox" name="paid" ${x.paid ? 'checked' : ''}><span>${t('paid_q')}</span></label>`;
+const noteField = (v) => `<label><span>${t('note')} <small>(${t('note_private')})</small></span><textarea name="note" rows="4" maxlength="1000">${esc(v || '')}</textarea></label>`;
 const personFields = (s) => field('name', t('name'), s.name, 'maxlength="60" required') + field('phone', t('phone'), s.phone, 'type="tel" maxlength="30"');
 
 function addForm() {
-  form(t('add'), personFields({}) + termFields({ start_date: state.today, prior_done: 0 }, true), async (v) => {
+  form(t('add'), personFields({}) + termFields({ start_date: state.today }, true, true) + noteField(''), async (v) => {
     const s = await call('lessons', 'POST', v); toast(t('saved')); await refresh(); await detail(s.id);
   });
 }
@@ -148,22 +180,24 @@ function confirmBox(text, yes, back) {
   $('#back').onclick = back;
   $('#yes').onclick = async (e) => { e.target.disabled = true; try { await yes(); } catch (x) { fail(x); e.target.disabled = false; } };
 }
-const FIELD = { name: 'name', phone: 'phone', start_date: 'start', total: 'total', prior_done: 'prior_done', fee: 'fee', paid: 'paid' };
-const logText = (d) => esc(d).replace(/(^|, )(name|phone|start_date|total|prior_done|fee|paid): /g, (_, a, k) => `${a}${t(FIELD[k])}: `);
+const FIELD = { name: 'name', phone: 'phone', start_date: 'start', end_date: 'end', total: 'total', prior_done: 'prior_done', fee: 'fee', paid: 'paid' };
+const logText = (d) => esc(d).replace(/(^|, )(name|phone|start_date|end_date|total|prior_done|fee|paid): /g, (_, a, k) => `${a}${t(FIELD[k])}: `);
 
 // 온 날 체크 달력: 등록일부터 오늘까지 누를 수 있다
 let cal = { id: 0, m: '' };
 const WEEK = { ko: '일월화수목금토'.split(''), mn: ['Ня', 'Да', 'Мя', 'Лх', 'Пү', 'Ба', 'Бя'] };
 const addMonth = (m, n) => new Date(Date.UTC(+m.slice(0, 4), +m.slice(5) - 1 + n, 1)).toISOString().slice(0, 7);
 function drawCal(s) {
-  const x = s.term, first = x.start_date, last = state.today;
+  const x = s.term, last = state.today, el = s.kind === 'elite';
+  const spans = el ? s.periods : [{ start: x.start_date, end: last }], first = spans.map((p) => p.start).sort()[0];
+  const open = (k) => k <= last && spans.some((p) => p.start <= k && k <= p.end);
   const maxM = (last < first ? first : last).slice(0, 7), minM = first.slice(0, 7);
   if (cal.id !== s.id || cal.m < minM || cal.m > maxM) cal = { id: s.id, m: maxM };
-  const [y, m] = cal.m.split('-').map(Number), on = new Map(x.attended.map((a) => [a.date, a]));
+  const [y, m] = cal.m.split('-').map(Number), on = new Map((el ? s.days : x.attended).map((a) => [a.date, a]));
   let cells = '<i></i>'.repeat(new Date(Date.UTC(y, m - 1, 1)).getUTCDay());
   for (let d = 1; d <= new Date(Date.UTC(y, m, 0)).getUTCDate(); d++) {
     const k = `${cal.m}-${String(d).padStart(2, '0')}`, hit = on.has(k);
-    cells += `<button type="button" data-day="${k}" aria-label="${k}" aria-pressed="${hit}" class="${hit ? 'on' : ''} ${k === state.today ? 'today' : ''}" ${!hit && (k < first || k > last) ? 'disabled' : ''}>${d}</button>`;
+    cells += `<button type="button" data-day="${k}" aria-label="${k}" aria-pressed="${hit}" class="${hit ? 'on' : ''} ${k === state.today ? 'today' : ''}" ${!hit && !open(k) ? 'disabled' : ''}>${d}</button>`;
   }
   const reg = x.created_at.slice(0, 10);
   $('#cal').innerHTML = `<div class="dim">${t('cal_help')}</div>${x.prior_done ? `<div class="a" style="font-size:16px;margin-top:6px">${t(first < reg ? 'cal_prior' : 'prior', { n: x.prior_done, d: md(reg) })}</div>` : ''}
@@ -192,15 +226,19 @@ async function detail(id) {
   const show = () => {
     open(`<div class="row"><h3 class="grow">${esc(s.name)}</h3><button id="x">${t('close')}</button></div>
       <p style="margin:4px 0">${s.phone ? `<a href="tel:${esc(s.phone)}" style="color:var(--gold2)">${esc(s.phone)}</a>` : ''}</p>
-      <div>${t('start')} ${x.start_date}</div><div>${status(s)}</div>
-      <div><b>${t('count', { t: x.total, d: x.done, l: x.left })}</b></div><div class="bar"><i style="width:${Math.min(100, x.done / x.total * 100)}%"></i></div>
+      ${s.kind === 'elite' ? `<div><b class="tag">${t('elite')}</b> ${t('period')} ${x.start_date} ~ ${x.end_date}</div><div>${status(s)}</div>
+      <div><b>${leftText(s)} · ${t('att_n', { n: x.done })}</b></div><div class="bar"><i style="width:${Math.max(0, Math.min(100, (x.days - x.days_left) / x.days * 100))}%"></i></div>`
+      : `<div>${t('start')} ${x.start_date}</div><div>${status(s)}</div>
+      <div><b>${t('count', { t: x.total, d: x.done, l: x.left })}</b></div><div class="bar"><i style="width:${Math.min(100, x.done / x.total * 100)}%"></i></div>`}
       <p>${t('fee')} ${money(x.fee)}${x.paid ? ` · ${t('paid')}` : ''}</p><p class="err" role="alert"></p>
       <div class="row">
         ${s.hidden ? '' : `<button class="gold" id="inv" style="width:100%">${t('invite')}</button><button id="link">${t('link')}</button>
-        <button id="att" ${s.today_done || s.blocked ? 'disabled' : ''}>${t(s.today_done ? 'done_today' : 'attend')}</button>`}
+        <button id="att" ${s.today_done || s.blocked || s.waiting ? 'disabled' : ''}>${t(s.today_done ? 'done_today' : 'attend')}</button>`}
         <button id="ren">${t('renew')}</button><button id="edit">${t('edit')}</button></div>
+      <h2>${t('note')}</h2><div class="card"><div class="note">${s.note ? esc(s.note) : `<span class="dim">${t('none')}</span>`}</div>
+        <button id="note" style="width:100%;margin-top:10px">${t(s.note ? 'note_edit' : 'note_add')}</button></div>
       <h2>${t('came')}</h2><div id="cal"></div>
-      ${s.history.length ? `<h2>${t('old_terms')}</h2>` + s.history.map((h) => `<div class="log">${t('start')} ${h.start_date} · ${h.done}/${h.total}<br><span class="dim">${h.attended.map((a) => md(a.date)).join(', ')}</span></div>`).join('') : ''}
+      ${s.history.length ? `<h2>${t('old_terms')}</h2>` + s.history.map((h) => `<div class="log">${termLine(h)}<br><span class="dim">${h.attended.map((a) => md(a.date)).join(', ')}</span></div>`).join('') : ''}
       <h2>${t('logs')}</h2>${s.log.map((l) => `<div class="log"><b>${t('L_' + l.action)}</b> ${logText(l.detail)}<br><span class="dim">${l.at.slice(0, 16)} · ${who(l.actor)}</span></div>`).join('')}
       <div class="row" style="margin-top:20px">${s.hidden ? `<button id="unhide">${t('unhide')}</button>` : `<button id="newlink">${t('new_link')}</button><button class="danger" id="hide">${t('hide')}</button>`}</div>`, show);
     const on = (q, fn) => { const e = $(q, dlg); if (e) e.onclick = async () => { try { await fn(e); } catch (err) { fail(err); e.disabled = false; } }; };
@@ -208,9 +246,10 @@ async function detail(id) {
     on('#link', () => copy(linkOf(s)));
     on('#inv', () => invite(s));
     on('#att', (e) => { e.disabled = true; return act('attend', {}, 'attended'); });
-    on('#ren', () => form(t('renew'), termFields({ start_date: state.today, total: x.total, fee: x.fee }, false), (v) => act('renew', v, 'saved'), back,
+    on('#ren', () => form(t('renew'), termFields({ kind: s.kind, start_date: s.kind === 'elite' && x.end_date >= state.today ? nextDay(x.end_date) : state.today, total: x.total, fee: x.fee }, false, true), (v) => act('renew', v, 'saved'), back,
       `<p>${t('renew_note')}</p>${x.left ? `<p class="a">${t('renew_left', { n: x.left })}</p>` : ''}`));
     on('#edit', () => form(t('edit'), personFields(s) + termFields(x, true), async (v) => { await call('lessons/' + id, 'PUT', v); toast(t('saved')); await refresh(); await detail(id); }, back));
+    on('#note', () => form(t('note'), noteField(s.note), (v) => act('note', v, 'saved'), back));
     on('#newlink', () => confirmBox(t('new_link_q'), () => act('new-link', {}, 'saved'), back));
     on('#hide', () => confirmBox(t('hide_q'), () => act('hidden', { hidden: true }, 'saved'), back));
     on('#unhide', () => act('hidden', { hidden: false }, 'saved'));

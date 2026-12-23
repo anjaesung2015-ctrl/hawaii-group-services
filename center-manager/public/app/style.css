@@ -5,9 +5,9 @@ body{margin:0;background:var(--bg);color:var(--text);font:18px/1.5 system-ui,-ap
 header{display:flex;justify-content:space-between;align-items:center;max-width:680px;margin:auto;padding:14px 16px}
 .brand{color:var(--gold);font-weight:800;letter-spacing:.06em}
 main{max-width:680px;margin:auto;padding:0 16px 60px}
-button,input,select{font:inherit;color:inherit}
+button,input,select,textarea{font:inherit;color:inherit}
 button{min-height:48px;padding:8px 16px;border:1px solid var(--line);border-radius:12px;background:#22201c;cursor:pointer}
-button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
+button:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
 button.gold{background:var(--gold);color:#17120a;border-color:var(--gold);font-weight:800}
 button.danger{color:var(--red);border-color:#6b2f28}
 button:disabled{opacity:.55;cursor:default}
@@ -40,7 +40,7 @@ h2{font-size:21px;color:var(--gold);margin:26px 0 10px}
 .person b{font-size:21px} .person small{display:block;font-size:16px;color:var(--dim)}
 .person .left{float:right;font-weight:800;font-size:21px}
 label{display:block;margin:0 0 12px} label span{display:block;color:var(--dim);font-size:16px}
-input:not([type=checkbox]){width:100%;min-height:50px;background:#0f0e0d;border:1px solid #5a5142;border-radius:12px;padding:8px 12px;color-scheme:dark}
+input:not([type=checkbox]),textarea{width:100%;min-height:50px;background:#0f0e0d;border:1px solid #5a5142;border-radius:12px;padding:8px 12px;color-scheme:dark}
 label.check{display:flex;gap:12px;align-items:center;min-height:48px} label.check span{color:var(--text);font-size:18px}
 input[type=checkbox]{width:28px;height:28px;accent-color:var(--gold)}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
@@ -60,3 +60,14 @@ dialog h3{font-size:24px;color:var(--gold);margin-bottom:12px}
 .cal button.on{background:var(--gold);border-color:var(--gold);color:#17120a;font-weight:800}
 .cal button.on::after{content:"✓";display:block;font-size:14px}
 .cal button:disabled{background:none;border-color:transparent;opacity:.4}
+
+/* 레슨(횟수) / 선수반(기간) */
+[hidden]{display:none!important}
+fieldset{border:0;margin:0;padding:0;min-width:0}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 14px}
+.seg button small{display:block;font-size:15px;color:var(--dim)}
+.seg button.on{border:2px solid var(--gold);background:#2d2512;color:var(--gold2)}
+.tag,.person small b.tag{display:inline-block;font-size:14px;border:1px solid var(--gold);color:var(--gold2);border-radius:8px;padding:0 8px}
+/* 특이사항 */
+.note{white-space:pre-wrap}
+.person small.note{color:var(--text);margin-top:4px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}

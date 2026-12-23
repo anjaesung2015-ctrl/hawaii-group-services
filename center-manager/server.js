@@ -69,7 +69,7 @@ function createApp({ db = openDb(), clock, secret = loadSecret() } = {}) {
     return { already: r.already, ...L.publicByToken(req.params.token).data };
   }));
 
-  // ====== 로그인: admin = 대표, manager = 직원(계좌 수정만 못 함) ======
+  // ====== 로그인: admin = 대표, manager = 직원(계좌 수정만 못 함), coach = 선생님(본인 레슨생·본인 계좌만) ======
   const fails = new Map();   // 접속한 곳(IP)마다 15분에 5번까지 틀릴 수 있다
   const WINDOW = 15 * 60e3, MAX_FAILS = 5;
   const ipOf = (req) => req.get('x-real-ip') || req.ip;
@@ -78,14 +78,14 @@ function createApp({ db = openDb(), clock, secret = loadSecret() } = {}) {
     const token = jwt.sign({ id: u.id, v: ver(u) }, secret, { expiresIn: '30d' });
     res.cookie(COOKIE, token, { httpOnly: true, sameSite: 'lax', secure: req.get('x-forwarded-proto') === 'https', path: '/', maxAge: 30 * 864e5 });
   }
-  const me = (u) => ({ name: u.name, username: u.username, boss: u.role === 'admin', must_change: !!u.must_change, weak_password: checkPassword(DEFAULT_PW, u.password) });
+  const me = (u) => ({ name: u.name, username: u.username, boss: u.role === 'admin', can_bank: u.role !== 'manager', must_change: !!u.must_change, weak_password: checkPassword(DEFAULT_PW, u.password) });
 
   app.post('/api/login', (req, res) => {
     const ip = ipOf(req), t = Date.now();
     for (const [k, f] of fails) if (t - f.at > WINDOW) fails.delete(k);
     const f = fails.get(ip);
     if (f && f.n >= MAX_FAILS) return res.status(429).json({ error: 'locked' });
-    const u = db.prepare("SELECT * FROM users WHERE username=? AND role IN ('admin','manager')").get(String(req.body.username || '').trim());
+    const u = db.prepare("SELECT * FROM users WHERE username=? AND role IN ('admin','manager','coach')").get(String(req.body.username || '').trim());
     if (!u || !checkPassword(req.body.password || '', u.password)) {
       fails.set(ip, { n: (f ? f.n : 0) + 1, at: t });
       return res.status(401).json({ error: 'bad_login' });
@@ -99,7 +99,7 @@ function createApp({ db = openDb(), clock, secret = loadSecret() } = {}) {
   app.use('/api', (req, res, next) => {
     try {
       const p = jwt.verify(req.cookies[COOKIE] || '', secret, { algorithms: ['HS256'] });
-      const u = db.prepare("SELECT * FROM users WHERE id=? AND role IN ('admin','manager')").get(p.id);
+      const u = db.prepare("SELECT * FROM users WHERE id=? AND role IN ('admin','manager','coach')").get(p.id);
       if (!u || ver(u) !== p.v) throw new Error('stale');
       req.user = u;
       next();
@@ -107,8 +107,11 @@ function createApp({ db = openDb(), clock, secret = loadSecret() } = {}) {
   });
 
   // ====== 대표 화면 ======
-  const who = (req) => (req.user.role === 'admin' ? 'admin' : req.user.name);
-  const bossOnly = (req, res, next) => (req.user.role === 'admin' ? next() : res.status(403).json({ error: 'boss_only' }));
+  const who = (req) => (req.user.role === 'admin' ? 'admin' : req.user.role === 'coach' ? 'coach:' + req.user.name : req.user.name);
+  const scope = (req) => (req.user.role === 'coach' ? req.user.id : null);
+  const sid = (req) => L.assertStudent(Number(req.params.id), scope(req));
+  const aid = (req) => L.assertAttendance(Number(req.params.id), scope(req));
+  const bankOwner = (req, res, next) => (req.user.role !== 'manager' ? next() : res.status(403).json({ error: 'boss_only' }));
   app.get('/api/me', wrap((req) => me(req.user)));
   app.post('/api/password', (req, res) => {
     const { current, next: pw } = req.body;
@@ -122,16 +125,17 @@ function createApp({ db = openDb(), clock, secret = loadSecret() } = {}) {
     res.json(me(u));
   });
   app.use('/api', (req, res, next) => (req.user.must_change ? res.status(403).json({ error: 'must_change' }) : next()));
-  app.get('/api/lessons', wrap(() => L.list()));
-  app.post('/api/lessons', wrap((req) => L.create(req.body, who(req))));
-  app.get('/api/lessons/:id', wrap((req) => L.detail(Number(req.params.id))));
-  app.put('/api/lessons/:id', wrap((req) => L.update(Number(req.params.id), req.body, who(req))));
-  app.post('/api/lessons/:id/attend', wrap((req) => L.attend(Number(req.params.id), req.body.date, who(req))));
-  app.post('/api/lessons/:id/renew', wrap((req) => L.renew(Number(req.params.id), req.body, who(req))));
-  app.post('/api/lessons/:id/hidden', wrap((req) => L.setHidden(Number(req.params.id), !!req.body.hidden, who(req))));
-  app.post('/api/lessons/:id/new-link', wrap((req) => L.newLink(Number(req.params.id), who(req))));
-  app.post('/api/attendance/:id/cancel', wrap((req) => L.cancel(Number(req.params.id), who(req))));
-  app.put('/api/bank', bossOnly, wrap((req) => L.setBank(req.body, who(req))));
+  app.get('/api/lessons', wrap((req) => L.list(scope(req))));
+  app.post('/api/lessons', wrap((req) => L.create(req.body, who(req), scope(req))));
+  app.get('/api/lessons/:id', wrap((req) => L.detail(sid(req))));
+  app.put('/api/lessons/:id', wrap((req) => L.update(sid(req), req.body, who(req))));
+  app.post('/api/lessons/:id/attend', wrap((req) => L.attend(sid(req), req.body.date, who(req))));
+  app.post('/api/lessons/:id/renew', wrap((req) => L.renew(sid(req), req.body, who(req))));
+  app.post('/api/lessons/:id/note', wrap((req) => L.setNote(sid(req), req.body.note, who(req))));
+  app.post('/api/lessons/:id/hidden', wrap((req) => L.setHidden(sid(req), !!req.body.hidden, who(req))));
+  app.post('/api/lessons/:id/new-link', wrap((req) => L.newLink(sid(req), who(req))));
+  app.post('/api/attendance/:id/cancel', wrap((req) => L.cancel(aid(req), who(req))));
+  app.put('/api/bank', bankOwner, wrap((req) => L.setBank(req.body, who(req), scope(req))));
   app.use('/api', (req, res) => res.status(404).json({ error: 'not_found' }));
 
   // ====== 화면 파일 ======

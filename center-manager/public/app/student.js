@@ -3,6 +3,10 @@ const token = location.pathname.split('/').filter(Boolean).pop();
 const URL_S = '../api/s/' + encodeURIComponent(token);
 let data = null, error = null, busy = false;
 
+// 선수반: 막대는 지나간 기간
+const eliteTop = (d) => `<div style="color:var(--gold);font-weight:800">${t('elite')}</div><div class="dim">${t('period')} ${d.start_date} ~ ${d.end_date}</div>
+    <div class="count">${d.blocked ? t('period_end') : t('days_left', { n: `<strong>${d.days_left}</strong>` })} · ${t('att_n', { n: d.done })}</div>
+    <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="${d.days}" aria-valuenow="${Math.max(0, d.days - d.days_left)}"><i style="width:${Math.max(0, Math.min(100, (d.days - d.days_left) / d.days * 100))}%"></i></div>`;
 function render() {
   const m = $('#main');
   if (!data) {
@@ -13,19 +17,21 @@ function render() {
   const d = data, b = d.bank;
   const state = [];
   if (d.today_done) state.push(`<div class="notice ok">${t('done_today')}</div>`);
-  if (d.blocked) state.push(`<div class="notice end">${t('renew_need')}</div>`);
+  const elite = d.kind === 'elite';
+  if (d.waiting) state.push(`<div class="notice low">${t('starts_on', { d: d.start_date })}</div>`);
+  else if (d.blocked) state.push(`<div class="notice end">${t('renew_need')}</div>`);
   else {
     if (d.low) state.push(`<div class="notice low">${t('low')}</div>`);
-    if (!d.today_done) state.push(`<button class="gold go" id="go" ${busy ? 'disabled' : ''}>${t('go')}</button>`);
+    if (!d.today_done) state.push(`<button class="gold go" id="go" ${busy ? 'disabled' : ''}>${t(elite ? 'go_elite' : 'go')}</button>`);
   }
   const bank = `<section class="card bank"><div class="dim">${t('bank')}</div>${b.bank_account
     ? `<div>${esc(b.bank_name)}</div><b>${esc(b.bank_account)}</b><div>${esc(b.bank_holder)}</div>
        <button class="gold" id="copy" style="margin-top:10px;width:100%">${t('copy')}</button>` : `<div>${t('no_bank')}</div>`}
     ${d.fee ? `<div style="margin-top:10px"><span class="dim">${t('fee')}</span> ${money(d.fee)}</div>` : ''}</section>`;
   m.innerHTML = `<h1>${esc(t('hello', { n: d.name }))}</h1>
-    <div class="dim">${t('start')} ${d.start_date}</div>
+    ${elite ? eliteTop(d) : `<div class="dim">${t('start')} ${d.start_date}</div>
     <div class="count">${t('count', { t: d.total, d: d.done, l: `<strong>${d.left}</strong>` })}</div>
-    <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="${d.total}" aria-valuenow="${d.done}"><i style="width:${Math.min(100, d.done / d.total * 100)}%"></i></div><br>
+    <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="${d.total}" aria-valuenow="${d.done}"><i style="width:${Math.min(100, d.done / d.total * 100)}%"></i></div>`}<br>
     ${state.join('')}${d.blocked ? bank : ''}
     <section class="card"><div class="dim">${t('history')}</div>
       <div class="dates">${d.dates.map((x) => `<span>${md(x)}</span>`).join('') || (d.prior_done ? '' : t('none'))}</div>
