@@ -1,14 +1,10 @@
 {
   "name": "center-manager",
-  "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
-  "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
-  },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
+  "version": "2.0.0",
+  "description": "레슨 출석 (회사 포털과 다른 앱 연결도 이 서버가 맡음)",
+  "main": "server.js",
+  "private": true,
+  "scripts": { "test": "node --test test/*.test.js" },
   "dependencies": {
     "better-sqlite3": "^12.6.2",
     "cookie-parser": "^1.4.7",
