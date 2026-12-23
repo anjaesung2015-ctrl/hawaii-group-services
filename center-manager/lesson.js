@@ -88,13 +88,16 @@ module.exports = function createLesson(db, { clock = () => new Date() } = {}) {
       fee: int(b.fee ?? 0, 0, 1e10, 'bad_fee'),
       paid: b.paid ? 1 : 0,
     };
+    t.owed = t.paid ? 0 : (b.owed ?? '') === '' ? t.fee : int(b.owed, 0, 1e10, 'bad_owed');   // 안 적으면 전부 안 받은 것
+    if (t.owed > t.fee) throw new LessonError('bad_owed');
+    if (t.fee > 0 && t.owed === 0) t.paid = 1;
     if (!isDate(t.start_date)) throw new LessonError('bad_dates');
     if (elite && (!isDate(t.end_date) || t.end_date < t.start_date)) throw new LessonError('bad_end');
     if (t.prior_done > t.total) throw new LessonError('bad_prior');
     return t;
   }
-  const insTerm = db.prepare(`INSERT INTO lesson_terms (student_id,start_date,end_date,total,prior_done,fee,paid,created_at)
-    VALUES (@student_id,@start_date,@end_date,@total,@prior_done,@fee,@paid,@created_at)`);
+  const insTerm = db.prepare(`INSERT INTO lesson_terms (student_id,start_date,end_date,total,prior_done,fee,paid,owed,created_at)
+    VALUES (@student_id,@start_date,@end_date,@total,@prior_done,@fee,@paid,@owed,@created_at)`);
   const termText = (t) => (t.end_date ? `${t.start_date} ~ ${t.end_date}` : `${t.start_date}, ${t.prior_done}/${t.total}`);
 
   const create = db.transaction((b, actor, owner = null) => {
@@ -116,12 +119,12 @@ module.exports = function createLesson(db, { clock = () => new Date() } = {}) {
     if (elite && old.attended.some((a) => !covers(t, a.date))) throw new LessonError('period_att');
     if (!elite && t.prior_done + old.attended.length > t.total) throw new LessonError('total_below_done');
     db.prepare('UPDATE lesson_students SET name=?, phone=? WHERE id=?').run(name, phone, id);
-    db.prepare('UPDATE lesson_terms SET start_date=@start_date,end_date=@end_date,total=@total,prior_done=@prior_done,fee=@fee,paid=@paid WHERE id=@id')
+    db.prepare('UPDATE lesson_terms SET start_date=@start_date,end_date=@end_date,total=@total,prior_done=@prior_done,fee=@fee,paid=@paid,owed=@owed WHERE id=@id')
       .run({ ...t, id: old.id });
     const ch = [];
     const cmp = (k, a, z) => { if (String(a) !== String(z)) ch.push(`${k}: ${a || '-'} → ${z || '-'}`); };
     cmp('name', s.name, name); cmp('phone', s.phone, phone);
-    for (const k of ['start_date', ...(elite ? ['end_date'] : ['total', 'prior_done']), 'fee']) cmp(k, old[k], t[k]);
+    for (const k of ['start_date', ...(elite ? ['end_date'] : ['total', 'prior_done']), 'fee', 'owed']) cmp(k, old[k], t[k]);
     cmp('paid', old.paid ? 'Y' : 'N', t.paid ? 'Y' : 'N');
     if (owner !== undefined && owner !== s.owner_id) {
       const who = (o) => (o ? q.teacher.get(o) : '대표');
@@ -186,9 +189,12 @@ module.exports = function createLesson(db, { clock = () => new Date() } = {}) {
   });
   // 미수금: 등록 1번(term)마다 따로. 재등록 뒤에도 예전 등록의 안 받은 돈이 남는다.
   // 대표·매니저에게는 대표 레슨생 것만 (선생님 레슨비는 그 선생님 계좌로 들어가므로 합치지 않는다)
-  const unpaid = (owner) => db.prepare(`SELECT t.id, t.student_id, s.name, s.hidden, t.start_date, t.end_date, t.total, t.fee
+  const unpaid = (owner) => db.prepare(`SELECT t.id, t.student_id, s.name, s.hidden, t.start_date, t.end_date, t.total, t.fee, t.owed
     FROM lesson_terms t JOIN lesson_students s ON s.id=t.student_id
     WHERE t.paid=0 AND s.owner_id IS @owner ORDER BY t.start_date, t.id`).all({ owner });
+  // 입금된 돈 합계 (받은 돈 = 레슨비 - 미수금). 대표에게만 보낸다 — server.js
+  const income = () => db.prepare(`SELECT s.owner_id, u.name, SUM(t.fee - t.owed) AS sum FROM lesson_terms t
+    JOIN lesson_students s ON s.id=t.student_id LEFT JOIN users u ON u.id=s.owner_id GROUP BY s.owner_id ORDER BY s.owner_id IS NOT NULL, u.name`).all();
   function assertTerm(id, owner) {
     const student = db.prepare('SELECT student_id FROM lesson_terms WHERE id=?').pluck().get(id);
     if (!student) throw new LessonError('not_found', 404);
@@ -198,8 +204,8 @@ module.exports = function createLesson(db, { clock = () => new Date() } = {}) {
   const setPaid = db.transaction((id, actor) => {
     const x = db.prepare('SELECT * FROM lesson_terms WHERE id=?').get(id);
     if (!x.paid) {
-      db.prepare('UPDATE lesson_terms SET paid=1 WHERE id=?').run(id);
-      log(x.student_id, 'paid', `${x.start_date}${x.end_date ? ' ~ ' + x.end_date : ''}, ${x.fee.toLocaleString('en-US')}₮`, actor);
+      db.prepare('UPDATE lesson_terms SET paid=1, owed=0 WHERE id=?').run(id);
+      log(x.student_id, 'paid', `${x.start_date}${x.end_date ? ' ~ ' + x.end_date : ''}, ${x.owed.toLocaleString('en-US')}₮`, actor);
     }
     return { ok: true };
   });
@@ -251,7 +257,7 @@ module.exports = function createLesson(db, { clock = () => new Date() } = {}) {
   }
 
   return {
-    LessonError, today, now, getBank, setBank, create, update, attend, cancel, renew, setNote, setHidden, newLink, setPaid, assertTerm, teachers, pickOwner, assertStudent, assertAttendance,
+    LessonError, today, now, getBank, setBank, create, update, attend, cancel, renew, setNote, setHidden, newLink, setPaid, assertTerm, income, teachers, pickOwner, assertStudent, assertAttendance,
     list: (owner = null) => ({
       today: today(),
       students: db.prepare('SELECT * FROM lesson_students WHERE (@owner IS NULL OR owner_id=@owner) ORDER BY name COLLATE NOCASE, id').all({ owner }).map(view),

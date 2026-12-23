@@ -151,6 +151,7 @@ function createApp({ db = openDb(), clock, secret = loadSecret(), notify = () =>
   const bossOnly = (req, res, next) => (req.user.role === 'admin' ? next() : res.status(403).json({ error: 'boss_only' }));
   app.get('/api/lessons', wrap((req) => ({ ...L.list(scope(req)),
     teachers: scope(req) ? [] : L.teachers(),
+    ...(req.user.role === 'admin' ? { income: L.income() } : {}),   // 입금 합계는 대표만
     signups: req.user.role === 'admin' ? db.prepare("SELECT id, username, name, phone FROM users WHERE role='pending' ORDER BY id").all() : [] })));
   app.post('/api/signups/:id/:what(approve|reject)', bossOnly, (req, res) => {   // 신청 중인 사람만 바뀐다
     const id = Number(req.params.id);

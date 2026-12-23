@@ -78,6 +78,13 @@ function openDb(file = process.env.CENTER_DB || path.join(__dirname, 'center.db'
   if (!db.pragma('table_info(lesson_students)').some((c) => c.name === 'note')) {
     db.exec("ALTER TABLE lesson_students ADD COLUMN note TEXT NOT NULL DEFAULT ''");
   }
+  // owed: 아직 안 받은 돈. 받은 돈 = fee - owed. 처음 만들 때 기존 등록은 입금 여부대로 채운다
+  if (!db.pragma('table_info(lesson_terms)').some((c) => c.name === 'owed')) {
+    db.transaction(() => {
+      db.exec('ALTER TABLE lesson_terms ADD COLUMN owed INTEGER NOT NULL DEFAULT 0');
+      db.exec('UPDATE lesson_terms SET owed=fee WHERE paid=0');
+    })();
+  }
   // must_change=1: 임시 비밀번호 → 새 비밀번호를 정하기 전에는 아무것도 못 본다
   if (!db.pragma('table_info(users)').some((c) => c.name === 'must_change')) {
     db.exec('ALTER TABLE users ADD COLUMN must_change INTEGER NOT NULL DEFAULT 0');

@@ -235,6 +235,32 @@ test('담당 선생님: 대표·매니저만 고르고 옮긴다, 선생님은 �
   assert.equal((await x.req('/api/s/' + s.token + '/checkin', 'POST')).status, 403);
   assert.equal((await x.req('/api/me')).d.member_links, false);
 });
+test('미수금 금액: 일부 입금, 전부 입금, 잘못된 금액 / 입금 합계는 대표에게만', async (t) => {
+  const x = await setup(t); await x.login();
+  const h = require('../db').hashPassword('coach-pass-1'), add = x.db.prepare('INSERT INTO users (username,password,name,role) VALUES (?,?,?,?)');
+  const c = Number(add.run('ci', h, '쌤', 'coach').lastInsertRowid); add.run('mi', h, '매', 'manager');
+  const mk = async (o) => (await x.req('/api/lessons', 'POST', { ...base, paid: false, ...o })).d;
+  const s = await mk({ owed: '100000' }); assert.deepEqual([s.term.owed, s.term.paid], [100000, false]);
+  assert.equal((await mk({ owed: '' })).term.owed, 300000);
+  assert.deepEqual([(await mk({ owed: 0 })).term.paid, (await mk({ paid: true, owed: 5 })).term.owed], [true, 0]);
+  for (const owed of [300001, -1, 'x']) assert.equal((await mk({ owed })).error, 'bad_owed');
+  await mk({ teacher: String(c), owed: 50000 }); await mk({ fee: 0 });
+  let l = (await x.req('/api/lessons')).d;
+  assert.deepEqual(l.income.map((i) => [i.owner_id, i.sum]), [[null, 800000], [c, 250000]]);
+  assert.deepEqual(l.unpaid.map((o) => o.owed), [100000, 300000, 0]);
+  await x.req('/api/terms/' + l.unpaid[0].id + '/paid', 'POST');
+  assert.match((await x.req('/api/lessons/' + s.id)).d.log[0].detail, /100,000₮/);
+  l = (await x.req('/api/lessons')).d; assert.equal(l.income[0].sum, 900000);
+  assert.equal((await x.req('/api/lessons/' + s.id, 'PUT', { ...base, paid: false, owed: 20000 })).d.term.owed, 20000);
+  assert.ok(!('owed' in (await x.req('/api/s/' + s.token)).d));
+  for (const u of ['ci', 'mi']) { await x.req('/api/login', 'POST', { username: u, password: 'coach-pass-1' }); assert.ok(!('income' in (await x.req('/api/lessons')).d), u); }
+});
+test('예전 DB: 미수금 칸이 생길 때 입금 여부대로 채워진다', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lesson-')), f = path.join(dir, 'o.db'); t.after(() => fs.rmSync(dir, { recursive: true }));
+  let d = openDb(f); d.exec("INSERT INTO lesson_students (id,name,token,created_at) VALUES (1,'a','t','x'); ALTER TABLE lesson_terms DROP COLUMN owed; INSERT INTO lesson_terms (student_id,start_date,end_date,total,fee,paid,created_at) VALUES (1,'2026-12-01','',5,700,0,'x'),(1,'2026-12-01','',5,700,1,'x')"); d.close();
+  d = openDb(f); assert.deepEqual(d.prepare('SELECT owed FROM lesson_terms ORDER BY id').pluck().all(), [700, 0]); d.exec('UPDATE lesson_terms SET owed=5 WHERE id=1'); d.close();
+  d = openDb(f); assert.equal(d.prepare('SELECT owed FROM lesson_terms WHERE id=1').pluck().get(), 5); d.close();
+});
 test('잘못된 입력은 저장하지 않는다', async (t) => {
   const x = await setup(t); await x.login();
   for (const o of [{ name: '' }, { total: 0 }, { total: 'x' }, { prior_done: 11 }, { start_date: '2026-02-30' }, { fee: -1 }])

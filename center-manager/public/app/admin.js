@@ -59,9 +59,12 @@ function drawList() {
 }
 // 미수금: 아직 입금 표시가 없는 등록과 합계
 const oweWhat = (o) => (o.end_date ? `${o.start_date} ~ ${o.end_date}` : `${o.start_date} · ${t('n_times', { n: o.total })}`);
-const oweAmt = (o) => (o.fee ? money(o.fee) : t('no_fee'));
-const oweCard = () => `<h2>${t('owe')} (${state.unpaid.length})</h2><div class="card">${state.unpaid.length ? `<div style="font-size:24px;font-weight:800">${t('owe_sum')} <span class="r">${money(state.unpaid.reduce((a, o) => a + o.fee, 0))}</span></div>` : `<span class="dim">${t('owe_none')}</span>`}
-    ${state.unpaid.map((o) => `<div class="att"><button type="button" class="plain" data-id="${o.student_id}"><b>${esc(o.name)}</b>${o.hidden ? ` <span class="dim">(${t('hidden')})</span>` : ''}<br><span class="r">${oweAmt(o)}</span><br><small class="dim">${oweWhat(o)}</small></button>
+const oweAmt = (o) => (o.fee ? money(o.owed) : t('no_fee'));
+// 입금된 전체 금액: 대표에게만 (서버도 대표에게만 보낸다)
+const incomeCard = () => (state.income ? `<h2>${t('income')}</h2><div class="card"><div style="font-size:24px;font-weight:800">${t('income_all')} <span class="g">${money(state.income.reduce((a, o) => a + o.sum, 0))}</span></div>
+    ${state.income.map((o) => `<div class="att"><b>${o.owner_id ? esc(o.name) : t('by_admin')}</b><span>${money(o.sum)}</span></div>`).join('')}<div class="dim" style="font-size:16px">${t('income_only')}</div></div>` : '');
+const oweCard = () => `<h2>${t('owe')} (${state.unpaid.length})</h2><div class="card">${state.unpaid.length ? `<div style="font-size:24px;font-weight:800">${t('owe_sum')} <span class="r">${money(state.unpaid.reduce((a, o) => a + o.owed, 0))}</span></div>` : `<span class="dim">${t('owe_none')}</span>`}
+    ${state.unpaid.map((o) => `<div class="att"><button type="button" class="plain" data-id="${o.student_id}"><b>${esc(o.name)}</b>${o.hidden ? ` <span class="dim">(${t('hidden')})</span>` : ''}<br><span class="r">${oweAmt(o)}</span><br><small class="dim">${oweWhat(o)}${o.owed < o.fee ? `<br>${t('part', { a: money(o.fee), b: money(o.fee - o.owed) })}` : ''}</small></button>
       <button class="gold" data-paid="${o.id}">${t('got_paid')}</button></div>`).join('')}</div>`;
 function render() {
   if (!me) return renderLogin();
@@ -76,6 +79,7 @@ function render() {
     <div class="card">${state.today_list.map((a) => `<div class="att"><span><b>${esc(a.name)}</b> <span class="dim">${a.created_at.slice(11, 16)} · ${who(a.created_by)}</span></span>
       <button class="danger" data-cancel="${a.id}" data-d="${state.today}">${t('cancel_att')}</button></div>`).join('') || `<span class="dim">${t('none')}</span>`}</div>
     ${oweCard()}
+    ${incomeCard()}
     <h2>${t('all_list')}</h2>
     <button class="gold" data-a="add" style="width:100%;margin-bottom:10px">${t('add')}</button>
     ${me.member_links ? `<button data-a="invite" style="width:100%;margin-bottom:10px;border-color:var(--gold);color:var(--gold2)">${t('invite')}</button>` : ''}
@@ -165,6 +169,7 @@ function form(title, inner, save, back, note = '') {
     btn.disabled = true; $('.err', dlg).textContent = '';
     const v = Object.fromEntries([...f.elements].filter((x) => x.name && !x.matches(':disabled')).map((x) => [x.name, x.type === 'checkbox' ? x.checked : x.value]));
     if ('fee' in v) v.fee = v.fee.replace(/[,\s₮]/g, '') || 0;
+    if ('owed' in v) v.owed = v.owed.replace(/[,\s₮]/g, '');
     try { await save(v); } catch (x) { fail(x); btn.disabled = false; saving = false; }
   };
 }
@@ -188,13 +193,20 @@ function wireTerm(f) {
   const fill = () => { if (months && st.value) en.value = plusMonths(st.value, months); };
   f.querySelectorAll('[data-mon]').forEach((b) => { b.onclick = () => { months = Number(b.dataset.mon); fill(); }; });
   st.addEventListener('change', fill); en.addEventListener('input', () => { months = 0; });
-  fill(); show();
+  // 미수금: 전부 받았으면 칸을 감추고, 아니면 레슨비와 같게 채운다. 직접 고치면 그 금액을 지킨다
+  const fee = f.elements.fee, paid = f.elements.paid, owed = f.elements.owed, box = f.querySelector('[data-owed]');
+  let own = owed.value !== '' && owed.value !== fee.value && !paid.checked;
+  const sync = () => { box.hidden = box.disabled = paid.checked; if (!own) owed.value = fee.value; };
+  fee.addEventListener('input', sync); owed.addEventListener('input', () => { own = owed.value !== ''; });
+  paid.addEventListener('change', () => { own = false; sync(); });
+  fill(); show(); sync();
 }
 const termFields = (x, prior, choose) => `${kindPick(x.kind || 'lesson', choose)}${field('start_date', t('start'), x.start_date, 'type="date" required')}
   <fieldset data-for="lesson" class="two">${field('total', t('total'), x.total, 'type="number" inputmode="numeric" min="1" required')}${prior ? field('prior_done', t('prior_done'), x.prior_done ?? 0, 'type="number" inputmode="numeric" min="0"') : ''}</fieldset>
   <fieldset data-for="elite">${field('end_date', t('end'), x.end_date, 'type="date" required')}<div class="row" style="margin:-4px 0 12px">${[1, 3, 6].map((n) => `<button type="button" data-mon="${n}">${t('n_months', { n })}</button>`).join('')}</div></fieldset>
   ${field('fee', t('fee') + ' (₮)', x.fee, 'inputmode="numeric"')}
-  <label class="check"><input type="checkbox" name="paid" ${x.paid ? 'checked' : ''}><span>${t('paid_q')}</span></label>`;
+  <label class="check"><input type="checkbox" name="paid" ${x.paid ? 'checked' : ''}><span>${t('paid_q')}</span></label>
+  <fieldset data-owed>${field('owed', `${t('owe')} (₮) <small>${t('owed_help')}</small>`, x.owed, 'inputmode="numeric"')}</fieldset>`;
 const noteField = (v) => `<label><span>${t('note')} <small>(${t('note_private')})</small></span><textarea name="note" rows="4" maxlength="1000">${esc(v || '')}</textarea></label>`;
 const personFields = (s) => field('name', t('name'), s.name, 'maxlength="60" required') + field('phone', t('phone'), s.phone, 'type="tel" maxlength="30"');
 
@@ -219,8 +231,8 @@ function confirmBox(text, yes, back) {
   $('#back').onclick = back;
   $('#yes').onclick = async (e) => { e.target.disabled = true; try { await yes(); } catch (x) { fail(x); e.target.disabled = false; } };
 }
-const FIELD = { name: 'name', phone: 'phone', start_date: 'start', end_date: 'end', total: 'total', prior_done: 'prior_done', fee: 'fee', paid: 'paid', teacher: 'teacher' };
-const logText = (d) => esc(d).replace(/(^|, )(name|phone|start_date|end_date|total|prior_done|fee|paid|teacher): /g, (_, a, k) => `${a}${t(FIELD[k])}: `);
+const FIELD = { name: 'name', phone: 'phone', start_date: 'start', end_date: 'end', total: 'total', prior_done: 'prior_done', fee: 'fee', paid: 'paid', teacher: 'teacher', owed: 'owe' };
+const logText = (d) => esc(d).replace(/(^|, )(name|phone|start_date|end_date|total|prior_done|fee|paid|teacher|owed): /g, (_, a, k) => `${a}${t(FIELD[k])}: `);
 
 // 온 날 체크 달력: 등록일부터 오늘까지 누를 수 있다
 let cal = { id: 0, m: '' };
@@ -270,7 +282,7 @@ async function detail(id) {
       <div><b>${leftText(s)} · ${t('att_n', { n: x.done })}</b></div><div class="bar"><i style="width:${Math.max(0, Math.min(100, (x.days - x.days_left) / x.days * 100))}%"></i></div>`
       : `<div>${t('start')} ${x.start_date}</div><div>${status(s)}</div>
       <div><b>${t('count', { t: x.total, d: x.done, l: x.left })}</b></div><div class="bar"><i style="width:${Math.min(100, x.done / x.total * 100)}%"></i></div>`}
-      <p>${t('fee')} ${money(x.fee)}${x.paid ? ` · ${t('paid')}` : ''}</p><p class="err" role="alert"></p>
+      <p>${t('fee')} ${money(x.fee)}${x.paid ? ` · ${t('paid')}` : x.owed ? ` · ${t('owe')} <b class="r">${money(x.owed)}</b>` : ''}</p><p class="err" role="alert"></p>
       <div class="row">
         ${s.hidden ? '' : `${me.member_links ? `<button class="gold" id="inv" style="width:100%">${t('invite')}</button><button id="link">${t('link')}</button>` : ''}
         <button id="att" ${me.member_links ? '' : 'class="gold" style="width:100%"'} ${s.today_done || s.blocked || s.waiting ? 'disabled' : ''}>${t(s.today_done ? 'done_today' : 'attend')}</button>`}
