@@ -383,6 +383,7 @@ main {
 .member-row .who { flex: 1; min-width: 0; }
 .member-row .who b { display: block; font-size: 15px; font-weight: 650; }
 .member-row .who small { color: var(--muted); font-size: 12.5px; }
+.member-row a.tel { color: var(--court); text-decoration: none; white-space: nowrap; }
 
 /* 하단 탭 */
 .tabbar {

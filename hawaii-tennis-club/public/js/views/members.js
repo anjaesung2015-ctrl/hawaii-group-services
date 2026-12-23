@@ -1,4 +1,4 @@
-// 회원 명단 — 관리자는 추가·수정·삭제·PIN 재설정, 회원은 이름과 레벨만 본다.
+// 회원 명단 — 관리자는 추가·수정·삭제·PIN 재설정, 회원은 이름·레벨·전화번호를 본다.
 import { api, esc, toast, openModal, today, errText, pickFacePhoto, avatar, $$, officerPill, birthdayFields, takeBirthday, fmtBirthday } from '../ui.js';
 import { t, levelLabel } from '../i18n.js';
 import { orgBlock, bindOrg } from './org.js';
@@ -58,6 +58,7 @@ export async function renderMembers(el, state) {
       : `<div class="empty">${esc(none)}</div>`;
     // 💬 — 그 사람과 1:1 채팅 (줄을 누른 것으로 치지 않게 막는다)
     $$('[data-dm]', listEl).forEach(b => b.onclick = (e) => { e.stopPropagation(); openDm(state, Number(b.dataset.dm)); });
+    $$('a.tel', listEl).forEach(a => a.onclick = (e) => e.stopPropagation());   // 번호 = 전화 걸기 (수정 창은 안 연다)
     $$('[data-member]', listEl).forEach(r => r.onclick = () => {
       if (!isAdmin) return;
       const m = list.find(x => String(x.id) === r.dataset.member);
@@ -130,7 +131,7 @@ function row(m, isAdmin, isOwner, meId) {
       ${avatar(m.name, m.photo, dormant ? 'dormant' : '')}
       <div class="who">
         <b>${esc(m.name)}${m.birthday && m.birthday === today().slice(5) ? ' 🎂' : ''}${m.is_owner ? ` <span class="pill solid">👑 ${esc(t('roleOwner'))}</span>` : (m.officer_role ? officerPill(m.officer_role) : (m.role === 'admin' ? ` <span class="pill gold">${esc(m.title || t('admin'))}</span>` : ''))}${m.is_coach ? ` <span class="pill coach">🎾 ${esc(t('coach'))}</span>` : ''}${m.dues_manager ? ` <span class="pill grey">💰 ${esc(t('duesManager'))}</span>` : ''}${m.results_manager ? ` <span class="pill grey">🏅 ${esc(t('resultsManager'))}</span>` : ''}${m.trophies ? ` <span class="pill gold" title="${esc(t('trophies'))}">🏆 ${m.trophies}</span>` : ''}</b>
-        <small>${esc(levelLabel(m.level))}${isAdmin && m.phone ? ` · ${esc(m.phone)}` : ''}${isAdmin && m.joined_at ? ` · ${esc(m.joined_at)}` : ''}${m.birthday ? ` · 🎂 ${esc(fmtBirthday(m.birthday))}` : ''}</small>
+        <small>${esc(levelLabel(m.level))}${m.phone ? ` · <a class="tel" href="tel:${esc(m.phone)}">${esc(m.phone)}</a>` : ''}${isAdmin && m.joined_at ? ` · ${esc(m.joined_at)}` : ''}${m.birthday ? ` · 🎂 ${esc(fmtBirthday(m.birthday))}` : ''}</small>
       </div>
       ${dormant ? `<span class="pill grey">${esc(t('stDormant'))}</span>` : ''}
       ${!dormant && m.id !== meId ? `<button type="button" class="btn btn-sm dm-btn" data-dm="${m.id}" aria-label="${esc(t('message'))}">💬</button>` : ''}

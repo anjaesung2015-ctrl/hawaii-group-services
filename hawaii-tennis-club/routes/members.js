@@ -1,4 +1,5 @@
 const express = require('express');
+const bcrypt = require('bcryptjs');
 const { hashPin, normalizePhone, validPhone, validPin, today, LEVELS, getSettings, OFFICER_ROLE_SQL, parseBirthday } = require('../lib/db');
 const { removeChatPhoto, removePhoto, setMemberPhoto } = require('../lib/photos');
 
@@ -10,14 +11,35 @@ module.exports = function memberRoutes(db, auth) {
   router.param('id', (req, res, next, id) =>
     db.prepare("SELECT 1 FROM member WHERE id=? AND program='club'").get(id) ? next() : res.status(404).json({ error: 'not_found' }));
 
-  // 명단 — 일반 회원에게는 이름·레벨만 보여준다 (전화번호는 관리자만)
-  router.get('/', (req, res) => {
+  // PIN 이 아직 자기 번호 뒤 4자리인가 — 번호를 보여주면 남이 그 계정으로 로그인할 수 있다.
+  // 비교가 느려서(bcrypt) 결과를 기억해 두고, 운영에서는 켜질 때 미리 한 번 계산한다. PIN·번호를 바꾸면 새로 계산된다
+  const pinSeen = new Map();
+  async function pinIsPhone(m) {
+    const key = `${m.phone}:${m.pin_hash}`;
+    if (!pinSeen.has(key)) pinSeen.set(key, await bcrypt.compare(m.phone.slice(-4), m.pin_hash));
+    return pinSeen.get(key);
+  }
+  // 일반 회원에게 번호를 보여줄 사람 — 활동 회원 중 PIN 이 번호 뒤 4자리가 아닌 사람
+  async function openPhones() {
+    const out = new Map();
+    for (const m of db.prepare("SELECT id, phone, pin_hash FROM member WHERE program='club' AND status='active'").all()) {
+      if (!await pinIsPhone(m)) out.set(m.id, m.phone);
+    }
+    return out;
+  }
+  if (process.env.NODE_ENV === 'production') openPhones().catch(e => console.error('[members]', e.message));
+
+  // 명단 — 전화번호는 회원끼리도 본다 (2026-12-23 사장님). 가입일·메모는 관리자만
+  router.get('/', async (req, res) => {
     const rows = db.prepare(`SELECT id, name, phone, role, title, level, status, joined_at, memo, is_owner, is_coach, dues_manager, results_manager, photo, birthday,
                                     ${OFFICER_ROLE_SQL} AS officer_role,
                                     (SELECT COUNT(*) FROM result_entry e WHERE e.member_id = m.id AND e.place <= 3) AS trophies
                              FROM member m WHERE program='club' ORDER BY is_owner DESC, role='member', is_coach DESC, status='dormant', name`).all();
     if (req.me.role === 'admin' || req.me.is_owner) return res.json(rows);
-    res.json(rows.map(m => ({ id: m.id, name: m.name, level: m.level, status: m.status, role: m.role, title: m.title, is_owner: m.is_owner, is_coach: m.is_coach, dues_manager: m.dues_manager, results_manager: m.results_manager, photo: m.photo, birthday: m.birthday, officer_role: m.officer_role, trophies: m.trophies })));
+    let phones;
+    try { phones = await openPhones(); } catch { phones = new Map(); }   // 확인을 못 하면 번호 없이 보여준다
+    phones.set(req.me.id, req.me.phone);
+    res.json(rows.map(m => ({ id: m.id, name: m.name, ...(phones.get(m.id) ? { phone: phones.get(m.id) } : {}), level: m.level, status: m.status, role: m.role, title: m.title, is_owner: m.is_owner, is_coach: m.is_coach, dues_manager: m.dues_manager, results_manager: m.results_manager, photo: m.photo, birthday: m.birthday, officer_role: m.officer_role, trophies: m.trophies })));
   });
 
   router.post('/', auth.requireAdmin, (req, res) => {

@@ -17,7 +17,7 @@ test('생일 — 본인이 MM-DD 로 적고 지운다, 잘못된 날짜는 거�
   assert.strictEqual((await m.call('/auth/me')).data.me.birthday, '02-29');
   const row = (await m.call('/members')).data.find(x => x.id === r.data.me.id);
   assert.strictEqual(row.birthday, '02-29');                  // 명단에도 (🎂 표시용)
-  assert.strictEqual(row.phone, undefined);                    // 전화번호는 여전히 안 보인다
+  assert.strictEqual(row.phone, '88110044');                    // 전화번호는 회원끼리 본다 (2026-12-23)
   assert.strictEqual((await m.call('/auth/profile', { method: 'PATCH', body: { birthday: '' } })).data.me.birthday, null);
   app.close();
 });

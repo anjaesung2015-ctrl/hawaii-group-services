@@ -1,19 +1,36 @@
-// 회원 명단 — 관리자만 고치고, 회원에게는 이름·레벨만 보인다
+// 회원 명단 — 관리자만 고치고, 회원에게는 이름·레벨·전화번호만 보인다
 const test = require('node:test');
 const assert = require('node:assert');
 const { makeApp, loginAs } = require('./helper');
 
-test('일반 회원 화면에는 전화번호·가입일·메모가 내려가지 않는다', async () => {
+test('일반 회원 화면에는 전화번호가 보이고, 가입일·메모는 내려가지 않는다', async () => {
   const app = makeApp();
   const m = await loginAs(app.base, '88110044', '1111');
   const list = (await m.call('/members')).data;
   assert.strictEqual(list.length, 2);
   for (const row of list) {
     assert.ok(row.name && row.level, '이름과 레벨은 보여야 한다');
-    for (const hidden of ['phone', 'joined_at', 'memo', 'pin_hash']) {
+    assert.match(row.phone, /^\d{8}$/, '전화번호는 회원끼리도 본다');
+    for (const hidden of ['joined_at', 'memo', 'pin_hash']) {
       assert.ok(!(hidden in row), `${hidden} 가 새어나갔다`);
     }
   }
+  app.close();
+});
+
+test('PIN 이 번호 뒤 4자리인 회원의 번호는 일반 회원에게 숨기고, PIN 을 바꾸면 보인다', async () => {
+  const app = makeApp();
+  const a = await loginAs(app.base, '99000000', '1234');
+  const id = (await a.call('/members', { method: 'POST', body: { name: 'New', phone: '89991100' } })).data.id;   // PIN 비움 = 1100
+  const m = await loginAs(app.base, '88110044', '1111');
+  const seen = async (c) => (await c.call('/members')).data.find(x => x.id === id).phone;
+  assert.strictEqual(await seen(m), undefined);
+  assert.strictEqual(await seen(a), '89991100', '관리자는 본다');
+  assert.strictEqual(await seen(await loginAs(app.base, '89991100', '1100')), '89991100', '본인은 본다');
+  await a.call(`/members/${id}/pin`, { method: 'POST', body: { pin: '5827' } });
+  assert.strictEqual(await seen(m), '89991100');
+  await a.call(`/members/${id}`, { method: 'PATCH', body: { status: 'dormant' } });
+  assert.strictEqual(await seen(m), undefined, '탈퇴한 회원의 번호는 안 보인다');
   app.close();
 });
 

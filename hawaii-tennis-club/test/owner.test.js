@@ -128,6 +128,5 @@ test('명단에 오너 표시가 내려온다 (회원 화면에도)', async () =
   const m = await loginAs(app.base, '88110044', '1111');
   const rows = (await m.call('/members')).data;
   assert.strictEqual(rows[0].is_owner, 1, '오너가 맨 위');
-  assert.ok(!('phone' in rows[0]), '회원 화면에는 전화번호가 없다');
   app.close();
 });
