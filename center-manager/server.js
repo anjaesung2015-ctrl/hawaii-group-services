@@ -24,7 +24,7 @@ function loadSecret() {
   return s;
 }
 
-function createApp({ db = openDb(), clock, secret = loadSecret() } = {}) {
+function createApp({ db = openDb(), clock, secret = loadSecret(), notify = () => {} } = {}) {
   const app = express();
   const L = createLesson(db, { clock });
   app.disable('x-powered-by');
@@ -97,6 +97,7 @@ function createApp({ db = openDb(), clock, secret = loadSecret() } = {}) {
     joins.set(ip, { ...j, n: j.n + 1 });
     if (db.prepare('SELECT 1 FROM users WHERE lower(username)=?').get(username)) return bad('id_taken', 409);
     db.prepare("INSERT INTO users (username,password,name,role,phone) VALUES (?,?,?,'pending',?)").run(username, hashPassword(pw), name, phone);
+    notify(`🎾 레슨 출석 — 선생님 가입 신청\n${name} (${phone})\n아이디: ${username}\n\n승인하러 가기: https://app.hawaiigroup.co/center/`);
     res.json({ ok: true });
   });
   app.post('/api/login', (req, res) => {
@@ -162,6 +163,7 @@ function createApp({ db = openDb(), clock, secret = loadSecret() } = {}) {
   app.post('/api/lessons/:id/note', wrap((req) => L.setNote(sid(req), req.body.note, who(req))));
   app.post('/api/lessons/:id/hidden', wrap((req) => L.setHidden(sid(req), !!req.body.hidden, who(req))));
   app.post('/api/lessons/:id/new-link', wrap((req) => L.newLink(sid(req), who(req))));
+  app.post('/api/terms/:id/paid', wrap((req) => L.setPaid(L.assertTerm(Number(req.params.id), scope(req)), who(req))));
   app.post('/api/attendance/:id/cancel', wrap((req) => L.cancel(aid(req), who(req))));
   app.put('/api/bank', bankOwner, wrap((req) => L.setBank(req.body, who(req), scope(req))));
   app.use('/api', (req, res) => res.status(404).json({ error: 'not_found' }));
@@ -180,10 +182,27 @@ function createApp({ db = openDb(), clock, secret = loadSecret() } = {}) {
   return app;
 }
 
+// 대표 텔레그램 알림. 봇 토큰은 업무보고와 같이 쓰고(staff-manager/.env), 받을 곳은 data/notify.json. 둘 중 하나라도 없으면 조용히 끔
+function telegramNotify() {
+  let token, chat;
+  try {
+    token = fs.readFileSync(path.join(__dirname, '../staff-manager/.env'), 'utf8').match(/^TELEGRAM_BOT_TOKEN=["']?([^"'\r\n]+)/m)[1].trim();
+    chat = JSON.parse(fs.readFileSync(path.join(__dirname, 'data', 'notify.json'), 'utf8')).chat_id;
+  } catch { /* 아래에서 알림 */ }
+  if (!token || !chat) { console.error('[notify] 텔레그램 설정 없음 — 가입 알림 꺼짐'); return async () => false; }
+  return async (text) => {
+    try {
+      const r = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: chat, text }), signal: AbortSignal.timeout(10e3) });
+      if (!r.ok) console.error('[notify] 텔레그램 실패:', r.status);
+      return r.ok;
+    } catch (e) { console.error('[notify] 텔레그램 실패:', e.name); return false; }   // 주소에 토큰이 있어 자세한 오류는 남기지 않는다
+  };
+}
+
 if (require.main === module) {
   const PORT = Number(process.env.PORT) || 6004;
-  const app = createApp();
+  const app = createApp({ notify: telegramNotify() });
   const server = app.listen(PORT, () => console.log(`Lesson attendance running on port ${PORT}`));
   server.on('upgrade', app.upgrade);
 }
-module.exports = { createApp };
+module.exports = { createApp, telegramNotify };

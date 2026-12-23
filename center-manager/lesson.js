@@ -177,6 +177,25 @@ module.exports = function createLesson(db, { clock = () => new Date() } = {}) {
     }
     return view(getStudent(id));
   });
+  // 미수금: 등록 1번(term)마다 따로. 재등록 뒤에도 예전 등록의 안 받은 돈이 남는다.
+  // 대표·매니저에게는 대표 레슨생 것만 (선생님 레슨비는 그 선생님 계좌로 들어가므로 합치지 않는다)
+  const unpaid = (owner) => db.prepare(`SELECT t.id, t.student_id, s.name, s.hidden, t.start_date, t.end_date, t.total, t.fee
+    FROM lesson_terms t JOIN lesson_students s ON s.id=t.student_id
+    WHERE t.paid=0 AND s.owner_id IS @owner ORDER BY t.start_date, t.id`).all({ owner });
+  function assertTerm(id, owner) {
+    const student = db.prepare('SELECT student_id FROM lesson_terms WHERE id=?').pluck().get(id);
+    if (!student) throw new LessonError('not_found', 404);
+    assertStudent(student, owner);
+    return id;
+  }
+  const setPaid = db.transaction((id, actor) => {
+    const x = db.prepare('SELECT * FROM lesson_terms WHERE id=?').get(id);
+    if (!x.paid) {
+      db.prepare('UPDATE lesson_terms SET paid=1 WHERE id=?').run(id);
+      log(x.student_id, 'paid', `${x.start_date}${x.end_date ? ' ~ ' + x.end_date : ''}, ${x.fee.toLocaleString('en-US')}₮`, actor);
+    }
+    return { ok: true };
+  });
   const setHidden = db.transaction((id, hidden, actor) => {
     getStudent(id);
     db.prepare('UPDATE lesson_students SET hidden=? WHERE id=?').run(hidden ? 1 : 0, id);
@@ -216,13 +235,14 @@ module.exports = function createLesson(db, { clock = () => new Date() } = {}) {
   }
 
   return {
-    LessonError, today, now, getBank, setBank, create, update, attend, cancel, renew, setNote, setHidden, newLink, assertStudent, assertAttendance,
+    LessonError, today, now, getBank, setBank, create, update, attend, cancel, renew, setNote, setHidden, newLink, setPaid, assertTerm, assertStudent, assertAttendance,
     list: (owner = null) => ({
       today: today(),
       students: db.prepare('SELECT * FROM lesson_students WHERE (@owner IS NULL OR owner_id=@owner) ORDER BY name COLLATE NOCASE, id').all({ owner }).map(view),
       today_list: db.prepare(`SELECT a.id, a.student_id, s.name, a.created_at, a.created_by FROM lesson_attendance a
         JOIN lesson_students s ON s.id=a.student_id WHERE a.date=@d AND a.cancelled_at IS NULL AND (@owner IS NULL OR s.owner_id=@owner) ORDER BY a.created_at, a.id`).all({ d: today(), owner }),
       bank: getBank(owner),
+      unpaid: unpaid(owner),
     }),
     // periods·days: 선수반 달력용. 미리 재등록해도 지금 기간의 출석이 달력에서 사라지지 않게 모든 기간을 합친다.
     detail: (id) => ({

@@ -49,6 +49,12 @@ function drawList() {
     return `<h2>${t(title)} (${g.length})</h2>${g.map(person).join('') || `<p class="dim">${t('none')}</p>`}`;
   }).join('');
 }
+// 미수금: 아직 입금 표시가 없는 등록과 합계
+const oweWhat = (o) => (o.end_date ? `${o.start_date} ~ ${o.end_date}` : `${o.start_date} · ${t('n_times', { n: o.total })}`);
+const oweAmt = (o) => (o.fee ? money(o.fee) : t('no_fee'));
+const oweCard = () => `<h2>${t('owe')} (${state.unpaid.length})</h2><div class="card">${state.unpaid.length ? `<div style="font-size:24px;font-weight:800">${t('owe_sum')} <span class="r">${money(state.unpaid.reduce((a, o) => a + o.fee, 0))}</span></div>` : `<span class="dim">${t('owe_none')}</span>`}
+    ${state.unpaid.map((o) => `<div class="att"><button type="button" class="plain" data-id="${o.student_id}"><b>${esc(o.name)}</b>${o.hidden ? ` <span class="dim">(${t('hidden')})</span>` : ''}<br><span class="r">${oweAmt(o)}</span><br><small class="dim">${oweWhat(o)}</small></button>
+      <button class="gold" data-paid="${o.id}">${t('got_paid')}</button></div>`).join('')}</div>`;
 function render() {
   if (!me) return renderLogin();
   if (me.must_change) return renderFirstPw();
@@ -61,6 +67,7 @@ function render() {
     <h2>${t('today_list')} (${state.today_list.length}) · ${md(state.today)}</h2>
     <div class="card">${state.today_list.map((a) => `<div class="att"><span><b>${esc(a.name)}</b> <span class="dim">${a.created_at.slice(11, 16)} · ${who(a.created_by)}</span></span>
       <button class="danger" data-cancel="${a.id}" data-d="${state.today}">${t('cancel_att')}</button></div>`).join('') || `<span class="dim">${t('none')}</span>`}</div>
+    ${oweCard()}
     <h2>${t('all_list')}</h2>
     <button class="gold" data-a="add" style="width:100%;margin-bottom:10px">${t('add')}</button>
     <button data-a="invite" style="width:100%;margin-bottom:10px;border-color:var(--gold);color:var(--gold2)">${t('invite')}</button>
@@ -291,6 +298,10 @@ $('#main').onclick = async (e) => {
     else if (b.dataset.ok || b.dataset.no) {
       const id = b.dataset.ok || b.dataset.no, u = state.signups.find((x) => x.id === Number(id)), ok = !!b.dataset.ok;
       confirmBox(t(ok ? 'approve_q' : 'reject_q', { n: u.name }), async () => { await call(`signups/${id}/${ok ? 'approve' : 'reject'}`, 'POST'); dlg.close(); toast(t(ok ? 'approved' : 'rejected')); await refresh(); }, () => dlg.close());
+    }
+    else if (b.dataset.paid) {
+      const o = state.unpaid.find((x) => x.id === Number(b.dataset.paid));
+      confirmBox(t('paid_ask', { n: o.name, m: oweAmt(o) }), async () => { await call(`terms/${o.id}/paid`, 'POST'); dlg.close(); toast(t('saved')); await refresh(); }, () => dlg.close());
     }
     else if (b.dataset.cancel) cancelAtt(b.dataset.cancel, b.dataset.d, () => dlg.close());
     else if (b.dataset.a === 'add') addForm();

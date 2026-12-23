@@ -71,3 +71,5 @@ fieldset{border:0;margin:0;padding:0;min-width:0}
 /* 특이사항 */
 .note{white-space:pre-wrap}
 .person small.note{color:var(--text);margin-top:4px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+/* 미수금 줄에서 이름을 누르면 상세 */
+button.plain{background:none;border:0;padding:0;text-align:left;min-width:0;flex:1}
