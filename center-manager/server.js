@@ -71,7 +71,7 @@ function createApp({ db = openDb(), clock, secret = loadSecret(), notify = () =>
     return { already: r.already, ...L.publicByToken(req.params.token).data };
   }));
 
-  // ====== 로그인: admin = 대표, manager = 직원(계좌 수정만 못 함), coach = 선생님(본인 레슨생·본인 계좌만) ======
+  // ====== 로그인: admin = 대표, manager = 매니저(대표와 같은 권한, 2026-12-23 대표 결정), coach = 선생님(본인 레슨생·본인 계좌만) ======
   const fails = new Map();   // 접속한 곳(IP)마다 15분에 5번까지 틀릴 수 있다
   const WINDOW = 15 * 60e3, MAX_FAILS = 5;
   const ipOf = (req) => req.get('x-real-ip') || req.ip;
@@ -80,7 +80,8 @@ function createApp({ db = openDb(), clock, secret = loadSecret(), notify = () =>
     const token = jwt.sign({ id: u.id, v: ver(u) }, secret, { expiresIn: '30d' });
     res.cookie(COOKIE, token, { httpOnly: true, sameSite: 'lax', secure: req.get('x-forwarded-proto') === 'https', path: '/', maxAge: 30 * 864e5 });
   }
-  const me = (u) => ({ name: u.name, username: u.username, boss: u.role === 'admin', can_bank: u.role !== 'manager', member_links: memberLinks, must_change: !!u.must_change, weak_password: checkPassword(DEFAULT_PW, u.password) });
+  const full = (u) => u.role === 'admin' || u.role === 'manager';
+  const me = (u) => ({ name: u.name, username: u.username, boss: full(u), can_bank: true, member_links: memberLinks, must_change: !!u.must_change, weak_password: checkPassword(DEFAULT_PW, u.password) });
 
   // 선생님 가입 신청: role=pending 으로만 저장. 대표가 승인해야 coach 가 되어 로그인된다
   const joins = new Map();
@@ -134,7 +135,6 @@ function createApp({ db = openDb(), clock, secret = loadSecret(), notify = () =>
   const scope = (req) => (req.user.role === 'coach' ? req.user.id : null);
   const sid = (req) => L.assertStudent(Number(req.params.id), scope(req));
   const aid = (req) => L.assertAttendance(Number(req.params.id), scope(req));
-  const bankOwner = (req, res, next) => (req.user.role !== 'manager' ? next() : res.status(403).json({ error: 'boss_only' }));
   app.get('/api/me', wrap((req) => me(req.user)));
   app.post('/api/password', (req, res) => {
     const { current, next: pw } = req.body;
@@ -148,11 +148,11 @@ function createApp({ db = openDb(), clock, secret = loadSecret(), notify = () =>
     res.json(me(u));
   });
   app.use('/api', (req, res, next) => (req.user.must_change ? res.status(403).json({ error: 'must_change' }) : next()));
-  const bossOnly = (req, res, next) => (req.user.role === 'admin' ? next() : res.status(403).json({ error: 'boss_only' }));
+  const bossOnly = (req, res, next) => (full(req.user) ? next() : res.status(403).json({ error: 'boss_only' }));
   app.get('/api/lessons', wrap((req) => ({ ...L.list(scope(req)),
     teachers: scope(req) ? [] : L.teachers(),
-    ...(req.user.role === 'admin' ? { income: L.income() } : {}),   // 입금 합계는 대표만
-    signups: req.user.role === 'admin' ? db.prepare("SELECT id, username, name, phone FROM users WHERE role='pending' ORDER BY id").all() : [] })));
+    ...(full(req.user) ? { income: L.income() } : {}),   // 입금 합계는 대표·매니저만
+    signups: full(req.user) ? db.prepare("SELECT id, username, name, phone FROM users WHERE role='pending' ORDER BY id").all() : [] })));
   app.post('/api/signups/:id/:what(approve|reject)', bossOnly, (req, res) => {   // 신청 중인 사람만 바뀐다
     const id = Number(req.params.id);
     const r = req.params.what === 'approve' ? db.prepare("UPDATE users SET role='coach' WHERE id=? AND role='pending'").run(id)
@@ -169,7 +169,7 @@ function createApp({ db = openDb(), clock, secret = loadSecret(), notify = () =>
   app.post('/api/lessons/:id/new-link', wrap((req) => L.newLink(sid(req), who(req))));
   app.post('/api/terms/:id/paid', wrap((req) => L.setPaid(L.assertTerm(Number(req.params.id), scope(req)), who(req))));
   app.post('/api/attendance/:id/cancel', wrap((req) => L.cancel(aid(req), who(req))));
-  app.put('/api/bank', bankOwner, wrap((req) => L.setBank(req.body, who(req), scope(req))));
+  app.put('/api/bank', wrap((req) => L.setBank(req.body, who(req), scope(req))));
   app.use('/api', (req, res) => res.status(404).json({ error: 'not_found' }));
 
   // ====== 화면 파일 ======

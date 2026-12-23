@@ -161,7 +161,7 @@ test('특이사항: 등록·수정·지우기 기록, 정보 수정해도 유지
   assert.equal((await x.req(p + '/note', 'POST', { note: 'z' })).status, 404);
   assert.equal((await x.req('/api/lessons', 'POST', { ...E1, name: '선수제자' })).d.teacher, 'c9');
 });
-test('선생님 가입: 승인 전엔 못 들어옴, 대표만 승인, 역할을 스스로 못 정함, 횟수 제한', async (t) => {
+test('선생님 가입: 승인 전엔 못 들어옴, 대표·매니저만 승인, 역할을 스스로 못 정함, 횟수 제한', async (t) => {
   const x = await setup(t); let n = 0;
   const J = { name: '새선생', phone: '9911-2233', username: 'NewCoach', password: 'my-coach-pw' };
   const join = (o, ip = '10.0.0.' + ++n) => x.req('/api/signup', 'POST', { ...J, ...o }, { 'x-real-ip': ip });
@@ -176,9 +176,10 @@ test('선생님 가입: 승인 전엔 못 들어옴, 대표만 승인, 역할을
   const id = x.db.prepare("SELECT id FROM users WHERE username='newcoach' AND role='pending'").pluck().get();
   assert.equal((await x.req('/api/signups/' + id + '/approve', 'POST')).status, 401);
   x.db.prepare("INSERT INTO users (username,password,name,role) VALUES ('mgr1',?,'m','manager')").run(require('../db').hashPassword('mgr-pass-1'));
-  await x.req('/api/login', 'POST', { username: 'mgr1', password: 'mgr-pass-1' });
+  x.db.prepare("INSERT INTO users (username,password,name,role) VALUES ('co1',?,'c','coach')").run(require('../db').hashPassword('mgr-pass-1'));
+  await x.req('/api/login', 'POST', { username: 'co1', password: 'mgr-pass-1' });
   assert.deepEqual([(await x.req('/api/signups/' + id + '/approve', 'POST')).status, (await x.req('/api/lessons')).d.signups], [403, []]);
-  await x.login();
+  await x.req('/api/login', 'POST', { username: 'mgr1', password: 'mgr-pass-1' });   // 매니저도 대표처럼 승인한다
   const l = (await x.req('/api/lessons')).d.signups;
   assert.deepEqual([l.length, l[0].phone, 'password' in l[0]], [1, '9911-2233', false]);
   assert.equal((await x.req('/api/signups/1/reject', 'POST')).status, 404);          // 대표 계정은 못 지운다
@@ -235,7 +236,7 @@ test('담당 선생님: 대표·매니저만 고르고 옮긴다, 선생님은 �
   assert.equal((await x.req('/api/s/' + s.token + '/checkin', 'POST')).status, 403);
   assert.equal((await x.req('/api/me')).d.member_links, false);
 });
-test('미수금 금액: 일부 입금, 전부 입금, 잘못된 금액 / 입금 합계는 대표에게만', async (t) => {
+test('미수금 금액: 일부 입금, 전부 입금, 잘못된 금액 / 입금 합계는 대표·매니저에게만', async (t) => {
   const x = await setup(t); await x.login();
   const h = require('../db').hashPassword('coach-pass-1'), add = x.db.prepare('INSERT INTO users (username,password,name,role) VALUES (?,?,?,?)');
   const c = Number(add.run('ci', h, '쌤', 'coach').lastInsertRowid); add.run('mi', h, '매', 'manager');
@@ -253,7 +254,7 @@ test('미수금 금액: 일부 입금, 전부 입금, 잘못된 금액 / 입금 
   l = (await x.req('/api/lessons')).d; assert.equal(l.income[0].sum, 900000);
   assert.equal((await x.req('/api/lessons/' + s.id, 'PUT', { ...base, paid: false, owed: 20000 })).d.term.owed, 20000);
   assert.ok(!('owed' in (await x.req('/api/s/' + s.token)).d));
-  for (const u of ['ci', 'mi']) { await x.req('/api/login', 'POST', { username: u, password: 'coach-pass-1' }); assert.ok(!('income' in (await x.req('/api/lessons')).d), u); }
+  for (const [u, sees] of [['ci', false], ['mi', true]]) { await x.req('/api/login', 'POST', { username: u, password: 'coach-pass-1' }); assert.equal('income' in (await x.req('/api/lessons')).d, sees, u); }
 });
 test('예전 DB: 미수금 칸이 생길 때 입금 여부대로 채워진다', (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lesson-')), f = path.join(dir, 'o.db'); t.after(() => fs.rmSync(dir, { recursive: true }));
@@ -283,7 +284,7 @@ test('로그인: 없으면 401, 5번 틀리면 잠금, 비밀번호 바꾸면 �
   assert.equal((await x.req('/api/login', 'POST', { username: 'admin', password: 'long-enough-1' })).status, 429);
   assert.equal((await x.req('/api/login', 'POST', { username: 'admin', password: 'long-enough-1' }, { 'x-real-ip': '9.9.9.9' })).status, 200);
 });
-test('직원 계정: 임시 비밀번호는 바꾸기 전엔 막힘, 계좌는 대표만, 기록에 이름', async (t) => {
+test('직원 계정: 임시 비밀번호는 바꾸기 전엔 막힘, 대표와 같은 권한, 기록에 이름', async (t) => {
   const x = await setup(t);
   x.db.prepare("INSERT INTO users (username,password,name,role,must_change) VALUES ('miga',?,'미가','manager',1)").run(require('../db').hashPassword('temp-pass-1'));
   assert.equal((await x.req('/api/login', 'POST', { username: 'miga', password: 'temp-pass-1' })).d.must_change, true);
@@ -292,7 +293,8 @@ test('직원 계정: 임시 비밀번호는 바꾸기 전엔 막힘, 계좌는 �
   assert.equal((await x.req('/api/password', 'POST', { next: 'my-own-pass' })).d.must_change, false);
   const s = (await x.req('/api/lessons', 'POST', base)).d;
   assert.equal((await x.req('/api/lessons/' + s.id)).d.log[0].actor, '미가');
-  assert.equal((await x.req('/api/bank', 'PUT', { bank_name: 'x' })).d.error, 'boss_only');
+  assert.equal((await x.req('/api/bank', 'PUT', { bank_name: 'x' })).d.bank_name, 'x');
+  const me = (await x.req('/api/me')).d; assert.deepEqual([me.name, me.boss, me.can_bank], ['미가', true, true]);
 });
 test('선생님 계정: 본인 레슨생·입금·계좌만, 남의 것은 없는 것처럼', async (t) => {
   const x = await setup(t); await x.login();
