@@ -259,6 +259,19 @@ main {
 .date-chip span { display: block; font-size: 10.5px; color: var(--muted); letter-spacing: .06em; }
 .date-chip.today b { color: var(--gold); }
 
+/* 참석 규칙 안내 (홈·일정 맨 위) */
+.rule-banner { margin: 0 0 11px; padding: 12px 14px; border: 1px solid #ecdcb0; border-left: 4px solid var(--gold); border-radius: var(--radius); background: var(--gold-tint); }
+.rule-banner b, .rule-banner span, .rule-banner small { display: block; line-height: 1.45; }
+.rule-banner b { font-size: 14px; color: var(--court-dark); }
+.rule-banner span { margin-top: 4px; font-size: 13px; color: var(--ink-soft); }
+.rule-banner small { margin-top: 4px; font-size: 12px; color: var(--muted); }
+.rsvp-note { margin-top: 7px; font-size: 12.5px; color: var(--muted); }
+.rsvp.shut button { cursor: default; }
+.rsvp.shut button:not(.on) { opacity: .45; }
+.roster-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--hair); }
+.roster-row b { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.roster-row select { padding: 6px 8px; border: 1px solid var(--hair); border-radius: 9px; background: #fff; font-size: 13px; }
+
 /* 참석 버튼 3개 */
 .rsvp { display: flex; gap: 7px; margin-top: 12px; }
 .rsvp button {

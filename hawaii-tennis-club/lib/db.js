@@ -390,6 +390,23 @@ function migrate(db) {
     );
     CREATE INDEX IF NOT EXISTS idx_expense_spent ON expense(spent_at);
 
+    -- 노쇼 벌금 — 참석(yes)이라 하고 안 온 사람. 한 일정에 한 사람 한 줄, paid_at 이 NULL 이면 미납.
+    -- 제목·날짜를 따로 남겨 일정을 지워도 낸 기록은 남는다. 월회비 정산(due)과는 섞지 않는다
+    CREATE TABLE IF NOT EXISTS no_show (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      event_id    INTEGER REFERENCES event(id) ON DELETE SET NULL,
+      member_id   INTEGER NOT NULL REFERENCES member(id) ON DELETE CASCADE,
+      event_title TEXT NOT NULL,
+      event_date  TEXT NOT NULL,
+      amount      INTEGER NOT NULL CHECK (amount > 0),
+      paid_at     TEXT,
+      method      TEXT CHECK (method IN ('cash','transfer','qpay')),
+      note        TEXT,
+      marked_by   INTEGER REFERENCES member(id) ON DELETE SET NULL,
+      created_at  TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+      UNIQUE (event_id, member_id)
+    );
+
     -- 사진첩 — 홈 화면에 최근 사진, 누르면 전체. 회원 누구나 올리고, 지우기는 올린 사람·운영진.
     CREATE TABLE IF NOT EXISTS gallery_photo (
       id         INTEGER PRIMARY KEY AUTOINCREMENT,

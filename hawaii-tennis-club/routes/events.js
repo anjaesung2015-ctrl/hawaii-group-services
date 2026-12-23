@@ -1,5 +1,6 @@
 const express = require('express');
 const { today, EVENT_KINDS, ANSWERS } = require('../lib/db');
+const { ruleFor, ruleFrom, NO_SHOW_FINE } = require('../lib/rsvp-rule');
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
@@ -52,7 +53,13 @@ function eventRoutes(db, auth, notify, tr) {
                                FROM rsvp r JOIN member m ON m.id = r.member_id
                                WHERE r.event_id=? ORDER BY r.answer, m.name`).all(e.id);
     const roster = { yes: [], no: [], maybe: [] };
-    for (const p of people) roster[p.answer].push({ id: p.id, name: p.name, level: p.level });
+    // 노쇼 표시는 운영진에게만 보낸다 (본인은 회비 화면에서 본다)
+    const staff = req.me.role === 'admin' || !!req.me.is_owner;
+    const absent = new Map(staff ? db.prepare('SELECT member_id, paid_at FROM no_show WHERE event_id=?').all(e.id).map(n => [n.member_id, n]) : []);
+    for (const p of people) {
+      const n = absent.get(p.id);
+      roster[p.answer].push({ id: p.id, name: p.name, level: p.level, ...(n ? { no_show: n.paid_at ? 'paid' : 'unpaid' } : {}) });
+    }
     const one = withCounts(db, e, req.me.id);
     if (tr && req.query.lang) await tr.attach([one], ['title', 'memo'], String(req.query.lang));
     res.json({ ...one, roster });
@@ -140,7 +147,11 @@ function eventRoutes(db, auth, notify, tr) {
   });
 
   router.delete('/:id', auth.requireAdmin, (req, res) => {
-    const r = db.prepare('DELETE FROM event WHERE id=?').run(req.params.id);
+    // 안 낸 노쇼 벌금은 일정과 함께 지우고, 낸 기록은 남긴다
+    const r = db.transaction(() => {
+      db.prepare('DELETE FROM no_show WHERE event_id=? AND paid_at IS NULL').run(req.params.id);
+      return db.prepare('DELETE FROM event WHERE id=?').run(req.params.id);
+    })();
     if (!r.changes) return res.status(404).json({ error: 'not_found' });
     res.json({ ok: true });
   });
@@ -150,13 +161,58 @@ function eventRoutes(db, auth, notify, tr) {
     if (db.prepare('SELECT kind FROM event WHERE id=?').pluck().get(req.params.id) === 'court') return res.status(400).json({ error: 'no_rsvp' });
     const answer = String(req.body?.answer || '');
     if (!ANSWERS.includes(answer)) return res.status(400).json({ error: 'bad_answer' });
-    const e = db.prepare('SELECT id FROM event WHERE id=?').get(req.params.id);
+    const e = db.prepare('SELECT * FROM event WHERE id=?').get(req.params.id);
     if (!e) return res.status(404).json({ error: 'not_found' });
-    db.prepare(`INSERT INTO rsvp (event_id, member_id, answer) VALUES (?,?,?)
-                ON CONFLICT(event_id, member_id) DO UPDATE
-                SET answer=excluded.answer, updated_at=datetime('now','localtime')`)
-      .run(e.id, req.me.id, answer);
+    // 이틀 전까지만 바꿀 수 있다 (lib/rsvp-rule.js). 마감 뒤 첫 답은 받고, 지난 일정은 안 받는다
+    const mine = answerOf(e.id, req.me.id);
+    if (mine !== answer) {
+      const rule = ruleFor(e, ruleFrom(db));
+      if (rule.over || (rule.locked && mine) || noShowOf(e.id, req.me.id)) return res.status(409).json({ error: 'rsvp_locked' });
+    }
+    saveAnswer(e.id, req.me.id, answer);
     res.json({ ok: true, ...counts(db, e.id), my_answer: answer });
+  });
+
+  const answerOf = (eventId, memberId) => db.prepare('SELECT answer FROM rsvp WHERE event_id=? AND member_id=?').pluck().get(eventId, memberId);
+  const noShowOf = (eventId, memberId) => db.prepare('SELECT * FROM no_show WHERE event_id=? AND member_id=?').get(eventId, memberId);
+  const saveAnswer = (eventId, memberId, answer) => db.prepare(`INSERT INTO rsvp (event_id, member_id, answer) VALUES (?,?,?)
+                ON CONFLICT(event_id, member_id) DO UPDATE
+                SET answer=excluded.answer, updated_at=datetime('now','localtime')`).run(eventId, memberId, answer);
+
+  // 운영진이 회원 대신 답을 바꾼다 — 마감 뒤에도 된다
+  router.put('/:id/rsvp/:memberId', auth.requireAdmin, (req, res) => {
+    const answer = String(req.body?.answer || '');
+    if (!ANSWERS.includes(answer)) return res.status(400).json({ error: 'bad_answer' });
+    const e = db.prepare('SELECT * FROM event WHERE id=?').get(req.params.id);
+    const m = db.prepare("SELECT id FROM member WHERE id=? AND program='club'").get(req.params.memberId);
+    if (!e || !m) return res.status(404).json({ error: 'not_found' });
+    if (e.kind === 'court') return res.status(400).json({ error: 'no_rsvp' });
+    // 벌금이 걸린 채로 '불참'이 되면 앞뒤가 안 맞는다 — 노쇼부터 취소하게 한다
+    if (answer !== 'yes' && noShowOf(e.id, m.id)) return res.status(409).json({ error: 'has_no_show' });
+    saveAnswer(e.id, m.id, answer);
+    res.json({ ok: true, ...counts(db, e.id) });
+  });
+
+  // 노쇼 표시·취소 (운영진) — 참석이라 답한 사람만, 일정이 시작된 뒤부터. 이미 낸 벌금은 취소할 수 없다
+  router.put('/:id/no-show/:memberId', auth.requireAdmin, (req, res) => {
+    const e = db.prepare('SELECT * FROM event WHERE id=?').get(req.params.id);
+    if (!e) return res.status(404).json({ error: 'not_found' });
+    const memberId = Number(req.params.memberId);
+    const had = noShowOf(e.id, memberId);
+    if (req.body?.on === false) {
+      if (had?.paid_at) return res.status(409).json({ error: 'fine_paid' });
+      if (had) db.prepare('DELETE FROM no_show WHERE id=?').run(had.id);
+      return res.json({ ok: true, no_show: false });
+    }
+    const rule = ruleFor(e, ruleFrom(db));
+    if (!rule.applies) return res.status(400).json({ error: 'rule_not_applied' });
+    if (!rule.started) return res.status(400).json({ error: 'not_started' });
+    if (answerOf(e.id, memberId) !== 'yes') return res.status(400).json({ error: 'not_attending' });
+    if (!had) {
+      db.prepare('INSERT INTO no_show (event_id, member_id, event_title, event_date, amount, marked_by) VALUES (?,?,?,?,?,?)')
+        .run(e.id, memberId, e.title, e.event_date, NO_SHOW_FINE, req.me.id);
+    }
+    res.json({ ok: true, no_show: true });
   });
 
   return router;
@@ -204,7 +260,11 @@ function counts(db, eventId) {
 
 function withCounts(db, e, myId) {
   const my = db.prepare('SELECT answer FROM rsvp WHERE event_id=? AND member_id=?').get(e.id, myId);
-  return { ...e, ...counts(db, e.id), my_answer: my?.answer || null };
+  const r = ruleFor(e, ruleFrom(db));
+  return {
+    ...e, ...counts(db, e.id), my_answer: my?.answer || null,
+    rsvp_rule: r.applies, rsvp_deadline: r.applies ? r.deadline : null, rsvp_locked: r.locked, started: r.started,
+  };
 }
 
 module.exports.expand = expand;   // 선수반 반복 등록(routes/elite-sessions.js)도 같은 날짜 계산을 쓴다

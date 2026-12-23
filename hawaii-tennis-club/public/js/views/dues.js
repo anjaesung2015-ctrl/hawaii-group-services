@@ -1,6 +1,6 @@
 // 회비 — 관리자·회비 담당은 월별 현황표에서 체크, 회원은 본인 내역만.
 import { api, esc, toast, openModal, thisMonth, shiftMonth, $$ } from '../ui.js';
-import { t, fmtMonth, fmtMoney, methodLabel } from '../i18n.js';
+import { t, fmtDate, fmtMonth, fmtMoney, methodLabel } from '../i18n.js';
 
 // 서버 auth.canDues 와 같은 기준 — 운영진(오너 포함) 또는 오너가 정한 회비 담당
 // 월회비 면제 이유 → 현황표 글자 (서버 routes/dues.js grid 의 reason)
@@ -12,7 +12,7 @@ export async function renderDues(el, state) {
   if (!canDues(state.me)) return renderMyDues(el, state);
 
   const month = state.duesMonth || thisMonth();
-  const [g, donations] = await Promise.all([api(`/dues/grid?month=${month}`), api(`/dues/donations?month=${month}`)]);
+  const [g, donations, fines] = await Promise.all([api(`/dues/grid?month=${month}`), api(`/dues/donations?month=${month}`), api(`/dues/penalties?month=${month}`)]);
   const st = g.settlement;
   const cur = g.currency;
 
@@ -74,6 +74,7 @@ export async function renderDues(el, state) {
     </div>
 
     ${unpaidBlock(g, cur)}
+    ${fineBlock(fines, cur)}
     ${donationBlock(donations, cur)}
     <div class="hint">${esc(t('joiningLabel'))}: ${fmtMoney(g.joining_fee)}${cur} · ${esc(t('joinMonthHint', { full: fmtMoney(g.monthly_fee) + cur, half: fmtMoney(Math.round(g.monthly_fee / 2)) + cur }))} · ${esc(t('settings'))} → ${esc(t('monthlyFee'))}</div>`;
 
@@ -92,6 +93,10 @@ export async function renderDues(el, state) {
   });
 
   const refresh = () => renderDues(el, state);
+  $$('[data-fine]', el).forEach(b => b.onclick = () => {
+    const f = fines.find(x => x.id === Number(b.dataset.fine));
+    payModal({ fine: f, name: f.name, month: f.event_date.slice(0, 7), paid: !!f.paid_at }, refresh);
+  });
   const rb = el.querySelector('[data-remind]');
   if (rb) rb.onclick = () => remindUnpaid(month, rb);
   const addBtn = el.querySelector('[data-don-add]');
@@ -119,6 +124,21 @@ function unpaidBlock(g, cur) {
       </div>`).join('')}
     </div>`;
 }
+
+// 노쇼 벌금 — 안 낸 것 전부 + 이 달에 낸 것. 줄을 누르면 납부 체크
+function fineBlock(list, cur) {
+  if (!list.length) return '';
+  return `
+    <div class="section-head"><h2>${esc(t('noShowFines'))} · ${list.length}</h2></div>
+    <div class="card">
+      ${list.map(f => `<div class="member-row" data-fine="${f.id}" style="cursor:pointer">
+        <div class="avatar">⚠️</div>
+        <div class="who"><b>${esc(f.name)}</b><small>${fineLine(f)}</small></div>
+        <span class="pill ${f.paid_at ? '' : 'danger'}">${fmtMoney(f.amount)}${cur}</span>
+      </div>`).join('')}
+    </div>`;
+}
+const fineLine = (f) => `${esc(fmtDate(f.event_date))} · ${esc(f.event_title)} · ${esc(f.paid_at ? `${t('paid')} ${f.paid_at}` : t('unpaid'))}`;
 
 // 찬조금 — 그 달(받은 날 기준) 목록과 추가 버튼
 function donationBlock(list, cur) {
@@ -183,9 +203,12 @@ function donationModal({ rows, month, d = null }, refresh) {
 }
 
 // 납부 기록 — 날짜와 방법을 남긴다
-function payModal({ member_id, name, month, kind, paid = false }, refresh) {
+// fine 을 주면 노쇼 벌금 한 줄을 체크한다
+function payModal({ member_id, name, month, kind, paid = false, fine = null }, refresh) {
+  const put = (body) => (fine ? api(`/dues/penalties/${fine.id}`, { method: 'PUT', body })
+    : api('/dues/mark', { method: 'PUT', body: { member_id, kind, period: month, ...body } }));
   openModal({
-    title: `${name} · ${fmtMonth(month)}`,
+    title: `${name} · ${fine ? t('noShow') : fmtMonth(month)}`,
     fields: [
       { name: 'paid_at', label: t('paidAt'), type: 'date', value: new Date().toISOString().slice(0, 10) },
       { name: 'method', label: t('method'), type: 'select', value: 'cash',
@@ -195,7 +218,7 @@ function payModal({ member_id, name, month, kind, paid = false }, refresh) {
     extra: paid ? `<button type="button" class="btn btn-danger" style="width:100%;margin-top:4px" data-unpay>${esc(t('markUnpaid'))}</button>` : '',
     saveLabel: t('markPaid'),
     onSave: async (v) => {
-      await api('/dues/mark', { method: 'PUT', body: { member_id, kind, period: month, paid: true, ...v } });
+      await put({ paid: true, ...v });
       toast(t('saved'));
       refresh();
     },
@@ -203,7 +226,7 @@ function payModal({ member_id, name, month, kind, paid = false }, refresh) {
 
   const btn = document.querySelector('[data-unpay]');
   if (btn) btn.onclick = async () => {
-    await api('/dues/mark', { method: 'PUT', body: { member_id, kind, period: month, paid: false } });
+    await put({ paid: false });
     document.querySelector('#modalRoot').innerHTML = '';
     toast(t('saved'));
     refresh();
@@ -212,9 +235,9 @@ function payModal({ member_id, name, month, kind, paid = false }, refresh) {
 
 // 회원 화면 — 본인 내역만
 export async function renderMyDues(el, state) {
-  const rows = await api('/dues/me');
+  const [rows, fines] = await Promise.all([api('/dues/me'), api('/dues/penalties/me')]);
   const cur = state.settings.currency;
-  const unpaid = rows.filter(r => !r.paid_at);
+  const unpaid = [...rows, ...fines].filter(r => !r.paid_at);
 
   el.innerHTML = `
     ${bankCard(state.settings, t('duesPayHead'))}
@@ -222,6 +245,10 @@ export async function renderMyDues(el, state) {
       <div class="stat"><b>${fmtMoney(state.settings.monthly_fee)}</b><span>${esc(t('monthlyFee'))} ${cur}</span></div>
       <div class="stat ${unpaid.length ? 'warn' : ''}"><b>${unpaid.length}</b><span>${esc(t('unpaid'))}</span></div>
     </div>
+    ${fines.length ? `<div class="section-head"><h2>${esc(t('noShowFines'))}</h2></div>
+    <div class="card">${fines.map(f => `
+      <div class="member-row"><div class="who"><b>${esc(t('noShow'))}</b><small>${fineLine(f)}</small></div>
+        <span class="pill ${f.paid_at ? '' : 'danger'}">${fmtMoney(f.amount)}${cur}</span></div>`).join('')}</div>` : ''}
     <div class="section-head"><h2>${esc(t('myDues'))}</h2></div>
     ${rows.length ? `<div class="card">${rows.map(r => `
       <div class="member-row">

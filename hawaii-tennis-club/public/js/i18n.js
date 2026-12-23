@@ -32,6 +32,12 @@ export const DICT = {
     yes: 'Going', no: 'Not going', maybe: 'Maybe',
     attendCount: '{n} going', roster: 'Who is coming', noAnswerYet: 'No answers yet', myAnswer: 'My answer',
 
+    rsvpUntil: 'You can change until {date}', rsvpClosed: 'Changes closed. Please ask an officer.',
+    rsvpLast: 'Changes are closed. You can answer once, but not change it.',
+    rsvpLateConfirm: 'You cannot cancel after this. No-show fine: 10,000₮. Going?',
+    noShow: 'No-show', noShowOn: 'No-show ✓', noShowPaid: 'Fine paid', noShowConfirm: '{name}: mark as no-show and add a 10,000₮ fine?', noShowUndo: '{name}: cancel the no-show and the fine?',
+    noShowFines: 'No-show fines', noShowFirst: 'Cancel the no-show first', finePaidAlready: 'This fine is already paid. Mark it as unpaid in Dues first.', notStarted: 'The event has not started yet',
+
     dues: 'Dues', monthlyFee: 'Monthly dues', joiningFee: 'Joining fee',
     paid: 'Paid', unpaid: 'Unpaid', paidAt: 'Paid on', method: 'How',
     cash: 'Cash', transfer: 'Bank transfer', qpay: 'QPay',

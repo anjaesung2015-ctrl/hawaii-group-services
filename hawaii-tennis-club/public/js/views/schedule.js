@@ -1,5 +1,5 @@
 // 일정 — 관리자가 등록하고 회원은 참석/불참/미정을 고른다.
-import { api, esc, toast, openModal, today, origText, origHtml, $$ } from '../ui.js';
+import { api, esc, toast, openModal, today, origText, origHtml, errText, $$ } from '../ui.js';
 import { t, fmtDate, kindLabel } from '../i18n.js';
 import { weekdaysFromText, nextDateFor } from '../weekdays.js';
 
@@ -8,6 +8,15 @@ const KINDS = ['regular', 'court', 'event', 'tournament'];
 // 월례대회는 노란색 — 종류를 Club Night 로 적었어도 제목에 대회 말이 있으면 대회 색으로 (2026-11-12 사장님). 홈 작은 캘린더가 쓴다
 const TOURNEY = /월례대회|대회|tournament|тэмцээн|temtseen/i;
 export const calKind = (e) => (e.kind === 'court' ? 'court' : e.kind === 'tournament' || TOURNEY.test(`${e.title || ''} ${e.title_tr || ''}`) ? 'tournament' : e.kind);
+
+// 참석 규칙 안내 — 홈·일정 맨 위에 늘 보인다 (2026-12-23 사장님). 규칙 자체는 서버 lib/rsvp-rule.js
+const RULE_START = '2026-12-30';
+export const ruleBanner = () => `
+  <div class="rule-banner">
+    <b>⚠️ 참석 변경은 이틀 전까지 가능합니다. 노쇼 벌금 10,000₮</b>
+    <span>Ирцийн хариугаа 2 хоногийн өмнөх өдрийг дуустал өөрчилж болно. Ирнэ гээд ирээгүй бол торгууль 10,000₮</span>
+    ${today() <= RULE_START ? '<small>12/30 모임부터 적용 · 12/30-ны уулзалтаас эхэлнэ</small>' : ''}
+  </div>`;
 
 export async function renderSchedule(el, state) {
   // 캘린더는 홈 화면에만 (2026-11-16 사장님 "스케줄의 캘린더는 없애줘")
@@ -26,6 +35,7 @@ export async function renderSchedule(el, state) {
   const list = await api(`/events?lang=en${past ? '&past=1' : ''}`);
 
   el.innerHTML = `
+    ${ruleBanner()}
     ${segs}
     ${state.me.role === 'admin' ? `<div class="fab-row"><button class="btn btn-primary" style="width:100%" data-new>+ ${esc(t('newEvent'))}</button></div>` : ''}
     <div data-list>${list.length ? list.map(e => eventCard(e, { rsvp: !past })).join('') : `<div class="empty">${esc(t('noEvents'))}</div>`}</div>`;
@@ -69,11 +79,24 @@ export function eventCard(e, { rsvp = true } = {}) {
     </div>`;
 }
 
-const rsvpRow = (e) => `
-  <div class="rsvp" data-rsvp="${e.id}">
+// 마감 뒤: 이미 답했으면 잠그고, 아직이면 한 번은 누를 수 있다 (data-late → 참석 누를 때 되묻기)
+function rsvpRow(e) {
+  const shut = e.rsvp_locked && !!e.my_answer;
+  const note = !e.rsvp_rule ? '' : shut ? `🔒 ${t('rsvpClosed')}` : e.rsvp_locked ? t('rsvpLast') : t('rsvpUntil', { date: fmtDate(e.rsvp_deadline) });
+  return `
+  <div class="rsvp${shut ? ' shut' : ''}" data-rsvp="${e.id}"${e.rsvp_locked && !shut ? ' data-late' : ''}>
     ${['yes', 'maybe', 'no'].map(a =>
-      `<button class="${a}${e.my_answer === a ? ' on' : ''}" data-answer="${a}">${esc(t(a))}</button>`).join('')}
-  </div>`;
+      `<button type="button" class="${a}${e.my_answer === a ? ' on' : ''}" data-answer="${a}"${shut ? ' disabled' : ''}>${esc(t(a))}</button>`).join('')}
+  </div>
+  ${note ? `<div class="rsvp-note">${esc(note)}</div>` : ''}`;
+}
+
+// 참석 버튼 하나를 저장한다. 되묻기에서 그만두면 false
+async function sendAnswer(id, b) {
+  if (b.dataset.answer === 'yes' && 'late' in b.closest('[data-rsvp]').dataset && !confirm(t('rsvpLateConfirm'))) return false;
+  await api(`/events/${id}/rsvp`, { method: 'PUT', body: { answer: b.dataset.answer } });
+  return true;
+}
 
 // 카드 탭 → 상세, 참석 버튼 탭 → 바로 저장
 export function bindEventCards(el, state, refresh) {
@@ -81,10 +104,10 @@ export function bindEventCards(el, state, refresh) {
     ev.stopPropagation();
     const id = b.closest('[data-rsvp]').dataset.rsvp;
     try {
-      await api(`/events/${id}/rsvp`, { method: 'PUT', body: { answer: b.dataset.answer } });
+      if (!await sendAnswer(id, b)) return;
       toast(t('saved'));
       refresh();
-    } catch (e) { toast(t('failed'), true); }
+    } catch (e) { toast(errText(e), true); }
   });
   $$('[data-event]', el).forEach(c => c.onclick = () => openEvent(c.dataset.event, state, refresh));
   // 운영진은 카드에서 바로 수정 (상세 창 맨 아래까지 안 내려가도 되게 — 2026-11-23 사장님)
@@ -108,9 +131,16 @@ export function bindEventCards(el, state, refresh) {
 // 상세 — 참석 명단까지
 export async function openEvent(id, state, refresh) {
   const e = await api(`/events/${id}?lang=en`);
+  const staff = (state.me.role === 'admin' || !!state.me.is_owner) && e.rsvp_rule;
   const group = (key) => {
     const people = e.roster[key];
     if (!people.length) return '';
+    // 운영진 — 이름마다 답 바꾸기(마감 뒤에도), 시작한 뒤 참석자에게는 No-show 버튼
+    if (staff) return `<div class="roster-group"><div>${esc(t(key))} · ${people.length}</div>
+      ${people.map(p => `<div class="roster-row"><b>${esc(p.name)}</b>
+        ${key === 'yes' && (e.started || p.no_show) ? `<button type="button" class="btn btn-sm${p.no_show ? ' btn-danger' : ''}" data-noshow="${p.id}" data-on="${p.no_show ? 1 : ''}" data-name="${esc(p.name)}"${p.no_show === 'paid' ? ' disabled' : ''}>${esc(t(p.no_show === 'paid' ? 'noShowPaid' : p.no_show ? 'noShowOn' : 'noShow'))}</button>` : ''}
+        <select data-change="${p.id}" aria-label="${esc(p.name)}"${p.no_show ? ' disabled' : ''}>${['yes', 'maybe', 'no'].map(a => `<option value="${a}"${a === key ? ' selected' : ''}>${esc(t(a))}</option>`).join('')}</select>
+      </div>`).join('')}</div>`;
     return `<div class="roster-group"><div>${esc(t(key))} · ${people.length}</div>
       <div class="names">${people.map(p => `<span class="name-chip">${esc(p.name)}</span>`).join('')}</div></div>`;
   };
@@ -134,11 +164,23 @@ export async function openEvent(id, state, refresh) {
 
   $$('[data-rsvp] button', m.form).forEach(b => b.onclick = async () => {
     try {
-      await api(`/events/${id}/rsvp`, { method: 'PUT', body: { answer: b.dataset.answer } });
+      if (!await sendAnswer(id, b)) return;
       m.close();
       toast(t('saved'));
       refresh();
-    } catch (err) { toast(t('failed'), true); }
+    } catch (err) { toast(errText(err), true); }
+  });
+  // 운영진 명단 — 바꾼 뒤 창을 새로 그린다
+  const redo = async (fn) => {
+    try { await fn(); toast(t('saved')); refresh(); } catch (err) { toast(errText(err), true); }
+    openEvent(id, state, refresh);
+  };
+  $$('[data-change]', m.form).forEach(s => s.onchange = () =>
+    redo(() => api(`/events/${id}/rsvp/${s.dataset.change}`, { method: 'PUT', body: { answer: s.value } })));
+  $$('[data-noshow]', m.form).forEach(b => b.onclick = () => {
+    const on = !b.dataset.on;
+    if (!confirm(t(on ? 'noShowConfirm' : 'noShowUndo', { name: b.dataset.name }))) return;
+    redo(() => api(`/events/${id}/no-show/${b.dataset.noshow}`, { method: 'PUT', body: { on } }));
   });
   const edit = m.form.querySelector('[data-edit]');
   if (edit) edit.onclick = () => { m.close(); eventForm(e, state, refresh); };

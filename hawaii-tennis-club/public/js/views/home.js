@@ -8,7 +8,7 @@ import { openPost, postForm } from './board.js';
 import { galleryViewer, uploadForm, fmtDur } from './gallery.js';
 import { noticeForm } from './notices.js';
 import { resultForm, canResults } from './results.js';
-import { calKind, eventCard, bindEventCards, eventForm } from './schedule.js';
+import { calKind, eventCard, bindEventCards, eventForm, ruleBanner } from './schedule.js';
 
 const KINDS = [['all', 'filterAll'], ['post', 'tabBoard'], ['photo', 'galleryTitle'], ['notice', 'tabNotices'], ['result', 'feedAwards']];
 const BADGE = { notice: '📣', result: '🏆', photo: '📷', video: '🎬' };
@@ -26,6 +26,7 @@ export async function renderHome(el, state) {
   const again = () => renderHome(el, state);
 
   el.innerHTML = `
+    ${ruleBanner()}
     ${join.count ? `
       <div class="card tap" data-go-members style="border-color:#ecdcb0;background:var(--gold-tint)">
         <div class="card-row">

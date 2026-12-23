@@ -186,6 +186,31 @@ module.exports = function dueRoutes(db, auth, notify) {
     res.json({ ok: true });
   });
 
+  // 노쇼 벌금 — 월회비·정산과 섞지 않고 따로 보여준다. 표시는 일정 명단에서(routes/events.js), 납부 체크는 여기서
+  router.get('/penalties/me', (req, res) => {
+    res.json(db.prepare('SELECT id, event_title, event_date, amount, paid_at, method FROM no_show WHERE member_id=? ORDER BY event_date DESC, id DESC').all(req.me.id));
+  });
+
+  // 안 낸 벌금 전부 + 그 달에 낸 벌금
+  router.get('/penalties', auth.requireDues, (req, res) => {
+    const month = PERIOD.test(req.query.month || '') ? req.query.month : thisMonth();
+    res.json(db.prepare(`SELECT n.id, n.member_id, m.name, n.event_title, n.event_date, n.amount, n.paid_at, n.method, n.note
+                         FROM no_show n JOIN member m ON m.id = n.member_id
+                         WHERE n.paid_at IS NULL OR n.paid_at LIKE ?
+                         ORDER BY n.paid_at IS NOT NULL, n.event_date DESC, m.name`).all(`${month}%`));
+  });
+
+  router.put('/penalties/:id', auth.requireDues, (req, res) => {
+    const b = req.body || {};
+    const paid = !!b.paid;
+    const r = db.prepare('UPDATE no_show SET paid_at=?, method=?, note=COALESCE(?, note) WHERE id=?').run(
+      paid ? (DATE.test(b.paid_at || '') ? b.paid_at : today()) : null,
+      paid ? (METHODS.includes(b.method) ? b.method : 'cash') : null,
+      String(b.note || '').trim().slice(0, 300) || null, Number(req.params.id));
+    if (!r.changes) return res.status(404).json({ error: 'not_found' });
+    res.json({ ok: true });
+  });
+
   // 이번 달 미납자만 (관리자·회비 담당) — 홈 화면에서 한눈에 보려고
   router.get('/unpaid', auth.requireDues, (req, res) => {
     const month = PERIOD.test(req.query.month || '') ? req.query.month : thisMonth();
