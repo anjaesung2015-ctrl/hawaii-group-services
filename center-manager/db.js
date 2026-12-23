@@ -70,6 +70,10 @@ function openDb(file = process.env.CENTER_DB || path.join(__dirname, 'center.db'
     CREATE INDEX IF NOT EXISTS idx_lesson_log_student ON lesson_log(student_id, id);
     CREATE TABLE IF NOT EXISTS lesson_settings (k TEXT PRIMARY KEY, v TEXT NOT NULL);
   `);
+  // must_change=1: 임시 비밀번호 → 새 비밀번호를 정하기 전에는 아무것도 못 본다
+  if (!db.pragma('table_info(users)').some((c) => c.name === 'must_change')) {
+    db.exec('ALTER TABLE users ADD COLUMN must_change INTEGER NOT NULL DEFAULT 0');
+  }
   // from_prior=1: 등록할 때 적은 "이미 진행한 횟수" 중 하나에 날짜만 채운 것 (횟수는 그대로)
   if (!db.pragma('table_info(lesson_attendance)').some((c) => c.name === 'from_prior')) {
     db.exec('ALTER TABLE lesson_attendance ADD COLUMN from_prior INTEGER NOT NULL DEFAULT 0');

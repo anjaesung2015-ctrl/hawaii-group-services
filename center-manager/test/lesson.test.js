@@ -125,6 +125,17 @@ test('로그인: 없으면 401, 5번 틀리면 잠금, 비밀번호 바꾸면 �
   assert.equal((await x.req('/api/login', 'POST', { username: 'admin', password: 'long-enough-1' })).status, 429);
   assert.equal((await x.req('/api/login', 'POST', { username: 'admin', password: 'long-enough-1' }, { 'x-real-ip': '9.9.9.9' })).status, 200);
 });
+test('직원 계정: 임시 비밀번호는 바꾸기 전엔 막힘, 계좌는 대표만, 기록에 이름', async (t) => {
+  const x = await setup(t);
+  x.db.prepare("INSERT INTO users (username,password,name,role,must_change) VALUES ('miga',?,'미가','manager',1)").run(require('../db').hashPassword('temp-pass-1'));
+  assert.equal((await x.req('/api/login', 'POST', { username: 'miga', password: 'temp-pass-1' })).d.must_change, true);
+  assert.equal((await x.req('/api/lessons')).d.error, 'must_change');
+  assert.equal((await x.req('/api/lessons', 'POST', base)).status, 403);
+  assert.equal((await x.req('/api/password', 'POST', { current: 'temp-pass-1', next: 'my-own-pass' })).d.must_change, false);
+  const s = (await x.req('/api/lessons', 'POST', base)).d;
+  assert.equal((await x.req('/api/lessons/' + s.id)).d.log[0].actor, '미가');
+  assert.equal((await x.req('/api/bank', 'PUT', { bank_name: 'x' })).d.error, 'boss_only');
+});
 test('다른 사이트의 폼 요청 거절, 한국어/몽골어 문구가 빠짐없이 짝', async (t) => {
   const x = await setup(t);
   assert.equal((await fetch(x.url + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'a=1' })).status, 415);

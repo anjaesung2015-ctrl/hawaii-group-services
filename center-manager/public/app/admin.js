@@ -42,6 +42,7 @@ function drawList() {
 }
 function render() {
   if (!me) return renderLogin();
+  if (me.must_change) return renderFirstPw();
   const rank = (s) => (s.blocked ? 0 : 1);
   const warn = state.students.filter((s) => !s.hidden && cls(s)).sort((a, b) => rank(a) - rank(b) || a.term.left - b.term.left);
   $('#main').innerHTML = `
@@ -57,7 +58,7 @@ function render() {
     <button data-a="hidden">${t(showHidden ? 'hide_hidden' : 'show_hidden')}</button>
     <h2>${t('bank_edit')}</h2>
     <div class="card bank">${state.bank.bank_account ? `${esc(state.bank.bank_name)}<b>${esc(state.bank.bank_account)}</b>${esc(state.bank.bank_holder)}` : `<span class="dim">${t('none')}</span>`}
-      <div style="margin-top:10px"><button data-a="bank">${t('edit')}</button></div></div>
+      ${me.boss ? `<div style="margin-top:10px"><button data-a="bank">${t('edit')}</button></div>` : ''}</div>
     <div class="row"><button data-a="pw">${t('change_pw')}</button><button data-a="logout">${t('logout')}</button></div>`;
   $('#q').oninput = (e) => { query = e.target.value; drawList(); };
   drawList();
@@ -71,7 +72,20 @@ function renderLogin() {
   $('#login').onsubmit = async (e) => {
     e.preventDefault();
     const f = e.target;
-    try { me = await call('login', 'POST', { username: f.username.value, password: f.password.value }); await refresh(); if (me.weak_password) pwForm(); }
+    try { me = await call('login', 'POST', { username: f.username.value, password: f.password.value }); await enter(); if (me.weak_password) pwForm(); }
+    catch (x) { $('.err', f).textContent = errText(x); }
+  };
+}
+const enter = () => (me.must_change ? render() : refresh());
+function renderFirstPw() {
+  $('#main').innerHTML = `<form class="card" id="first"><h2 style="margin-top:0">${t('change_pw')}</h2><p>${t('first_pw')}</p>
+    <label><span>${t('cur_pw')}</span><input name="current" type="password" autocomplete="current-password" required></label>
+    <label><span>${t('new_pw')}</span><input name="next" type="password" autocomplete="new-password" minlength="8" required></label>
+    <p class="err" role="alert"></p><button class="gold" style="width:100%">${t('save')}</button></form>`;
+  $('#first').onsubmit = async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    try { me = await call('password', 'POST', { current: f.elements.current.value, next: f.elements.next.value }); toast(t('pw_ok')); await refresh(); }
     catch (x) { $('.err', f).textContent = errText(x); }
   };
 }
@@ -217,5 +231,5 @@ $('#main').onclick = async (e) => {
   } catch (x) { fail(x); }
 };
 setupLang(() => { render(); if (dlg.open && redraw) redraw(); });
-(async () => { try { me = await call('me'); await refresh(); } catch (e) { me = null; render(); if (e.code === 'net') toast(t('net')); } })();
-document.addEventListener('visibilitychange', () => { if (!document.hidden && me && !dlg.open) refresh().catch(fail); });
+(async () => { try { me = await call('me'); await enter(); } catch (e) { me = null; render(); if (e.code === 'net') toast(t('net')); } })();
+document.addEventListener('visibilitychange', () => { if (!document.hidden && me && !me.must_change && !dlg.open) refresh().catch(fail); });
