@@ -7,7 +7,7 @@ header{display:flex;justify-content:space-between;align-items:center;max-width:6
 main{max-width:680px;margin:auto;padding:0 16px 60px}
 button,input,select,textarea{font:inherit;color:inherit}
 button{min-height:48px;padding:8px 16px;border:1px solid var(--line);border-radius:12px;background:#22201c;cursor:pointer}
-button:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
 button.gold{background:var(--gold);color:#17120a;border-color:var(--gold);font-weight:800}
 button.danger{color:var(--red);border-color:#6b2f28}
 button:disabled{opacity:.55;cursor:default}
@@ -40,7 +40,7 @@ h2{font-size:21px;color:var(--gold);margin:26px 0 10px}
 .person b{font-size:21px} .person small{display:block;font-size:16px;color:var(--dim)}
 .person .left{float:right;font-weight:800;font-size:21px}
 label{display:block;margin:0 0 12px} label span{display:block;color:var(--dim);font-size:16px}
-input:not([type=checkbox]),textarea{width:100%;min-height:50px;background:#0f0e0d;border:1px solid #5a5142;border-radius:12px;padding:8px 12px;color-scheme:dark}
+input:not([type=checkbox]),textarea,select{width:100%;min-height:50px;background:#0f0e0d;border:1px solid #5a5142;border-radius:12px;padding:8px 12px;color-scheme:dark}
 label.check{display:flex;gap:12px;align-items:center;min-height:48px} label.check span{color:var(--text);font-size:18px}
 input[type=checkbox]{width:28px;height:28px;accent-color:var(--gold)}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
@@ -73,3 +73,7 @@ fieldset{border:0;margin:0;padding:0;min-width:0}
 .person small.note{color:var(--text);margin-top:4px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 /* 미수금 줄에서 이름을 누르면 상세 */
 button.plain{background:none;border:0;padding:0;text-align:left;min-width:0;flex:1}
+/* 선생님별 명단 */
+.teacher{border-top:2px solid var(--gold);margin-top:22px}
+.teacher h2{margin-top:12px;font-size:23px}
+.teacher h3{font-size:18px;color:var(--dim);margin:12px 0 8px}

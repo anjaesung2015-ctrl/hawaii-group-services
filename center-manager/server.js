@@ -24,7 +24,7 @@ function loadSecret() {
   return s;
 }
 
-function createApp({ db = openDb(), clock, secret = loadSecret(), notify = () => {} } = {}) {
+function createApp({ db = openDb(), clock, secret = loadSecret(), notify = () => {}, memberLinks = false } = {}) {
   const app = express();
   const L = createLesson(db, { clock });
   app.disable('x-powered-by');
@@ -62,6 +62,8 @@ function createApp({ db = openDb(), clock, secret = loadSecret(), notify = () =>
     res.sendFile(path.join(PUB, 'student.html'));
   });
   const wrap = (fn) => (req, res, next) => { try { res.json(fn(req, res)); } catch (e) { next(e); } };
+  // 2026-12-23 대표 결정: 선생님들만 본다. 회원 개인 링크는 닫아 둠 (memberLinks=true 로 다시 열 수 있다)
+  if (!memberLinks) app.use('/api/s', (req, res) => res.status(403).json({ error: 'members_off' }));
   app.get('/api/s/:token', wrap((req) => L.publicByToken(req.params.token).data));
   app.post('/api/s/:token/checkin', wrap((req) => {
     const { id } = L.publicByToken(req.params.token);
@@ -78,7 +80,7 @@ function createApp({ db = openDb(), clock, secret = loadSecret(), notify = () =>
     const token = jwt.sign({ id: u.id, v: ver(u) }, secret, { expiresIn: '30d' });
     res.cookie(COOKIE, token, { httpOnly: true, sameSite: 'lax', secure: req.get('x-forwarded-proto') === 'https', path: '/', maxAge: 30 * 864e5 });
   }
-  const me = (u) => ({ name: u.name, username: u.username, boss: u.role === 'admin', can_bank: u.role !== 'manager', must_change: !!u.must_change, weak_password: checkPassword(DEFAULT_PW, u.password) });
+  const me = (u) => ({ name: u.name, username: u.username, boss: u.role === 'admin', can_bank: u.role !== 'manager', member_links: memberLinks, must_change: !!u.must_change, weak_password: checkPassword(DEFAULT_PW, u.password) });
 
   // 선생님 가입 신청: role=pending 으로만 저장. 대표가 승인해야 coach 가 되어 로그인된다
   const joins = new Map();
@@ -148,6 +150,7 @@ function createApp({ db = openDb(), clock, secret = loadSecret(), notify = () =>
   app.use('/api', (req, res, next) => (req.user.must_change ? res.status(403).json({ error: 'must_change' }) : next()));
   const bossOnly = (req, res, next) => (req.user.role === 'admin' ? next() : res.status(403).json({ error: 'boss_only' }));
   app.get('/api/lessons', wrap((req) => ({ ...L.list(scope(req)),
+    teachers: scope(req) ? [] : L.teachers(),
     signups: req.user.role === 'admin' ? db.prepare("SELECT id, username, name, phone FROM users WHERE role='pending' ORDER BY id").all() : [] })));
   app.post('/api/signups/:id/:what(approve|reject)', bossOnly, (req, res) => {   // 신청 중인 사람만 바뀐다
     const id = Number(req.params.id);
@@ -155,9 +158,9 @@ function createApp({ db = openDb(), clock, secret = loadSecret(), notify = () =>
       : db.prepare("DELETE FROM users WHERE id=? AND role='pending'").run(id);
     return r.changes ? res.json({ ok: true }) : res.status(404).json({ error: 'not_found' });
   });
-  app.post('/api/lessons', wrap((req) => L.create(req.body, who(req), scope(req))));
+  app.post('/api/lessons', wrap((req) => L.create(req.body, who(req), scope(req) ?? L.pickOwner(req.body.teacher) ?? null)));
   app.get('/api/lessons/:id', wrap((req) => L.detail(sid(req))));
-  app.put('/api/lessons/:id', wrap((req) => L.update(sid(req), req.body, who(req))));
+  app.put('/api/lessons/:id', wrap((req) => L.update(sid(req), req.body, who(req), scope(req) ? undefined : L.pickOwner(req.body.teacher))));
   app.post('/api/lessons/:id/attend', wrap((req) => L.attend(sid(req), req.body.date, who(req))));
   app.post('/api/lessons/:id/renew', wrap((req) => L.renew(sid(req), req.body, who(req))));
   app.post('/api/lessons/:id/note', wrap((req) => L.setNote(sid(req), req.body.note, who(req))));

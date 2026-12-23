@@ -10,7 +10,7 @@ const eliteTop = (d) => `<div style="color:var(--gold);font-weight:800">${t('eli
 function render() {
   const m = $('#main');
   if (!data) {
-    m.innerHTML = error ? `<div class="notice end">${esc(errText({ code: error }))}</div>${error === 'bad_link' ? '' : `<button class="gold go" id="retry">${t('retry')}</button>`}` : '';
+    m.innerHTML = error ? `<div class="notice end">${esc(errText({ code: error }))}</div>${['bad_link', 'members_off'].includes(error) ? '' : `<button class="gold go" id="retry">${t('retry')}</button>`}` : '';
     if ($('#retry')) $('#retry').onclick = load;
     return;
   }
@@ -41,7 +41,7 @@ function render() {
   if ($('#copy')) $('#copy').onclick = () => copy(b.bank_account);
 }
 async function load() {
-  try { data = await api(URL_S); error = null; } catch (e) { if (!data || e.code === 'bad_link') { data = null; error = e.code; } }
+  try { data = await api(URL_S); error = null; } catch (e) { if (!data || ['bad_link', 'members_off'].includes(e.code)) { data = null; error = e.code; } }
   render();
 }
 async function checkin() {

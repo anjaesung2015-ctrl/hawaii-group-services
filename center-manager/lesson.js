@@ -60,6 +60,7 @@ module.exports = function createLesson(db, { clock = () => new Date() } = {}) {
       teacher: s.owner_id ? q.teacher.get(s.owner_id) || '' : '',
       kind: term.kind,
       note: s.note,
+      owner_id: s.owner_id,
       today_done: !!q.onDay.get(s.id, d),
       blocked,
       waiting: elite && !active && !blocked,   // 선수반 시작일 전
@@ -107,7 +108,8 @@ module.exports = function createLesson(db, { clock = () => new Date() } = {}) {
     return view(getStudent(id));
   });
 
-  const update = db.transaction((id, b, actor) => {
+  // owner: undefined = 담당 그대로, null = 대표, 숫자 = 선생님
+  const update = db.transaction((id, b, actor, owner) => {
     const s = getStudent(id), old = termView(q.term.get(id));
     const name = text(b.name, 60, 'bad_name', true), phone = text(b.phone, 30, 'bad_phone');
     const elite = old.kind === 'elite', t = termInput(b, old.kind);   // 반을 바꾸는 것은 재등록에서만
@@ -121,6 +123,11 @@ module.exports = function createLesson(db, { clock = () => new Date() } = {}) {
     cmp('name', s.name, name); cmp('phone', s.phone, phone);
     for (const k of ['start_date', ...(elite ? ['end_date'] : ['total', 'prior_done']), 'fee']) cmp(k, old[k], t[k]);
     cmp('paid', old.paid ? 'Y' : 'N', t.paid ? 'Y' : 'N');
+    if (owner !== undefined && owner !== s.owner_id) {
+      const who = (o) => (o ? q.teacher.get(o) : '대표');
+      db.prepare('UPDATE lesson_students SET owner_id=? WHERE id=?').run(owner, id);
+      cmp('teacher', who(s.owner_id), who(owner));
+    }
     if (ch.length) log(id, 'edit', ch.join(', '), actor);
     return view(getStudent(id));
   });
@@ -223,6 +230,15 @@ module.exports = function createLesson(db, { clock = () => new Date() } = {}) {
     return getBank(owner);
   });
   // 선생님은 본인 레슨생만. 남의 번호를 넣으면 없는 사람과 똑같이 답한다. owner=null 은 대표·매니저(전체)
+  const teachers = () => db.prepare("SELECT id, name FROM users WHERE role='coach' ORDER BY name COLLATE NOCASE, id").all();
+  // 화면에서 고른 담당: 'boss' = 대표(null), 숫자 = 선생님, 안 보냄 = undefined
+  function pickOwner(v) {
+    if (v === undefined) return undefined;
+    if (v === 'boss') return null;
+    const id = Number(v);
+    if (!teachers().some((x) => x.id === id)) throw new LessonError('bad_teacher');
+    return id;
+  }
   function assertStudent(id, owner) {
     if (owner && getStudent(id).owner_id !== owner) throw new LessonError('not_found', 404);
     return id;
@@ -235,7 +251,7 @@ module.exports = function createLesson(db, { clock = () => new Date() } = {}) {
   }
 
   return {
-    LessonError, today, now, getBank, setBank, create, update, attend, cancel, renew, setNote, setHidden, newLink, setPaid, assertTerm, assertStudent, assertAttendance,
+    LessonError, today, now, getBank, setBank, create, update, attend, cancel, renew, setNote, setHidden, newLink, setPaid, assertTerm, teachers, pickOwner, assertStudent, assertAttendance,
     list: (owner = null) => ({
       today: today(),
       students: db.prepare('SELECT * FROM lesson_students WHERE (@owner IS NULL OR owner_id=@owner) ORDER BY name COLLATE NOCASE, id').all({ owner }).map(view),

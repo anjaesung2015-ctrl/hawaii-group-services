@@ -4,14 +4,14 @@ const fs = require('fs'), os = require('os'), path = require('path');
 const { openDb } = require('../db');
 const { createApp } = require('../server');
 
-async function setup(t, iso = '2026-12-23T04:00:00Z') {
+async function setup(t, iso = '2026-12-23T04:00:00Z', memberLinks = true) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lesson-'));
   const db = openDb(path.join(dir, 't.db'));
   const { hashPassword } = require('../db');
   db.prepare("INSERT INTO users (username,password,name,role) VALUES ('admin',?,'관리자','admin')").run(hashPassword('admin123'));
   const c = { now: new Date(iso) };
   const sent = [];
-  const app = createApp({ db, clock: () => c.now, secret: 'test', notify: (m) => sent.push(m) });
+  const app = createApp({ db, clock: () => c.now, secret: 'test', memberLinks, notify: (m) => sent.push(m) });
   const srv = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
   t.after(() => { srv.closeAllConnections(); srv.close(); db.close(); fs.rmSync(dir, { recursive: true }); });
   const url = 'http://127.0.0.1:' + srv.address().port;
@@ -210,6 +210,30 @@ test('미수금: 재등록 뒤에도 예전 것이 남고, 입금 확인하면 �
   assert.equal((await x.req('/api/terms/' + l[1][0] + '/paid', 'POST')).status, 404);
   await x.req('/api/lessons', 'POST', { ...base, paid: false, fee: 5 }); assert.deepEqual((await owe()).map((o) => o[1]), [5]);
   await x.login(); assert.deepEqual((await owe()).map((o) => o[1]), [800000]);
+});
+test('담당 선생님: 대표·매니저만 고르고 옮긴다, 선생님은 늘 본인 밑으로, 회원 링크는 기본으로 닫힘', async (t) => {
+  const x = await setup(t, undefined, false); await x.login();
+  const add = x.db.prepare("INSERT INTO users (username,password,name,role) VALUES (?,?,?,?)"), h = require('../db').hashPassword('coach-pass-1');
+  const a = Number(add.run('ca', h, '가쌤', 'coach').lastInsertRowid), b = Number(add.run('cb', h, '나쌤', 'coach').lastInsertRowid), m = Number(add.run('cm', h, '매니저', 'manager').lastInsertRowid);
+  assert.deepEqual((await x.req('/api/lessons')).d.teachers, [{ id: a, name: '가쌤' }, { id: b, name: '나쌤' }]);
+  const mk = async (teacher) => (await x.req('/api/lessons', 'POST', { ...base, teacher })).d;
+  const s = await mk(String(a)); assert.deepEqual([s.owner_id, s.teacher], [a, '가쌤']);
+  assert.equal((await mk('boss')).owner_id, null);
+  for (const bad of ['', '999', String(m), '1']) assert.equal((await mk(bad)).error, 'bad_teacher', bad);
+  const p = '/api/lessons/' + s.id;
+  assert.equal((await x.req(p, 'PUT', base)).d.owner_id, a);                       // 안 보내면 그대로
+  assert.equal((await x.req(p, 'PUT', { ...base, teacher: String(b) })).d.teacher, '나쌤');
+  assert.match((await x.req(p)).d.log[0].detail, /teacher: 가쌤 → 나쌤/);
+  const as = (u) => x.req('/api/login', 'POST', { username: u, password: 'coach-pass-1' });
+  await as('ca'); assert.equal((await x.req(p)).status, 404);
+  const mine = await mk(String(b)); assert.equal(mine.owner_id, a);                 // 남의 이름으로 등록 못 함
+  assert.equal((await x.req('/api/lessons/' + mine.id, 'PUT', { ...base, teacher: 'boss' })).d.owner_id, a);
+  assert.deepEqual((await x.req('/api/lessons')).d.teachers, []);
+  await as('cb'); assert.deepEqual((await x.req('/api/lessons')).d.students.map((y) => y.id), [s.id]);
+  await as('cm'); assert.equal((await mk(String(a))).owner_id, a);
+  assert.equal((await x.req('/api/s/' + s.token)).d.error, 'members_off');
+  assert.equal((await x.req('/api/s/' + s.token + '/checkin', 'POST')).status, 403);
+  assert.equal((await x.req('/api/me')).d.member_links, false);
 });
 test('잘못된 입력은 저장하지 않는다', async (t) => {
   const x = await setup(t); await x.login();

@@ -27,7 +27,6 @@ function inviteList() {
 const cls = (s) => (s.blocked ? 'end' : s.low ? 'warn' : '');
 function status(s) {
   const x = s.term, a = [];
-  if (s.teacher) a.push(esc(s.teacher));
   if (x.paid) a.push(t('paid'));
   if (s.today_done) a.push(`<span class="g">✓ ${t('today_list')}</span>`);
   if (s.hidden) a.push(t('hidden'));
@@ -37,17 +36,26 @@ const leftText = (s) => (s.kind === 'elite'
   ? (s.waiting ? t('not_yet') : s.blocked ? t('period_end') : t('days_left', { n: s.term.days_left }))
   : (s.term.left === 0 ? t('zero') : t('left_n', { n: s.term.left })));
 const termLine = (x) => (x.kind === 'elite' ? `${x.start_date} ~ ${x.end_date} · ${t('att_n', { n: x.done })}` : `${x.done}/${x.total} · ${t('start')} ${x.start_date}`);
-const person = (s) => `<button type="button" class="person ${cls(s)}" data-id="${s.id}">
+const person = (s, tch) => `<button type="button" class="person ${cls(s)}" data-id="${s.id}">
   <span class="left ${s.blocked ? 'r' : s.low ? 'a' : ''}">${leftText(s)}</span><b>${esc(s.name)}</b>
-  <small>${s.kind === 'elite' ? `<b class="tag">${t('elite')}</b> ` : ''}${termLine(s.term)}<br>${status(s)}</small>${s.note ? `<small class="note">📝 ${esc(s.note)}</small>` : ''}</button>`;
+  <small>${tch === true && canPick() ? esc(s.teacher || t('by_admin')) + ' · ' : ''}${s.kind === 'elite' ? `<b class="tag">${t('elite')}</b> ` : ''}${termLine(s.term)}<br>${status(s)}</small>${s.note ? `<small class="note">📝 ${esc(s.note)}</small>` : ''}</button>`;
 
+// 담당 선생님 고르기: 대표·매니저만. 선생님은 늘 본인 밑으로 등록된다
+const canPick = () => state.teachers.length > 0 || me.boss;
+const teacherField = (now) => (canPick() ? `<label><span>${t('teacher')}</span><select name="teacher" required>${now === undefined ? `<option value="">${t('teacher_pick')}</option>` : ''}${[{ id: null, name: t('by_admin') }, ...state.teachers].map((c) => `<option value="${c.id ?? 'boss'}" ${now !== undefined && c.id === now ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>` : '');
 function drawList() {
   const k = query.trim().toLowerCase();
   const l = state.students.filter((s) => !!s.hidden === showHidden && (!k || s.name.toLowerCase().includes(k) || s.phone.toLowerCase().includes(k)));
-  $('#list').innerHTML = [['lesson', 'students'], ['elite', 'elite']].map(([k2, title]) => {
-    const g = l.filter((s) => s.kind === k2);
-    return `<h2>${t(title)} (${g.length})</h2>${g.map(person).join('') || `<p class="dim">${t('none')}</p>`}`;
+  const kinds = (l2, tag) => [['lesson', 'students'], ['elite', 'elite']].map(([k2, title]) => {
+    const g = l2.filter((s) => s.kind === k2);
+    return tag === 'h3' && !g.length ? '' : `<${tag}>${t(title)} (${g.length})</${tag}>${g.map(person).join('') || `<p class="dim">${t('none')}</p>`}`;
   }).join('');
+  if (!canPick()) { $('#list').innerHTML = kinds(l, 'h2'); return; }
+  // 대표·매니저: 선생님 이름 밑으로 나눠서. 찾는 중에는 결과가 있는 선생님만
+  $('#list').innerHTML = [{ id: null, name: t('by_admin') }, ...state.teachers].map((c) => {
+    const g = l.filter((s) => s.owner_id === c.id);
+    return k && !g.length ? '' : `<section class="teacher"><h2>${esc(c.name)} (${g.length})</h2>${kinds(g, 'h3') || `<p class="dim">${t('none')}</p>`}</section>`;
+  }).join('') || `<p class="dim">${t('none')}</p>`;
 }
 // 미수금: 아직 입금 표시가 없는 등록과 합계
 const oweWhat = (o) => (o.end_date ? `${o.start_date} ~ ${o.end_date}` : `${o.start_date} · ${t('n_times', { n: o.total })}`);
@@ -63,14 +71,14 @@ function render() {
   $('#main').innerHTML = `
     ${state.signups.length ? `<h2>${t('signups')} (${state.signups.length})</h2><div class="card">${state.signups.map((u) => `<div class="att"><span><b>${esc(u.name)}</b><br><a href="tel:${esc(u.phone)}" style="color:var(--gold2)">${esc(u.phone)}</a><br><span class="dim">${t('id')}: ${esc(u.username)}</span></span>
       <span class="row"><button class="gold" data-ok="${u.id}">${t('approve')}</button><button class="danger" data-no="${u.id}">${t('reject')}</button></span></div>`).join('')}</div>` : ''}
-    <h2>${t('attention')} (${warn.length})</h2>${warn.map(person).join('') || `<p class="dim">${t('attention_none')}</p>`}
+    <h2>${t('attention')} (${warn.length})</h2>${warn.map((s) => person(s, true)).join('') || `<p class="dim">${t('attention_none')}</p>`}
     <h2>${t('today_list')} (${state.today_list.length}) · ${md(state.today)}</h2>
     <div class="card">${state.today_list.map((a) => `<div class="att"><span><b>${esc(a.name)}</b> <span class="dim">${a.created_at.slice(11, 16)} · ${who(a.created_by)}</span></span>
       <button class="danger" data-cancel="${a.id}" data-d="${state.today}">${t('cancel_att')}</button></div>`).join('') || `<span class="dim">${t('none')}</span>`}</div>
     ${oweCard()}
     <h2>${t('all_list')}</h2>
     <button class="gold" data-a="add" style="width:100%;margin-bottom:10px">${t('add')}</button>
-    <button data-a="invite" style="width:100%;margin-bottom:10px;border-color:var(--gold);color:var(--gold2)">${t('invite')}</button>
+    ${me.member_links ? `<button data-a="invite" style="width:100%;margin-bottom:10px;border-color:var(--gold);color:var(--gold2)">${t('invite')}</button>` : ''}
     <input id="q" type="search" placeholder="${t('search')}" aria-label="${t('search')}" value="${esc(query)}" style="margin-bottom:10px"><div id="list"></div>
     <button data-a="hidden">${t(showHidden ? 'hide_hidden' : 'show_hidden')}</button>
     <h2>${t('bank_edit')}</h2>
@@ -191,7 +199,7 @@ const noteField = (v) => `<label><span>${t('note')} <small>(${t('note_private')}
 const personFields = (s) => field('name', t('name'), s.name, 'maxlength="60" required') + field('phone', t('phone'), s.phone, 'type="tel" maxlength="30"');
 
 function addForm() {
-  form(t('add'), personFields({}) + termFields({ start_date: state.today }, true, true) + noteField(''), async (v) => {
+  form(t('add'), teacherField() + personFields({}) + termFields({ start_date: state.today }, true, true) + noteField(''), async (v) => {
     const s = await call('lessons', 'POST', v); toast(t('saved')); await refresh(); await detail(s.id);
   });
 }
@@ -211,8 +219,8 @@ function confirmBox(text, yes, back) {
   $('#back').onclick = back;
   $('#yes').onclick = async (e) => { e.target.disabled = true; try { await yes(); } catch (x) { fail(x); e.target.disabled = false; } };
 }
-const FIELD = { name: 'name', phone: 'phone', start_date: 'start', end_date: 'end', total: 'total', prior_done: 'prior_done', fee: 'fee', paid: 'paid' };
-const logText = (d) => esc(d).replace(/(^|, )(name|phone|start_date|end_date|total|prior_done|fee|paid): /g, (_, a, k) => `${a}${t(FIELD[k])}: `);
+const FIELD = { name: 'name', phone: 'phone', start_date: 'start', end_date: 'end', total: 'total', prior_done: 'prior_done', fee: 'fee', paid: 'paid', teacher: 'teacher' };
+const logText = (d) => esc(d).replace(/(^|, )(name|phone|start_date|end_date|total|prior_done|fee|paid|teacher): /g, (_, a, k) => `${a}${t(FIELD[k])}: `);
 
 // 온 날 체크 달력: 등록일부터 오늘까지 누를 수 있다
 let cal = { id: 0, m: '' };
@@ -256,6 +264,7 @@ async function detail(id) {
   const back = () => detail(id).catch(fail);
   const show = () => {
     open(`<div class="row"><h3 class="grow">${esc(s.name)}</h3><button id="x">${t('close')}</button></div>
+      ${s.teacher ? `<div class="dim">${t('teacher')}: ${esc(s.teacher)}</div>` : ''}
       <p style="margin:4px 0">${s.phone ? `<a href="tel:${esc(s.phone)}" style="color:var(--gold2)">${esc(s.phone)}</a>` : ''}</p>
       ${s.kind === 'elite' ? `<div><b class="tag">${t('elite')}</b> ${t('period')} ${x.start_date} ~ ${x.end_date}</div><div>${status(s)}</div>
       <div><b>${leftText(s)} · ${t('att_n', { n: x.done })}</b></div><div class="bar"><i style="width:${Math.max(0, Math.min(100, (x.days - x.days_left) / x.days * 100))}%"></i></div>`
@@ -263,15 +272,15 @@ async function detail(id) {
       <div><b>${t('count', { t: x.total, d: x.done, l: x.left })}</b></div><div class="bar"><i style="width:${Math.min(100, x.done / x.total * 100)}%"></i></div>`}
       <p>${t('fee')} ${money(x.fee)}${x.paid ? ` · ${t('paid')}` : ''}</p><p class="err" role="alert"></p>
       <div class="row">
-        ${s.hidden ? '' : `<button class="gold" id="inv" style="width:100%">${t('invite')}</button><button id="link">${t('link')}</button>
-        <button id="att" ${s.today_done || s.blocked || s.waiting ? 'disabled' : ''}>${t(s.today_done ? 'done_today' : 'attend')}</button>`}
+        ${s.hidden ? '' : `${me.member_links ? `<button class="gold" id="inv" style="width:100%">${t('invite')}</button><button id="link">${t('link')}</button>` : ''}
+        <button id="att" ${me.member_links ? '' : 'class="gold" style="width:100%"'} ${s.today_done || s.blocked || s.waiting ? 'disabled' : ''}>${t(s.today_done ? 'done_today' : 'attend')}</button>`}
         <button id="ren">${t('renew')}</button><button id="edit">${t('edit')}</button></div>
       <h2>${t('note')}</h2><div class="card"><div class="note">${s.note ? esc(s.note) : `<span class="dim">${t('none')}</span>`}</div>
         <button id="note" style="width:100%;margin-top:10px">${t(s.note ? 'note_edit' : 'note_add')}</button></div>
       <h2>${t('came')}</h2><div id="cal"></div>
       ${s.history.length ? `<h2>${t('old_terms')}</h2>` + s.history.map((h) => `<div class="log">${termLine(h)}<br><span class="dim">${h.attended.map((a) => md(a.date)).join(', ')}</span></div>`).join('') : ''}
       <h2>${t('logs')}</h2>${s.log.map((l) => `<div class="log"><b>${t('L_' + l.action)}</b> ${logText(l.detail)}<br><span class="dim">${l.at.slice(0, 16)} · ${who(l.actor)}</span></div>`).join('')}
-      <div class="row" style="margin-top:20px">${s.hidden ? `<button id="unhide">${t('unhide')}</button>` : `<button id="newlink">${t('new_link')}</button><button class="danger" id="hide">${t('hide')}</button>`}</div>`, show);
+      <div class="row" style="margin-top:20px">${s.hidden ? `<button id="unhide">${t('unhide')}</button>` : `${me.member_links ? `<button id="newlink">${t('new_link')}</button>` : ''}<button class="danger" id="hide">${t('hide')}</button>`}</div>`, show);
     const on = (q, fn) => { const e = $(q, dlg); if (e) e.onclick = async () => { try { await fn(e); } catch (err) { fail(err); e.disabled = false; } }; };
     on('#x', () => dlg.close());
     on('#link', () => copy(linkOf(s)));
@@ -279,7 +288,7 @@ async function detail(id) {
     on('#att', (e) => { e.disabled = true; return act('attend', {}, 'attended'); });
     on('#ren', () => form(t('renew'), termFields({ kind: s.kind, start_date: s.kind === 'elite' && x.end_date >= state.today ? nextDay(x.end_date) : state.today, total: x.total, fee: x.fee }, false, true), (v) => act('renew', v, 'saved'), back,
       `<p>${t('renew_note')}</p>${x.left ? `<p class="a">${t('renew_left', { n: x.left })}</p>` : ''}`));
-    on('#edit', () => form(t('edit'), personFields(s) + termFields(x, true), async (v) => { await call('lessons/' + id, 'PUT', v); toast(t('saved')); await refresh(); await detail(id); }, back));
+    on('#edit', () => form(t('edit'), teacherField(s.owner_id) + personFields(s) + termFields(x, true), async (v) => { await call('lessons/' + id, 'PUT', v); toast(t('saved')); await refresh(); await detail(id); }, back));
     on('#note', () => form(t('note'), noteField(s.note), (v) => act('note', v, 'saved'), back));
     on('#newlink', () => confirmBox(t('new_link_q'), () => act('new-link', {}, 'saved'), back));
     on('#hide', () => confirmBox(t('hide_q'), () => act('hidden', { hidden: true }, 'saved'), back));
