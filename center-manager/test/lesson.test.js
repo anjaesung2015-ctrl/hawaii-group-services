@@ -236,7 +236,7 @@ test('담당 선생님: 대표·매니저만 고르고 옮긴다, 선생님은 �
   assert.equal((await x.req('/api/s/' + s.token + '/checkin', 'POST')).status, 403);
   assert.equal((await x.req('/api/me')).d.member_links, false);
 });
-test('미수금 금액: 일부 입금, 전부 입금, 잘못된 금액 / 입금 합계는 대표·매니저에게만', async (t) => {
+test('미수금 금액: 일부 입금, 전부 입금, 잘못된 금액 / 입금 합계: 대표·매니저는 전체, 선생님은 본인 것만', async (t) => {
   const x = await setup(t); await x.login();
   const h = require('../db').hashPassword('coach-pass-1'), add = x.db.prepare('INSERT INTO users (username,password,name,role) VALUES (?,?,?,?)');
   const c = Number(add.run('ci', h, '쌤', 'coach').lastInsertRowid); add.run('mi', h, '매', 'manager');
@@ -254,7 +254,8 @@ test('미수금 금액: 일부 입금, 전부 입금, 잘못된 금액 / 입금 
   l = (await x.req('/api/lessons')).d; assert.equal(l.income[0].sum, 900000);
   assert.equal((await x.req('/api/lessons/' + s.id, 'PUT', { ...base, paid: false, owed: 20000 })).d.term.owed, 20000);
   assert.ok(!('owed' in (await x.req('/api/s/' + s.token)).d));
-  for (const [u, sees] of [['ci', false], ['mi', true]]) { await x.req('/api/login', 'POST', { username: u, password: 'coach-pass-1' }); assert.equal('income' in (await x.req('/api/lessons')).d, sees, u); }
+  add.run('cz', h, '새쌤', 'coach');
+  for (const [u, sees] of [['ci', [[c, 250000]]], ['cz', []], ['mi', l.income.map((i) => [i.owner_id, i.sum])]]) { await x.req('/api/login', 'POST', { username: u, password: 'coach-pass-1' }); const got = (await x.req('/api/lessons')).d.income.map((i) => [i.owner_id, i.sum]); assert.deepEqual(u === 'mi' ? got.map((g) => g[0]) : got, u === 'mi' ? [null, c] : sees, u); }
 });
 test('예전 DB: 미수금 칸이 생길 때 입금 여부대로 채워진다', (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lesson-')), f = path.join(dir, 'o.db'); t.after(() => fs.rmSync(dir, { recursive: true }));

@@ -192,9 +192,10 @@ module.exports = function createLesson(db, { clock = () => new Date() } = {}) {
   const unpaid = (owner) => db.prepare(`SELECT t.id, t.student_id, s.name, s.hidden, t.start_date, t.end_date, t.total, t.fee, t.owed
     FROM lesson_terms t JOIN lesson_students s ON s.id=t.student_id
     WHERE t.paid=0 AND s.owner_id IS @owner ORDER BY t.start_date, t.id`).all({ owner });
-  // 입금된 돈 합계 (받은 돈 = 레슨비 - 미수금). 대표에게만 보낸다 — server.js
-  const income = () => db.prepare(`SELECT s.owner_id, u.name, SUM(t.fee - t.owed) AS sum FROM lesson_terms t
-    JOIN lesson_students s ON s.id=t.student_id LEFT JOIN users u ON u.id=s.owner_id GROUP BY s.owner_id ORDER BY s.owner_id IS NOT NULL, u.name`).all();
+  // 입금된 돈 합계 (받은 돈 = 레슨비 - 미수금). owner 없음 = 전체(대표·매니저), 숫자 = 그 선생님 것만
+  const income = (owner = null) => db.prepare(`SELECT s.owner_id, u.name, SUM(t.fee - t.owed) AS sum FROM lesson_terms t
+    JOIN lesson_students s ON s.id=t.student_id LEFT JOIN users u ON u.id=s.owner_id
+    WHERE @owner IS NULL OR s.owner_id=@owner GROUP BY s.owner_id ORDER BY s.owner_id IS NOT NULL, u.name`).all({ owner });
   function assertTerm(id, owner) {
     const student = db.prepare('SELECT student_id FROM lesson_terms WHERE id=?').pluck().get(id);
     if (!student) throw new LessonError('not_found', 404);

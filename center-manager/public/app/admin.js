@@ -60,9 +60,9 @@ function drawList() {
 // 미수금: 아직 입금 표시가 없는 등록과 합계
 const oweWhat = (o) => (o.end_date ? `${o.start_date} ~ ${o.end_date}` : `${o.start_date} · ${t('n_times', { n: o.total })}`);
 const oweAmt = (o) => (o.fee ? money(o.owed) : t('no_fee'));
-// 입금된 전체 금액: 대표에게만 (서버도 대표에게만 보낸다)
+// 입금된 금액: 대표·매니저는 전체와 선생님별, 선생님은 본인 것만 (서버가 나눠서 보낸다)
 const incomeCard = () => (state.income ? `<h2>${t('income')}</h2><div class="card"><div style="font-size:24px;font-weight:800">${t('income_all')} <span class="g">${money(state.income.reduce((a, o) => a + o.sum, 0))}</span></div>
-    ${state.income.map((o) => `<div class="att"><b>${o.owner_id ? esc(o.name) : t('by_admin')}</b><span>${money(o.sum)}</span></div>`).join('')}<div class="dim" style="font-size:16px">${t('income_only')}</div></div>` : '');
+    ${(me.boss ? state.income : []).map((o) => `<div class="att"><b>${o.owner_id ? esc(o.name) : t('by_admin')}</b><span>${money(o.sum)}</span></div>`).join('')}<div class="dim" style="font-size:16px">${t(me.boss ? 'income_only' : 'income_mine')}</div></div>` : '');
 const oweCard = () => `<h2>${t('owe')} (${state.unpaid.length})</h2><div class="card">${state.unpaid.length ? `<div style="font-size:24px;font-weight:800">${t('owe_sum')} <span class="r">${money(state.unpaid.reduce((a, o) => a + o.owed, 0))}</span></div>` : `<span class="dim">${t('owe_none')}</span>`}
     ${state.unpaid.map((o) => `<div class="att"><button type="button" class="plain" data-id="${o.student_id}"><b>${esc(o.name)}</b>${o.hidden ? ` <span class="dim">(${t('hidden')})</span>` : ''}<br><span class="r">${oweAmt(o)}</span><br><small class="dim">${oweWhat(o)}${o.owed < o.fee ? `<br>${t('part', { a: money(o.fee), b: money(o.fee - o.owed) })}` : ''}</small></button>
       <button class="gold" data-paid="${o.id}">${t('got_paid')}</button></div>`).join('')}</div>`;
