@@ -1191,11 +1191,11 @@ function collect(box) {
 async function renderDaily() {
   const el = $('#content');
   const date = kst(state.repOffset);
-  const [r, , gmd, drc, sdv] = await Promise.all([api(`/daily?date=${date}`), loadGuide(), typeof gmdHtml === 'function' ? gmdHtml(date) : '', (state.isBoss && typeof drcHtml === 'function') ? drcHtml(date, { only: true }) : '', typeof sdrViewHtml === 'function' ? sdrViewHtml(date).catch(() => '') : '']);   // sdv = 직원 일일보고 (staffdaily.js)   // drc = 매니저별 최근 일일보고 (drecent.js, 대표만)   // gmd = 총괄 일일보고 (gmd.js)
+  const [r, , gmd, drc, sdv, dx] = await Promise.all([api(`/daily?date=${date}`), loadGuide(), typeof gmdHtml === 'function' ? gmdHtml(date) : '', (state.isBoss && typeof drcHtml === 'function') ? drcHtml(date, { only: true }) : '', typeof sdrViewHtml === 'function' ? sdrViewHtml(date).catch(() => '') : '', typeof dxHtml === 'function' ? dxHtml(date) : '']);   // dx = 부가세·근태 (dailyextra.js)   // sdv = 직원 일일보고 (staffdaily.js)   // drc = 매니저별 최근 일일보고 (drecent.js, 대표만)   // gmd = 총괄 일일보고 (gmd.js)
   if (r.status === 401) { location.reload(); return; }
   if (!r.ok) { el.innerHTML = `<div class="empty">${t('noEntry')}</div>`; return; }
   const d = await r.json();
-  el.innerHTML = repDayBar(date) + (drc || '') + (gmd || '') + (sdv || '') + d.sites.map(s => {
+  el.innerHTML = repDayBar(date) + (drc || '') + (gmd || '') + (sdv || '') + (dx || '') + d.sites.map(s => {
     const rep = s.report;
     const edit = (d.editable || []).includes(s.site);
     const badge = rep ? `<span class="badge ${rep.boss_ok ? 'on' : ''}">${rep.boss_ok ? t('repChecked') : t('repSubmitted')}</span>`
@@ -1239,6 +1239,7 @@ async function renderDaily() {
       if (r.ok) render();
     }
   });
+  if (typeof dxBind === 'function') dxBind(el, date);
   bindBoss(el, '/daily/boss', { date });
   if (typeof gmdBind === 'function') gmdBind(el, date);
   // 대표 설정

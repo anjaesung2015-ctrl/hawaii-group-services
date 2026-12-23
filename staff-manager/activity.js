@@ -20,9 +20,11 @@ const KINDS = [
   ['POST', /^\/gm-daily$/, 'gmdaily'],   // 총괄 일일보고 (gmdaily.js)
   ['POST', /^\/items\/\d+\/progress$/, 'asgprog'],   // 지시 진행 상황 (asgprog.js)
   ['POST', /^\/staff-daily$/, 'sdaily'],   // 직원 일일보고 (staffdaily.js — 알림은 그쪽에서 내용까지)
+  ['PUT', /^\/daily-extra\/vat$/, 'vat'],   // 부가세 (dailyextra.js)
+  ['PUT', /^\/daily-extra\/att$/, 'staffatt'],   // 직원 근태·추가 근무
 ];
 const QUIET = new Set(['item', 'idea']);   // 기록·팝업만 — 할 일은 너무 잦고, 아이디어는 ideas.js 가 이미 알림을 보낸다
-const LABEL = { daily: '일일보고', weekly: '주간KPI', month: '월간KPI', year: '연간KPI', score: 'KPI 점수', trainer: '트레이너 KPI', numbers: '오늘 숫자', assign: '지시', item: '할 일 완료', idea: '아이디어', gmdaily: '총괄 일일보고', asgprog: '지시 진행 상황', sdaily: '직원 일일보고' };
+const LABEL = { daily: '일일보고', weekly: '주간KPI', month: '월간KPI', year: '연간KPI', score: 'KPI 점수', trainer: '트레이너 KPI', numbers: '오늘 숫자', assign: '지시', item: '할 일 완료', idea: '아이디어', gmdaily: '총괄 일일보고', asgprog: '지시 진행 상황', sdaily: '직원 일일보고', vat: '부가세', staffatt: '직원 근태·추가 근무' };
 const GAP_MS = 30 * 60 * 1000;
 
 module.exports = function mountActivity(router, db, { notify, bossRowId, now }) {

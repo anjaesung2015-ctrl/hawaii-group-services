@@ -4,7 +4,7 @@
 //   처음 쓰는 폰·PC는 지난 소식을 쏟아내지 않도록 지금 위치부터 시작.
 //   팝업의 「보기」= 한눈에(오늘 업데이트), 이름 = 그 사람 화면, 「확인」= 닫기. 함수 이름은 ap 로 시작 (전역 충돌 방지)
 const AP_KEY = 'actpop_last';
-const AP_GO = { daily: 'rep', weekly: 'kpi', month: 'mkpi', year: 'ykpi', score: 'mscore', trainer: 'tkpi' };
+const AP_GO = { daily: 'rep', weekly: 'kpi', month: 'mkpi', year: 'ykpi', score: 'mscore', trainer: 'tkpi', vat: 'rep', staffatt: 'rep' };
 let apTimer = null, apBusy = false, apQueue = [];
 
 function apStart() {
