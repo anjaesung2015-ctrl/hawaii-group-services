@@ -58,7 +58,8 @@ test('근태: 매니저는 자기 직원, 총매니저는 매니저를 적고, �
   assert.equal(await put(GANA, '피트니스', [{ staff_id: 2, status: 'work' }]), 403);
   assert.equal(await put(B, '피트니스', [{ staff_id: 2, status: 'work' }]), 403);
   assert.equal(await put(MIGA, '피트니스', [{ staff_id: 2, status: 'work' }]), 403);
-  assert.equal(await put(MIGA, '매니저', [{ staff_id: 1, status: 'work', ot: 1 }, { staff_id: 3, status: 'off' }]), 200);
+  assert.equal(await put(MIGA, '매니저', [{ staff_id: 1, status: 'work', ot: 1 }, { staff_id: 3, status: 'off' }, { staff_id: 5, status: 'late', ot: 2 }]), 200, '총매니저는 본인 것도');
+  assert.equal(await put(GUEN, '피트니스', [{ staff_id: 5, status: 'work' }]), 403, '총매니저 근태는 본인만');
   for (const bad of [{ ot: 25 }, { ot: -1 }, { ot: 'x' }, { status: 'zz' }, { status: 'absent', ot: 1 }]) assert.equal(await put(GUEN, '피트니스', [{ staff_id: 2, ...bad }]), 400);
   assert.equal((await call('GET', '/daily-extra', GANA)).status, 403);
   assert.deepEqual((await view(TUL)).groups.map(x => x.site), ['센터']);
@@ -67,7 +68,7 @@ test('근태: 매니저는 자기 직원, 총매니저는 매니저를 적고, �
   assert.ok(v.groups.every(x => !x.att.edit));
   const p = g(v, '피트니스').att.people[0];
   assert.deepEqual([p.name, p.status, p.ot, p.reason, p.month], ['가나', 'late', 1.5, '행사 준비', { ot: 3.5, late: 1, absent: 0 }]);
-  assert.deepEqual(g(v, '매니저').att.people.map(x => [x.name, x.status]), [['구엔', 'work'], ['Tulgaa', 'off']]);
+  assert.deepEqual(g(v, '매니저').att.people.map(x => [x.name, x.status]), [['구엔', 'work'], ['Tulgaa', 'off'], ['미가', 'late']]);
   // 그만둬도 이번 달 기록은 보인다
   db.prepare('UPDATE report_users SET is_active=0 WHERE id=2').run();
   assert.equal(g(await view(B), '피트니스').att.people.find(x => x.id === 2).gone, true);

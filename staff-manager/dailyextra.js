@@ -2,7 +2,7 @@
 // 부가세 · 직원 근태 · 추가 근무 (2026-12-23 대표: "부가세 금액 적는 란, 직원 추가 근무시간 적는 란, 근태는 매니저들이 적게, 사진 첨부")
 //   부가세 = 사업장·날짜마다 금액 하나 (그 사업장 매니저가 직접 입력).
 //   근태 = 직원·날짜마다 출근/지각/결근/휴무 + 추가 근무 시간 + 이유. 직원은 못 적는다.
-//     사업장 매니저 → 자기 사업장 직원, 총매니저 → 사업장 매니저들(묶음 이름 '매니저'). 대표는 보기만.
+//     사업장 매니저 → 자기 사업장 직원, 총매니저 → 사업장 매니저들과 본인(묶음 이름 '매니저'). 대표는 보기만.
 //   사진 = 부가세(영수증)·근태 각각 하루 5장. 오늘·어제 것만 쓴다 (일일보고와 같음).
 const fs = require('fs');
 const path = require('path');
@@ -46,8 +46,8 @@ module.exports = function mountDailyExtra(router, db, { bizToday, chk, daily, ph
 
   function groupOfJob(job) {
     const j = job ? chk.job(job) : null;
-    if (!j || j.role === '총매니저') return null;
-    return j.role === '매니저' ? MGR : j.site;
+    if (!j) return null;
+    return (j.role === '매니저' || j.role === '총매니저') ? MGR : j.site;   // 총매니저 근태는 본인이 적는다 (2026-12-23 대표)
   }
   const staffOf = g => db.prepare("SELECT id, name, job FROM report_users WHERE is_active=1 AND role='staff' ORDER BY id").all()
     .filter(u => groupOfJob(u.job) === g);
