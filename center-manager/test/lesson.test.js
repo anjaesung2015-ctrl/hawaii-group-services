@@ -118,7 +118,10 @@ test('로그인: 없으면 401, 5번 틀리면 잠금, 비밀번호 바꾸면 �
   assert.equal((await x.login()).d.weak_password, true);
   const old = x.cookie;
   assert.equal((await x.req('/api/password', 'POST', { current: 'admin123', next: 'short' })).status, 400);
-  assert.equal((await x.req('/api/password', 'POST', { current: 'admin123', next: 'long-enough-1' })).d.weak_password, false);
+  assert.equal((await x.req('/api/password', 'POST', { next: 'admin123' })).d.error, 'weak_new');
+  assert.equal((await x.req('/api/password', 'POST', { next: 'long-enough-1' })).d.weak_password, false);
+  assert.equal((await x.req('/api/password', 'POST', { next: 'long-enough-2' })).d.error, 'bad_current');
+  assert.equal((await x.req('/api/password', 'POST', { current: 'wrong', next: 'long-enough-2' })).d.error, 'bad_current');
   assert.equal((await x.req('/api/me')).status, 200);
   x.cookie = old; assert.equal((await x.req('/api/me')).status, 401);
   for (let i = 0; i < 5; i++) assert.equal((await x.req('/api/login', 'POST', { username: 'admin', password: 'no' })).status, 401);
@@ -131,7 +134,7 @@ test('직원 계정: 임시 비밀번호는 바꾸기 전엔 막힘, 계좌는 �
   assert.equal((await x.req('/api/login', 'POST', { username: 'miga', password: 'temp-pass-1' })).d.must_change, true);
   assert.equal((await x.req('/api/lessons')).d.error, 'must_change');
   assert.equal((await x.req('/api/lessons', 'POST', base)).status, 403);
-  assert.equal((await x.req('/api/password', 'POST', { current: 'temp-pass-1', next: 'my-own-pass' })).d.must_change, false);
+  assert.equal((await x.req('/api/password', 'POST', { next: 'my-own-pass' })).d.must_change, false);
   const s = (await x.req('/api/lessons', 'POST', base)).d;
   assert.equal((await x.req('/api/lessons/' + s.id)).d.log[0].actor, '미가');
   assert.equal((await x.req('/api/bank', 'PUT', { bank_name: 'x' })).d.error, 'boss_only');

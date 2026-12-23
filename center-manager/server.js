@@ -112,8 +112,10 @@ function createApp({ db = openDb(), clock, secret = loadSecret() } = {}) {
   app.get('/api/me', wrap((req) => me(req.user)));
   app.post('/api/password', (req, res) => {
     const { current, next: pw } = req.body;
-    if (!checkPassword(current || '', req.user.password)) return res.status(400).json({ error: 'bad_current' });
-    if (typeof pw !== 'string' || pw.length < 8 || pw === current) return res.status(400).json({ error: 'weak_new' });
+    // 방금 그 비밀번호로 들어온 임시·기본 비밀번호는 다시 묻지 않는다
+    const easy = req.user.must_change || checkPassword(DEFAULT_PW, req.user.password);
+    if (!easy && !checkPassword(current || '', req.user.password)) return res.status(400).json({ error: 'bad_current' });
+    if (typeof pw !== 'string' || pw.length < 8 || checkPassword(pw, req.user.password)) return res.status(400).json({ error: 'weak_new' });
     db.prepare('UPDATE users SET password=?, must_change=0 WHERE id=?').run(hashPassword(pw), req.user.id);
     const u = db.prepare('SELECT * FROM users WHERE id=?').get(req.user.id);
     setCookie(req, res, u);   // 다른 기기의 로그인은 모두 풀린다

@@ -26,7 +26,7 @@ function inviteList() {
 const cls = (s) => (s.blocked ? 'end' : s.low ? 'warn' : '');
 function status(s) {
   const x = s.term, a = [];
-  a.push(x.paid ? t('paid') : `<span class="r">${t('unpaid')}</span>`);
+  if (x.paid) a.push(t('paid'));
   if (s.today_done) a.push(`<span class="g">✓ ${t('today_list')}</span>`);
   if (s.hidden) a.push(t('hidden'));
   return a.join(' · ');
@@ -46,7 +46,6 @@ function render() {
   const rank = (s) => (s.blocked ? 0 : 1);
   const warn = state.students.filter((s) => !s.hidden && cls(s)).sort((a, b) => rank(a) - rank(b) || a.term.left - b.term.left);
   $('#main').innerHTML = `
-    ${me.weak_password ? `<div class="card" style="border-color:var(--red)"><p style="margin-top:0">${t('weak')}</p><button class="gold" data-a="pw">${t('change_pw')}</button></div>` : ''}
     <h2>${t('attention')} (${warn.length})</h2>${warn.map(person).join('') || `<p class="dim">${t('attention_none')}</p>`}
     <h2>${t('today_list')} (${state.today_list.length}) · ${md(state.today)}</h2>
     <div class="card">${state.today_list.map((a) => `<div class="att"><span><b>${esc(a.name)}</b> <span class="dim">${a.created_at.slice(11, 16)} · ${who(a.created_by)}</span></span>
@@ -63,7 +62,7 @@ function render() {
   $('#q').oninput = (e) => { query = e.target.value; drawList(); };
   drawList();
 }
-const who = (a) => (a === 'student' ? t('by_student') : a === 'admin' ? t('by_admin') : esc(a));
+const who = (a) => (a === 'student' ? t('by_student') : a === 'admin' ? t('by_admin') : t('by_manager'));
 function renderLogin() {
   $('#main').innerHTML = `<form class="card" id="login"><h2 style="margin-top:0">${t('login')}</h2>
     <label><span>${t('id')}</span><input name="username" autocomplete="username" autocapitalize="none" required></label>
@@ -72,20 +71,27 @@ function renderLogin() {
   $('#login').onsubmit = async (e) => {
     e.preventDefault();
     const f = e.target;
-    try { me = await call('login', 'POST', { username: f.username.value, password: f.password.value }); await enter(); if (me.weak_password) pwForm(); }
+    try { me = await call('login', 'POST', { username: f.username.value, password: f.password.value }); await enter(); }
     catch (x) { $('.err', f).textContent = errText(x); }
   };
 }
 const enter = () => (me.must_change ? render() : refresh());
+// 기본·임시 비밀번호일 때는 새 비밀번호만 두 번 묻는다
+const pwFields = () => `${me.must_change || me.weak_password ? '' : `<label><span>${t('cur_pw')}</span><input name="current" type="password" autocomplete="current-password" required></label>`}
+    <label><span>${t('new_pw')}</span><input name="next" type="password" autocomplete="new-password" minlength="8" required></label>
+    <label><span>${t('again_pw')}</span><input name="again" type="password" autocomplete="new-password" minlength="8" required></label>`;
+async function savePw(v) {
+  if (v.next !== v.again) throw Object.assign(new Error('pw_mismatch'), { code: 'pw_mismatch' });
+  me = await call('password', 'POST', { current: v.current, next: v.next });
+}
 function renderFirstPw() {
   $('#main').innerHTML = `<form class="card" id="first"><h2 style="margin-top:0">${t('change_pw')}</h2><p>${t('first_pw')}</p>
-    <label><span>${t('cur_pw')}</span><input name="current" type="password" autocomplete="current-password" required></label>
-    <label><span>${t('new_pw')}</span><input name="next" type="password" autocomplete="new-password" minlength="8" required></label>
+    ${pwFields()}
     <p class="err" role="alert"></p><button class="gold" style="width:100%">${t('save')}</button></form>`;
   $('#first').onsubmit = async (e) => {
     e.preventDefault();
     const f = e.target;
-    try { me = await call('password', 'POST', { current: f.elements.current.value, next: f.elements.next.value }); toast(t('pw_ok')); await refresh(); }
+    try { await savePw({ next: f.elements.next.value, again: f.elements.again.value }); toast(t('pw_ok')); await refresh(); }
     catch (x) { $('.err', f).textContent = errText(x); }
   };
 }
@@ -133,11 +139,9 @@ function bankForm() {
   });
 }
 function pwForm() {
-  form(t('change_pw'), `<label><span>${t('cur_pw')}</span><input name="current" type="password" autocomplete="current-password" required></label>
-    <label><span>${t('new_pw')}</span><input name="next" type="password" autocomplete="new-password" minlength="8" required></label>`, async (v) => {
-    me = await call('password', 'POST', v); dlg.close(); toast(t('pw_ok')); render();
-  }, null, me.weak_password ? `<p>${t('weak')}</p>` : '');
-  if (me.weak_password) $('#back').textContent = t('later');
+  form(t('change_pw'), pwFields(), async (v) => {
+    await savePw(v); dlg.close(); toast(t('pw_ok')); render();
+  });
 }
 function confirmBox(text, yes, back) {
   open(`<h3>${esc(text)}</h3><p class="err" role="alert"></p><div class="row"><button class="gold grow" id="yes">${t('yes')}</button><button id="back">${t('cancel_btn')}</button></div>`);
@@ -190,7 +194,7 @@ async function detail(id) {
       <p style="margin:4px 0">${s.phone ? `<a href="tel:${esc(s.phone)}" style="color:var(--gold2)">${esc(s.phone)}</a>` : ''}</p>
       <div>${t('start')} ${x.start_date}</div><div>${status(s)}</div>
       <div><b>${t('count', { t: x.total, d: x.done, l: x.left })}</b></div><div class="bar"><i style="width:${Math.min(100, x.done / x.total * 100)}%"></i></div>
-      <p>${t('fee')} ${money(x.fee)} · ${t(x.paid ? 'paid' : 'unpaid')}</p><p class="err" role="alert"></p>
+      <p>${t('fee')} ${money(x.fee)}${x.paid ? ` · ${t('paid')}` : ''}</p><p class="err" role="alert"></p>
       <div class="row">
         ${s.hidden ? '' : `<button class="gold" id="inv" style="width:100%">${t('invite')}</button><button id="link">${t('link')}</button>
         <button id="att" ${s.today_done || s.blocked ? 'disabled' : ''}>${t(s.today_done ? 'done_today' : 'attend')}</button>`}
