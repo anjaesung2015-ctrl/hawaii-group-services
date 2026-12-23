@@ -82,6 +82,9 @@ function openDb(file = process.env.CENTER_DB || path.join(__dirname, 'center.db'
   if (!db.pragma('table_info(users)').some((c) => c.name === 'must_change')) {
     db.exec('ALTER TABLE users ADD COLUMN must_change INTEGER NOT NULL DEFAULT 0');
   }
+  if (!db.pragma('table_info(users)').some((c) => c.name === 'phone')) {   // 가입 신청할 때 적은 연락처
+    db.exec("ALTER TABLE users ADD COLUMN phone TEXT NOT NULL DEFAULT ''");
+  }
   // from_prior=1: 등록할 때 적은 "이미 진행한 횟수" 중 하나에 날짜만 채운 것 (횟수는 그대로)
   if (!db.pragma('table_info(lesson_attendance)').some((c) => c.name === 'from_prior')) {
     db.exec('ALTER TABLE lesson_attendance ADD COLUMN from_prior INTEGER NOT NULL DEFAULT 0');

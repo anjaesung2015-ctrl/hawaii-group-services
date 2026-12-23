@@ -1,5 +1,6 @@
 'use strict';
 const dlg = $('#dlg');
+let joining = location.hash === '#join', joined = false;   // 선생님 가입 주소: …/center/#join
 let me = null, state = null, showHidden = false, query = '', redraw = null;
 const base = location.pathname.startsWith('/center') ? '/center/' : '/';
 const call = (p, m, b) => api(base + 'api/' + p, m, b);
@@ -54,6 +55,8 @@ function render() {
   const rank = (s) => (s.blocked ? 0 : 1);
   const warn = state.students.filter((s) => !s.hidden && cls(s)).sort((a, b) => rank(a) - rank(b) || (a.term.left ?? a.term.days_left) - (b.term.left ?? b.term.days_left));
   $('#main').innerHTML = `
+    ${state.signups.length ? `<h2>${t('signups')} (${state.signups.length})</h2><div class="card">${state.signups.map((u) => `<div class="att"><span><b>${esc(u.name)}</b><br><a href="tel:${esc(u.phone)}" style="color:var(--gold2)">${esc(u.phone)}</a><br><span class="dim">${t('id')}: ${esc(u.username)}</span></span>
+      <span class="row"><button class="gold" data-ok="${u.id}">${t('approve')}</button><button class="danger" data-no="${u.id}">${t('reject')}</button></span></div>`).join('')}</div>` : ''}
     <h2>${t('attention')} (${warn.length})</h2>${warn.map(person).join('') || `<p class="dim">${t('attention_none')}</p>`}
     <h2>${t('today_list')} (${state.today_list.length}) · ${md(state.today)}</h2>
     <div class="card">${state.today_list.map((a) => `<div class="att"><span><b>${esc(a.name)}</b> <span class="dim">${a.created_at.slice(11, 16)} · ${who(a.created_by)}</span></span>
@@ -71,11 +74,32 @@ function render() {
   drawList();
 }
 const who = (a) => (a === 'student' ? t('by_student') : a === 'admin' ? t('by_admin') : a.startsWith('coach:') ? esc(a.slice(6)) : t('by_manager'));
+function renderJoin() {
+  $('#main').innerHTML = joined ? `<div class="card"><h2 style="margin-top:0">${t('join')}</h2><p>${t('join_ok')}</p><button id="tologin" style="width:100%">${t('to_login')}</button></div>`
+    : `<form class="card" id="join"><h2 style="margin-top:0">${t('join')}</h2><p>${t('join_help')}</p>
+    ${field('name', t('name'), '', 'maxlength="40" autocomplete="name" required')}${field('phone', t('phone'), '', 'type="tel" maxlength="20" autocomplete="tel" required')}
+    ${field('username', t('join_id'), '', 'autocomplete="username" autocapitalize="none" spellcheck="false" minlength="4" maxlength="20" required')}
+    <label><span>${t('join_pw')}</span><input name="next" type="password" autocomplete="new-password" minlength="8" required></label>
+    <label><span>${t('join_pw2')}</span><input name="again" type="password" autocomplete="new-password" minlength="8" required></label>
+    <p class="err" role="alert"></p><button class="gold" style="width:100%">${t('join_send')}</button><button type="button" id="tologin" style="width:100%;margin-top:10px">${t('to_login')}</button></form>`;
+  $('#tologin').onclick = () => { joining = joined = false; history.replaceState(null, '', location.pathname); render(); };
+  if (!joined) $('#join').onsubmit = async (e) => {
+    e.preventDefault();
+    const f = e.target.elements, err = $('.err', e.target), btn = $('button.gold', e.target);
+    err.textContent = '';
+    if (f.next.value !== f.again.value) { err.textContent = t('join_mismatch'); return; }
+    btn.disabled = true;
+    try { await call('signup', 'POST', { name: f.name.value, phone: f.phone.value, username: f.username.value, password: f.next.value }); joined = true; render(); }
+    catch (x) { err.textContent = errText(x); btn.disabled = false; }
+  };
+}
 function renderLogin() {
+  if (joining) return renderJoin();
   $('#main').innerHTML = `<form class="card" id="login"><h2 style="margin-top:0">${t('login')}</h2>
     <label><span>${t('id')}</span><input name="username" autocomplete="username" autocapitalize="none" required></label>
     <label><span>${t('pw')}</span><input name="password" type="password" autocomplete="current-password" required></label>
-    <p class="err" role="alert"></p><button class="gold" style="width:100%">${t('enter')}</button></form>`;
+    <p class="err" role="alert"></p><button class="gold" style="width:100%">${t('enter')}</button><button type="button" id="tojoin" style="width:100%;margin-top:10px">${t('join')}</button></form>`;
+  $('#tojoin').onclick = () => { joining = true; render(); };
   $('#login').onsubmit = async (e) => {
     e.preventDefault();
     const f = e.target;
@@ -264,6 +288,10 @@ $('#main').onclick = async (e) => {
   const b = e.target.closest('button'); if (!b) return;
   try {
     if (b.dataset.id) await detail(b.dataset.id);
+    else if (b.dataset.ok || b.dataset.no) {
+      const id = b.dataset.ok || b.dataset.no, u = state.signups.find((x) => x.id === Number(id)), ok = !!b.dataset.ok;
+      confirmBox(t(ok ? 'approve_q' : 'reject_q', { n: u.name }), async () => { await call(`signups/${id}/${ok ? 'approve' : 'reject'}`, 'POST'); dlg.close(); toast(t(ok ? 'approved' : 'rejected')); await refresh(); }, () => dlg.close());
+    }
     else if (b.dataset.cancel) cancelAtt(b.dataset.cancel, b.dataset.d, () => dlg.close());
     else if (b.dataset.a === 'add') addForm();
     else if (b.dataset.a === 'invite') inviteList();

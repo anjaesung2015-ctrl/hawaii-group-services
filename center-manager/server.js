@@ -80,16 +80,36 @@ function createApp({ db = openDb(), clock, secret = loadSecret() } = {}) {
   }
   const me = (u) => ({ name: u.name, username: u.username, boss: u.role === 'admin', can_bank: u.role !== 'manager', must_change: !!u.must_change, weak_password: checkPassword(DEFAULT_PW, u.password) });
 
+  // 선생님 가입 신청: role=pending 으로만 저장. 대표가 승인해야 coach 가 되어 로그인된다
+  const joins = new Map();
+  const JOIN_WINDOW = 60 * 60e3, MAX_JOINS = 5, MAX_PENDING = 50;
+  app.post('/api/signup', (req, res) => {
+    const ip = ipOf(req), t = Date.now(), b = req.body, bad = (error, status = 400) => res.status(status).json({ error });
+    const s = (v) => (typeof v === 'string' ? v.trim() : '');
+    const name = s(b.name), phone = s(b.phone), username = s(b.username).toLowerCase(), pw = b.password;
+    if (!name || name.length > 40) return bad('bad_name');
+    if (!/^[\d+\-() ]{6,20}$/.test(phone)) return bad('bad_join_phone');
+    if (!/^[a-z0-9._-]{4,20}$/.test(username)) return bad('bad_id');
+    if (typeof pw !== 'string' || pw.length < 8 || pw.length > 200 || pw === DEFAULT_PW) return bad('weak_join');
+    for (const [k, j] of joins) if (t - j.at > JOIN_WINDOW) joins.delete(k);
+    const j = joins.get(ip) || { n: 0, at: t };
+    if (j.n >= MAX_JOINS || db.prepare("SELECT count(*) FROM users WHERE role='pending'").pluck().get() >= MAX_PENDING) return bad('join_many', 429);
+    joins.set(ip, { ...j, n: j.n + 1 });
+    if (db.prepare('SELECT 1 FROM users WHERE lower(username)=?').get(username)) return bad('id_taken', 409);
+    db.prepare("INSERT INTO users (username,password,name,role,phone) VALUES (?,?,?,'pending',?)").run(username, hashPassword(pw), name, phone);
+    res.json({ ok: true });
+  });
   app.post('/api/login', (req, res) => {
     const ip = ipOf(req), t = Date.now();
     for (const [k, f] of fails) if (t - f.at > WINDOW) fails.delete(k);
     const f = fails.get(ip);
     if (f && f.n >= MAX_FAILS) return res.status(429).json({ error: 'locked' });
-    const u = db.prepare("SELECT * FROM users WHERE username=? AND role IN ('admin','manager','coach')").get(String(req.body.username || '').trim());
+    const u = db.prepare("SELECT * FROM users WHERE lower(username)=lower(?) AND role IN ('admin','manager','coach','pending')").get(String(req.body.username || '').trim());
     if (!u || !checkPassword(req.body.password || '', u.password)) {
       fails.set(ip, { n: (f ? f.n : 0) + 1, at: t });
       return res.status(401).json({ error: 'bad_login' });
     }
+    if (u.role === 'pending') return res.status(403).json({ error: 'pending' });
     fails.delete(ip);
     setCookie(req, res, u);
     res.json(me(u));
@@ -125,7 +145,15 @@ function createApp({ db = openDb(), clock, secret = loadSecret() } = {}) {
     res.json(me(u));
   });
   app.use('/api', (req, res, next) => (req.user.must_change ? res.status(403).json({ error: 'must_change' }) : next()));
-  app.get('/api/lessons', wrap((req) => L.list(scope(req))));
+  const bossOnly = (req, res, next) => (req.user.role === 'admin' ? next() : res.status(403).json({ error: 'boss_only' }));
+  app.get('/api/lessons', wrap((req) => ({ ...L.list(scope(req)),
+    signups: req.user.role === 'admin' ? db.prepare("SELECT id, username, name, phone FROM users WHERE role='pending' ORDER BY id").all() : [] })));
+  app.post('/api/signups/:id/:what(approve|reject)', bossOnly, (req, res) => {   // 신청 중인 사람만 바뀐다
+    const id = Number(req.params.id);
+    const r = req.params.what === 'approve' ? db.prepare("UPDATE users SET role='coach' WHERE id=? AND role='pending'").run(id)
+      : db.prepare("DELETE FROM users WHERE id=? AND role='pending'").run(id);
+    return r.changes ? res.json({ ok: true }) : res.status(404).json({ error: 'not_found' });
+  });
   app.post('/api/lessons', wrap((req) => L.create(req.body, who(req), scope(req))));
   app.get('/api/lessons/:id', wrap((req) => L.detail(sid(req))));
   app.put('/api/lessons/:id', wrap((req) => L.update(sid(req), req.body, who(req))));

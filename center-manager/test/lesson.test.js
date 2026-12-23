@@ -160,6 +160,37 @@ test('특이사항: 등록·수정·지우기 기록, 정보 수정해도 유지
   assert.equal((await x.req(p + '/note', 'POST', { note: 'z' })).status, 404);
   assert.equal((await x.req('/api/lessons', 'POST', { ...E1, name: '선수제자' })).d.teacher, 'c9');
 });
+test('선생님 가입: 승인 전엔 못 들어옴, 대표만 승인, 역할을 스스로 못 정함, 횟수 제한', async (t) => {
+  const x = await setup(t); let n = 0;
+  const J = { name: '새선생', phone: '9911-2233', username: 'NewCoach', password: 'my-coach-pw' };
+  const join = (o, ip = '10.0.0.' + ++n) => x.req('/api/signup', 'POST', { ...J, ...o }, { 'x-real-ip': ip });
+  for (const [o, e] of [[{ name: '' }, 'bad_name'], [{ phone: 'abc' }, 'bad_join_phone'], [{ username: '한글아이디' }, 'bad_id'], [{ username: ['a'] }, 'bad_id'], [{ password: 'short' }, 'weak_join'], [{ password: 'admin123' }, 'weak_join'], [{ username: 'ADMIN' }, 'bad_id_or_taken']])
+    { const r = await join(o); assert.ok(r.status >= 400 && (r.d.error === e || (e === 'bad_id_or_taken' && r.d.error === 'id_taken')), JSON.stringify(o) + r.d.error); }
+  const r = await join({ role: 'admin' }); assert.deepEqual([r.status, r.d], [200, { ok: true }]);
+  assert.equal(r.h.get('set-cookie'), null);
+  assert.equal((await join({})).d.error, 'id_taken');
+  const inn = () => x.req('/api/login', 'POST', { username: 'newcoach', password: 'my-coach-pw' });
+  assert.deepEqual([(await inn()).d.error, (await x.req('/api/lessons')).status], ['pending', 401]);
+  const id = x.db.prepare("SELECT id FROM users WHERE username='newcoach' AND role='pending'").pluck().get();
+  assert.equal((await x.req('/api/signups/' + id + '/approve', 'POST')).status, 401);
+  x.db.prepare("INSERT INTO users (username,password,name,role) VALUES ('mgr1',?,'m','manager')").run(require('../db').hashPassword('mgr-pass-1'));
+  await x.req('/api/login', 'POST', { username: 'mgr1', password: 'mgr-pass-1' });
+  assert.deepEqual([(await x.req('/api/signups/' + id + '/approve', 'POST')).status, (await x.req('/api/lessons')).d.signups], [403, []]);
+  await x.login();
+  const l = (await x.req('/api/lessons')).d.signups;
+  assert.deepEqual([l.length, l[0].phone, 'password' in l[0]], [1, '9911-2233', false]);
+  assert.equal((await x.req('/api/signups/1/reject', 'POST')).status, 404);          // 대표 계정은 못 지운다
+  assert.equal((await x.req('/api/signups/' + id + '/approve', 'POST')).status, 200);
+  assert.equal((await x.req('/api/signups/' + id + '/reject', 'POST')).status, 404);  // 승인된 사람은 거절로 못 지운다
+  assert.equal((await inn()).status, 200);
+  const me = (await x.req('/api/me')).d; assert.deepEqual([me.boss, me.can_bank], [false, true]);
+  assert.deepEqual((await x.req('/api/lessons')).d.students, []);
+  for (let i = 0; i < 5; i++) assert.equal((await join({ username: 'many' + i }, '7.7.7.7')).status, 200);
+  assert.equal((await join({ username: 'many9' }, '7.7.7.7')).status, 429);
+  await x.login(); const m = (await x.req('/api/lessons')).d.signups[0].id;
+  await x.req('/api/signups/' + m + '/reject', 'POST');
+  assert.equal(x.db.prepare('SELECT count(*) FROM users WHERE id=?').pluck().get(m), 0);
+});
 test('잘못된 입력은 저장하지 않는다', async (t) => {
   const x = await setup(t); await x.login();
   for (const o of [{ name: '' }, { total: 0 }, { total: 'x' }, { prior_done: 11 }, { start_date: '2026-02-30' }, { fee: -1 }])
