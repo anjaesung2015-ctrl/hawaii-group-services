@@ -207,6 +207,8 @@ module.exports = function createReportRoutes(db, opts = {}) {
     if (date !== bizToday()) return;
     for (const sid of sids) { chk.ensure(sid, date); if (repeat) repeat.ensure(sid, date); }
   }
+  // 📦 재고 — 구엔(피트-매니저)이 관리, 직원이 부족 알림 (stock.js, 2026-12-24)
+  let stock = null;
   let repeat = null;   // 매일 반복 할 일 (repeat.js) — 아래 managesOwner 정의 뒤에 붙인다
 
   const COOKIE = { path: '/staff-manager', maxAge: 2592000000, sameSite: 'Lax', httpOnly: true, secure: true };
@@ -834,7 +836,12 @@ module.exports = function createReportRoutes(db, opts = {}) {
     if (!req.rsess.isBoss && item.tpl_key && 'title' in body) return res.status(403).json({ error: 'checklist_locked' });
     if (!req.rsess.isBoss && item.tpl_key && body.done) {
       const d = chk.decorate([{ ...item }])[0];
-      if (d.tpl_photo && !photos.count(item.id)) return res.status(403).json({ error: 'photo_required' });
+      if (d.tpl_photo && !photos.proofOk(d.tpl_photo, item.id, 'memo' in body ? body.memo : item.memo)) return res.status(403).json({ error: 'photo_required' });
+    }
+    // 「사진 또는 링크」 줄: 링크를 적으면 완료, 링크를 지우고 사진도 없으면 다시 미완료
+    if (!req.rsess.isBoss && item.tpl_key && 'memo' in body && !('done' in body)) {
+      const d = chk.decorate([{ ...item }])[0];
+      if (d.tpl_photo === 'link') body.done = photos.proofOk('link', item.id, body.memo) ? 1 : 0;
     }
     const fields = []; const vals = [];
     for (const k of ['title', 'memo', 'done']) if (k in body) { fields.push(k + '=?'); vals.push(k === 'done' ? (body[k] ? 1 : 0) : body[k]); }
@@ -857,6 +864,7 @@ module.exports = function createReportRoutes(db, opts = {}) {
     const r = photos.save({ ...d, tpl_photo: kind }, req.body);
     if (!r.ok) return res.status(r.code).json({ error: r.error });
     photoAlert(item.staff_id, item.title);
+    stock.onPhoto(item);
     res.json(r);
   });
   // 사진 보기 — 본인, 대표·사장님, 그 직원을 맡은 매니저
@@ -866,7 +874,7 @@ module.exports = function createReportRoutes(db, opts = {}) {
     if (p.staff_id !== Number(req.rsess.staff_id)) {
       const scope = staffScope(req);
       const owner = db.prepare("SELECT id, role, job FROM report_users WHERE id=?").get(p.staff_id);
-      if (!scope || !userAllowed(scope, owner)) return res.status(403).end();
+      if ((!scope || !userAllowed(scope, owner)) && !stock.canSeePhoto(req, p)) return res.status(403).end();
     }
     res.set('Cache-Control', 'private, max-age=86400');
     res.sendFile(photos.fileOf(p), (err) => { if (err && !res.headersSent) res.status(404).end(); });
@@ -947,6 +955,7 @@ module.exports = function createReportRoutes(db, opts = {}) {
     res.json({ ok: true });
   });
 
+  stock = require('./stock')(router, db, { bizToday, chk, staffScope, notify: opts.notify });
   // 일일보고 글마다 답글 — 대표 ↔ 글 쓴 매니저 (replies.js, 2026-12-16)
   const replies = require('./replies')(router, db, { notify: opts.notify, bossRowId, staffScope, translateAll, chk });
   // 직원 일일보고 — 일반 직원이 「오늘」 화면에서 글로 보고 (staffdaily.js, 2026-12-16)
@@ -991,6 +1000,18 @@ module.exports = function createReportRoutes(db, opts = {}) {
     ensureToday(ids, date);
     return ids.length;
   };
+  // 대회·대관 날 켜기 — 그 줄이 있는 직원 본인이 누른다
+  router.get('/eventday', (req, res) => {
+    const j = chk.job(db.prepare("SELECT job FROM report_users WHERE id=?").get(Number(req.rsess.staff_id))?.job);
+    if (!j || !chk.hasEventTasks(j.key, bizToday())) return res.json({ show: false });
+    res.json({ show: true, on: chk.isEventDay(j.site, bizToday()) });
+  });
+  router.post('/eventday', (req, res) => {
+    const j = chk.job(db.prepare("SELECT job FROM report_users WHERE id=? AND is_active=1").get(Number(req.rsess.staff_id))?.job);
+    if (!j || !chk.hasEventTasks(j.key, bizToday())) return res.status(403).json({ error: 'forbidden' });
+    chk.setEventDay(j.site, bizToday(), !!(req.body || {}).on, req.rsess.name);
+    res.json({ ok: true, on: chk.isEventDay(j.site, bizToday()) });
+  });
   router.reminders = createReminders(db, { bizToday, notify: opts.notify, bossRowId, chk, daily, mscore: mgrScore.view, gmDaily });
 
   return router;

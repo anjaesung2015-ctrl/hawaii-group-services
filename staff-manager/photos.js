@@ -10,6 +10,10 @@ const MAX_BYTES = 5 * 1024 * 1024;
 const MAX_PER_ITEM = 4;
 const OPEN_LIMIT_MIN = 15;
 const STALE_MS = 10 * 60 * 1000;
+// 갤러리 사진도 받는 종류 (광고 캡처·화이트보드·전후 사진 등). etc 만 완료 처리를 안 한다
+const GALLERY = ['etc', 'req', 'link', 'two'];
+const NEED = { two: 2 };   // 완료에 필요한 장수 (나머지는 1장)
+const hasLink = s => /https?:\/\/\S+\.\S+/i.test(String(s || ''));
 
 const toMin = (hhmm) => { const m = /^(\d{1,2}):(\d{2})/.exec(hhmm || ''); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
 
@@ -75,7 +79,7 @@ module.exports = function createPhotos(db, opts = {}) {
     if (buf[0] !== 0xff || buf[1] !== 0xd8) return { code: 400, error: 'bad_image' };
     const etc = item.tpl_photo === 'etc';   // 일반 보고 사진: 갤러리 사진도 받고, 올려도 완료 처리 안 함
     const shot = Number(body?.shot_at);
-    if (!etc && shot && now().getTime() - shot > STALE_MS) return { code: 400, error: 'old_photo' };
+    if (!GALLERY.includes(item.tpl_photo) && shot && now().getTime() - shot > STALE_MS) return { code: 400, error: 'old_photo' };
     const n = db.prepare("SELECT COUNT(*) n FROM report_photos WHERE item_id=?").get(item.id).n;
     if (n >= MAX_PER_ITEM) return { code: 400, error: 'too_many' };
 
@@ -88,7 +92,7 @@ module.exports = function createPhotos(db, opts = {}) {
     const file = path.join(item.item_date, `${r.lastInsertRowid}.jpg`);
     fs.writeFileSync(path.join(dir, file), buf);
     db.prepare("UPDATE report_photos SET file=? WHERE id=?").run(file, r.lastInsertRowid);
-    if (!etc) db.prepare("UPDATE report_items SET done=1, updated_at=datetime('now','localtime') WHERE id=?").run(item.id);
+    if (!etc && n + 1 >= (NEED[item.tpl_photo] || 1)) db.prepare("UPDATE report_items SET done=1, updated_at=datetime('now','localtime') WHERE id=?").run(item.id);
     return { ok: true, id: r.lastInsertRowid, at: hhmm,
       open: item.tpl_photo === 'open' ? openTiming(item.staff_id, item.item_date, hhmm) : undefined };
   }
@@ -97,5 +101,8 @@ module.exports = function createPhotos(db, opts = {}) {
   const fileOf = (p) => path.join(dir, p.file);
   const count = (itemId) => db.prepare("SELECT COUNT(*) n FROM report_photos WHERE item_id=?").get(itemId).n;
 
-  return { attach, summary, save, get, fileOf, count, OPEN_LIMIT_MIN, dir };
+  // 완료해도 되나: 필요한 장수, link 는 메모에 링크가 있어도 된다
+  const proofOk = (kind, itemId, memo) => count(itemId) >= (NEED[kind] || 1) || (kind === 'link' && hasLink(memo));
+
+  return { proofOk, attach, summary, save, get, fileOf, count, OPEN_LIMIT_MIN, dir };
 };

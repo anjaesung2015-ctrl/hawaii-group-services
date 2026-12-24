@@ -89,7 +89,7 @@ const BOSS_TABS = ['att', 'score', 'home'];   // home = 대표 한눈에 (대표
 //   대표: 한눈에 · 지시(=오늘 직원 현황) · KPI · 기록 · 더보기
 //   매니저: 오늘 · 일일보고 · KPI · 더보기 / 트레이너: 오늘 · KPI / 직원: 오늘
 const KPI_SUBS = ['kall', 'kpi', 'mkpi', 'ykpi', 'mscore', 'tkpi'];
-const MORE_LIST = ['rep', 'tomorrow', 'week', 'month', 'hist', 'coach', 'table', 'score'];
+const MORE_LIST = ['stock', 'rep', 'tomorrow', 'week', 'month', 'hist', 'coach', 'table', 'score'];
 // 대표가 이름 칸에서 직원을 골랐으면 탭은 그 직원 기준 (state.asCtx, viewas.js 가 채움). 'team'(내 직원)은 대표 세션으론 못 열어 뺀다
 function tabCtx() { return (state.isBoss && state.asCtx) ? { isBoss: false, managerSite: state.asCtx.manager_site || null, tkpi: state.asCtx.tkpi || null, as: true } : state; }
 function navList() {
@@ -97,6 +97,7 @@ function navList() {
   if (c.as) return (c.managerSite ? ['today', 'rep', 'kpis', 'more'] : c.tkpi ? ['today', 'kpis'] : ['today']);
   if (state.isBoss && state.myId != null && state.targetStaff === state.myId) return ['home', 'work', 'today', 'kpis', 'hist', 'more'];   // 🏠 내 업무엔 일일보고 탭 없음 (2026-12-08)
   if (state.isBoss) return ['home', 'work', 'rep', 'today', 'kpis', 'hist', 'more'];   // 일일보고는 한눈에 옆 (2026-12-07), 📥 업무함은 한눈에 다음 (2026-12-19)
+  if (state.managerSite && state.myJob === '피트-매니저') return ['today', 'stock', 'work', 'rep', 'kpis', 'team', 'more'];   // 📦 재고는 구엔 담당 (stock.js, 2026-12-24)
   if (state.managerSite) return ['today', 'work', 'rep', 'kpis', 'team', 'more'];   // 해야 할 일 · 일일보고 · KPI · 직원 (2026-12-07: 오늘/내일/주간/월간 나누지 않음)
   if (state.tkpi) return ['today', 'kpis', 'work'];
   return ['today', 'work'];   // 직원: 자기에게 배정된 업무만 (workbox.js)
@@ -137,7 +138,7 @@ const BOSS_OPT = '__boss__';
 function tabHidden(p) {
   const c = tabCtx();
   if (c.as) {   // 대표가 직원을 고름 — 그 직원에게 있는 탭만
-    if (p === 'home' || p === 'team' || p === 'hist' || p === 'att' || p === 'hr' || p === 'year' || p === 'score' || p === 'work') return true;
+    if (p === 'home' || p === 'team' || p === 'hist' || p === 'att' || p === 'hr' || p === 'year' || p === 'score' || p === 'work' || p === 'stock') return true;
     if (p === 'kall') return !c.managerSite;
     if (p === 'tkpi') return !c.tkpi;
     if (p === 'rep' || p === 'kpi' || p === 'mkpi' || p === 'ykpi' || p === 'mscore' || p === 'coach') return !c.managerSite;
@@ -145,7 +146,7 @@ function tabHidden(p) {
   }
   if (p === 'rep' && state.isBoss && state.myId != null && state.targetStaff === state.myId) return true;   // 🏠 내 업무엔 일일보고 없음
   if (p === 'home') return !state.isBoss;
-  if (p === 'kall') return !(state.isBoss || state.managerSite);
+  if (p === 'kall' || p === 'stock') return !(state.isBoss || state.managerSite);
   if (p === 'team') return state.isBoss || !state.managerSite;
   if (p === 'att' || p === 'hr' || p === 'year') return true;   // 업무보고에서 뺐다 (기록은 그대로). 연간 메모 탭은 2026-12-07 연간KPI로 대체
   if (p === 'tkpi') return !state.tkpi;   // 트레이너 KPI: 트레이너 본인·대표·총매니저·피트니스 매니저
@@ -339,6 +340,7 @@ async function render() {
   if (state.period === 'ykpi' && typeof renderYKpi === 'function') return renderYKpi();
   if (state.period === 'kall' && typeof renderKAll === 'function') return renderKAll();
   if (state.period === 'work' && typeof renderWork === 'function') return renderWork();   // 📥 업무함 (workbox.js)
+  if (state.period === 'stock' && typeof renderStock === 'function') return renderStock();   // 📦 재고 (stock.js)
   if (state.period === 'coach') return renderCoach();
   if (state.period === 'table') return renderJobTable();
   if (state.period === 'hr' && typeof renderHR === 'function') return renderHR();
@@ -354,17 +356,19 @@ async function render() {
   const [r, kr, gr, mgrCard, bossRep, , , sdrCard] = await Promise.all([api('/items' + qs(period)), kinOn ? api('/kpi-input?date=' + itemDateFor('today')) : null, kinOn ? api('/coach/mine') : null, mgrOn ? Promise.all([typeof idaCardHtml === 'function' ? idaCardHtml() : '', mgrTodoCard()]).then(a => a.join('')) : '', bossRepOn ? bossMgrDailyHtml(state.targetStaff, itemDateFor('today')) : (myAsgOn ? Promise.all([bossCheckHtml(), myAssignedHtml()]).then(x => x.join('')) : ''), loadGuide(), ensureJobTable(), sdrOn ? sdrMineHtml(itemDateFor('today')).catch(() => '') : '']);
   if (r.status === 401) { location.reload(); return; }
   const items = await r.json();
+  const jobTop = (period === 'today' && typeof jbcHtml === 'function') ? await jbcHtml() : { top: '', cards: '' };   // 안전 안내·오늘의 운동·부족 알림 (jobcards.js)
   const kin = (kr && kr.ok) ? await kr.json().catch(() => null) : null;
   const grow = (gr && gr.ok) ? await gr.json().catch(() => null) : null;
   const el = $('#content');
   if (CHECK_PERIODS.includes(period)) {
     const locked = viewLocked();
-    el.innerHTML = dayBarHtml() + (period === 'today' ? '<div id="pushBanner"></div>' : '') + (sdrCard || '') + (mgrCard || '') + (bossRep || '') + growCardHtml(grow) + kinCardHtml(kin) + chkHead(items) + items.map(renderCheckItem).join('') +
+    el.innerHTML = jobTop.top + dayBarHtml() + (period === 'today' ? '<div id="pushBanner"></div>' : '') + jobTop.cards + (sdrCard || '') + (mgrCard || '') + (bossRep || '') + growCardHtml(grow) + kinCardHtml(kin) + chkHead(items) + items.map(renderCheckItem).join('') +
       (locked ? `<div class="hint">🔒 ${t('pastLocked')}</div>`
               : `<button class="add" id="addBtn">${t('addItem')}</button>` +
                 (period === 'today' ? `<div class="repadd"><input id="repIn" maxlength="200" placeholder="${t('repeatAddPh')}"><button id="repBtn">${t('repeatAddBtn')}</button></div><div class="hint">${t('repeatHint')}</div>` : ''));
     bindDayBar();
     if (sdrCard && typeof sdrBind === 'function') sdrBind(el);
+    if (period === 'today' && typeof jbcBind === 'function') jbcBind(el);
     if (!locked) $('#addBtn').onclick = addCheckItem;
     bindRepeat(el);
     el.querySelectorAll('[data-brgo]').forEach(b => b.onclick = () => { state.repOffset = state.dayOffset || 0; state.period = 'rep'; render(); });
@@ -478,7 +482,7 @@ function overviewCards(rows, isCheck) {
             : `<span class="mk">${i.done ? '✓' : '○'}</span>`;
           return `<div class="ov ${i.done ? 'done' : 'undone'}${i.from_boss ? ' boss' : ''}">${mk}` +
                  `<span class="tx"${tplTapAttr(i)}>${tag}${title}${memo}${orig}` +
-                 ((i.tpl_photo || (i.photos || []).length) ? `<div class="pblock">${i.tpl_photo === 'open' ? openBadge(i.open) : ''}${((i.photos || []).length || !i.tpl_photo) ? '' : `<span class="pbad warn">${t('repNoPhoto')}</span>`}<div class="thumbs">${photoThumbs(i.photos)}</div></div>` : '') +
+                 ((i.tpl_photo || (i.photos || []).length) ? `<div class="pblock">${i.tpl_photo === 'open' ? openBadge(i.open) : ''}${(!i.tpl_photo || (PH_NEW.includes(i.tpl_photo) ? !phShort(i) : (i.photos || []).length)) ? '' : `<span class="pbad warn">${PH_NEW.includes(i.tpl_photo) ? phShort(i) : t('repNoPhoto')}</span>`}<div class="thumbs">${photoThumbs(i.photos)}</div></div>` : '') +
                  `</span>${i.tpl_key ? tplEditBtn(i) : ''}${del}</div>`;
         }).join('');
       }
@@ -1864,7 +1868,8 @@ const WHEN_DAYS = ['월', '화', '수', '목', '금', '토'];
 function tableGroups(tasks) {
   const daily = [], byDay = {}, monthly = [];
   for (const x of tasks) {
-    if (WHEN_DAYS.includes(x.when)) (byDay[x.when] = byDay[x.when] || []).push(x);
+    const ds = String(x.when || '').split('·');
+    if (ds.every(d => WHEN_DAYS.includes(d))) ds.forEach(d => (byDay[d] = byDay[d] || []).push(x));   // 월·수·금 은 세 요일에 다
     else if (String(x.when).startsWith('매월')) monthly.push(x);
     else daily.push(x);
   }
@@ -1882,9 +1887,8 @@ function tableEditRow(x) {
   const ws = (WHEN_OPTS || ['매일']).slice();
   if (!ws.includes(x.when)) ws.unshift(x.when);
   const opts = ws.map(w => `<option value="${escapeHtml(w)}" ${w === x.when ? 'selected' : ''}>${escapeHtml(w)}</option>`).join('');
-  const ph = v => (x.photo || '') === v ? 'selected' : '';
   return `<div class="tedit tedrow"><div class="row"><select class="eWhen">${opts}</select>
-    <select class="ePhoto"><option value="" ${ph('')}>${t('tableNoPhoto')}</option><option value="open" ${ph('open')}>📷 ${t('repOpen')}</option><option value="close" ${ph('close')}>📷 ${t('repClose')}</option></select></div>
+    <select class="ePhoto">${phOptions(x.photo)}</select></div>
     <input class="eKo" value="${escapeHtml(x.ko)}" placeholder="${t('tableKo')}"><input class="eMn" value="${escapeHtml(x.mn && x.mn !== x.ko ? x.mn : '')}" placeholder="${t('tableMn')}">
     <button class="save eSave">${t('tableSave')}</button> <button class="mini eCancel">${t('tableCancel')}</button><span class="m eMsg"></span></div>`;
 }
@@ -1894,7 +1898,7 @@ function tableEditor(job) {
   const rem = (job.removed || []);
   return `<div class="tedit"><b>➕ ${t('tableAdd')}</b>
     <div class="row"><select id="teWhen">${opts}</select>
-    <select id="tePhoto"><option value="">${t('tableNoPhoto')}</option><option value="open">📷 ${t('repOpen')}</option><option value="close">📷 ${t('repClose')}</option></select></div>
+    <select id="tePhoto">${phOptions('')}</select></div>
     <input id="teKo" placeholder="${t('tableKo')}"><input id="teMn" placeholder="${t('tableMn')}">
     <button class="save" id="teAdd">${t('tableAddBtn')}</button><span id="teMsg" class="m"></span>` +
     (rem.length ? `<div class="trem"><b>${t('tableRemoved')}</b>` + rem.map(r => `<div class="trow"><span class="tag tpl">${escapeHtml(r.when)}</span><span class="tx">${escapeHtml(r.ko)}</span><button class="mini" data-trest="${escapeHtml(r.ko)}">↩ ${t('tableRestore')}</button></div>`).join('') + `</div>` : '') +
@@ -2042,6 +2046,19 @@ function rulesHtml() {
 // 직무 체크리스트 (업무표에서 매일 자동으로 들어오는 항목)
 // 체크리스트 중 '원인'을 적으라는 줄은 메모 칸을 '원인 칸'으로 눈에 띄게 보여준다
 function isCauseLine(it) { return !!(it && it.tpl_key && /원인/.test(it.title || '')); }
+// 사진이 있어야 끝나는 줄: req = 사진 1장, link = 사진 또는 링크(메모 칸), two = 전·후 2장
+const PH_NEW = ['req', 'link', 'two'];
+const PH_LINK = /https?:\/\/[^\s<>"']+/i;
+function phShort(it) {   // 아직 모자라면 안내 문구, 됐으면 ''
+  const n = (it.photos || []).length;
+  if (it.tpl_photo === 'two') return n >= 2 ? '' : t('phNeedTwo', { n });
+  if (it.tpl_photo === 'link') return (n || PH_LINK.test(it.memo || '')) ? '' : t('phNeedLink');
+  return n ? '' : t('phNeed');
+}
+function phOptions(cur) {
+  return [['', t('tableNoPhoto')], ['open', '📷 ' + t('repOpen')], ['close', '📷 ' + t('repClose')], ['req', '📷 ' + t('phOptReq')], ['link', '🔗 ' + t('phOptLink')], ['two', '📷 ' + t('phOptTwo')]]
+    .map(([v, l]) => `<option value="${v}"${(cur || '') === v ? ' selected' : ''}>${l}</option>`).join('');
+}
 function tplText(it) { return (LANG === 'mn' && it.tpl_mn) ? it.tpl_mn : (it.title || ''); }
 function isRepeat(it) { return !!it && typeof it.tpl_key === 'string' && it.tpl_key.startsWith('my|'); }
 function tplWhen(it) { if (isRepeat(it)) return t('repeatTag'); return (LANG === 'mn' && it.tpl_when_mn) ? it.tpl_when_mn : (it.tpl_when || ''); }
@@ -2065,11 +2082,13 @@ function openBadge(o) {
 }
 function photoBlock(it, past) {
   const n = (it.photos || []).length;
+  const isNew = PH_NEW.includes(it.tpl_photo);
   const opt = !it.tpl_photo;   // 출근·마감 줄·일반 줄 — 찍어도 되고 안 찍어도 된다
   const etc = !it.tpl_photo && !it.tpl_photo_opt;   // 일반 줄: 오늘 것만, 갤러리 사진도 된다
   const cam = (!past && !state.isBoss && n < 4 && (!etc || (it.item_date === kst(0) && it.id)))
-    ? `<label class="cam${opt ? ' opt' : ''}">${n ? t('photoMore') : (opt ? t('photoAdd') : t('photoTake'))}<input class="camIn" type="file" accept="image/*"${etc ? ' data-gal="1"' : ' capture="environment"'} hidden></label>` : '';
-  const need = (!n && !opt) ? `<span class="pbad warn">${t(it.tpl_photo === 'close' ? 'photoNeedClose' : 'photoNeedOpen')}</span>` : '';
+    ? `<label class="cam${opt ? ' opt' : ''}">${n ? t('photoMore') : (opt ? t('photoAdd') : t(isNew ? 'phAdd' : 'photoTake'))}<input class="camIn" type="file" accept="image/*"${(etc || isNew) ? ' data-gal="1"' : ' capture="environment"'} hidden></label>` : '';
+  const short = isNew ? phShort(it) : '';
+  const need = isNew ? (short ? `<span class="pbad warn">${short}</span>` : '') : (!n && !opt) ? `<span class="pbad warn">${t(it.tpl_photo === 'close' ? 'photoNeedClose' : 'photoNeedOpen')}</span>` : '';
   if (etc && !cam && !n) return '';
   return `<div class="pblock">${cam}${need}${it.tpl_photo === 'open' ? openBadge(it.open) : ''}<span class="pmsg"></span><div class="thumbs">${photoThumbs(it.photos)}</div></div>`;
 }
@@ -2114,7 +2133,9 @@ function renderTplItem(it) {
     <input type="checkbox" ${it.done ? 'checked' : ''} ${(past || (pic && !state.isBoss)) ? 'disabled' : ''}>
     <span class="tx"${past ? '' : tplTapAttr(it)}><span class="tag tpl">${escapeHtml(tplWhen(it))}</span>${escapeHtml(tplText(it))}${exBtn(it.tpl_ex)}</span>
     ${past ? '' : (isRepeat(it) ? `<button class="repoff" data-repoff="${escapeHtml(it.tpl_key.slice(3))}">${t('repeatOff')}</button>` : tplEditBtn(it))}
-    ${isCauseLine(it)
+    ${it.tpl_photo === 'link'
+      ? `<input class="memo cause" data-link="1" inputmode="url" value="${escapeHtml(it.memo || '')}" placeholder="${t('phLinkPh')}" ${past ? 'readonly' : ''}>`
+      : isCauseLine(it)
       ? `<input class="memo cause" value="${escapeHtml(it.memo || '')}" placeholder="${t('causePh')}" ${past ? 'readonly' : ''}>`
       : `<input class="memo" value="${escapeHtml(it.memo || '')}" placeholder="${t('memo')}" ${past ? 'readonly' : ''}>`}
     ${photoBlock(it, past)}
@@ -2166,7 +2187,10 @@ function bindCheckItem(node) {
   const ti = node.querySelector('.ti');
   if (ti && !ti.readOnly) ti.onblur = (e) => patch(id, { title: e.target.value });
   const mm = node.querySelector('.memo');
-  if (mm && !mm.readOnly) mm.onblur = (e) => patch(id, { memo: e.target.value });
+  if (mm && !mm.readOnly) mm.onblur = (e) => {
+    if (mm.dataset.link !== '1') return patch(id, { memo: e.target.value });
+    if (e.target.value !== mm.defaultValue) patch(id, { memo: e.target.value }).then(render);   // 링크를 적으면 서버가 완료 처리
+  };
   const del = node.querySelector('.del');
   if (del) del.onclick = () => api(`/items/${id}`, { method: 'DELETE' }).then(render);
 }
@@ -2877,6 +2901,10 @@ function applySession(d) {
   state.myJob = d.job || null;
   state.tkpi = d.tkpi || null;
   state.viewAs = !!d.view_as;   // 대표가 「직원 화면으로 보기」 중 (viewas.js)
+  // 직원 화면은 몽골어가 기본 — 본인이 언어 버튼으로 고른 적이 있으면 그 선택을 따른다 (2026-12-24)
+  let picked = null;
+  try { picked = localStorage.getItem('report_lang'); } catch (e) { /* 무시 */ }
+  if (!d.isBoss && !state.viewAs && !picked && LANG !== 'mn') { LANG = 'mn'; applyI18n(); }
   enterApp();
 }
 document.querySelectorAll('.langBtn').forEach(b => {

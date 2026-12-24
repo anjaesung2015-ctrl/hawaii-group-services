@@ -223,6 +223,17 @@
   .pbad.ok{background:#112C1A;color:#7CE9A5}
   .pbad.late{background:#2C1111;color:#EB7A7A}
   .pbad.warn{background:#2C2711;color:#F2A373}
+  .jbcSafe{position:sticky;top:0;z-index:40;background:#7F1D1D;color:#fff;font-weight:700;font-size:14px;line-height:1.4;padding:10px 12px;border-radius:0 0 10px 10px;margin-bottom:8px}
+  .jbcToday{background:#2A2414;border:1px solid #6B5523;border-radius:10px;padding:10px 12px;line-height:1.5}
+  .jbcToday b{color:#F0CD75;font-size:16px}
+  .jbcWeek{margin-top:8px}.jbcWeek summary{cursor:pointer;color:#A39E93;font-size:13px}
+  .jbcRow{padding:8px 0;border-top:1px solid #2E2E2E;font-size:14px;line-height:1.45}.jbcRow.on b{color:#F0CD75}
+  .jbcEv{width:100%;padding:11px;margin:6px 0;border:1px solid #6B5523;border-radius:10px;background:#1E1A12;color:#F0CD75;font-size:14px;cursor:pointer}.jbcEv.on{background:#D6AA45;color:#0C0C0C}
+  table.stk{width:100%;border-collapse:collapse;font-size:14px}
+  table.stk th,table.stk td{padding:7px 4px;border-top:1px solid #2E2E2E;text-align:center}
+  table.stk th{font-size:12px;color:#A39E93;border-top:0}table.stk .nm{text-align:left;word-break:break-word}
+  table.stk input{width:54px;padding:7px 4px;text-align:center;font-size:16px;border:1px solid #2E2E2E;border-radius:8px}
+  .stkAdd{display:grid;grid-template-columns:1fr 1fr;gap:8px}.stkAdd input,.stkAdd select{width:100%;box-sizing:border-box;padding:9px;font-size:16px;border:1px solid #2E2E2E;border-radius:8px}.stkAdd .save{grid-column:1/-1}
   .pmsg{font-size:12px}
   .thumbs{display:flex;gap:6px;flex-wrap:wrap;width:100%}
   .thumbs:empty{display:none}
@@ -591,6 +602,7 @@ details > summary { color: #D6AA45; }
       <button data-p="home" data-i18n="home">한눈에</button>
       <button data-p="today" class="active" data-i18n="today">오늘</button>
       <button data-p="work" data-i18n="work">업무함</button>
+      <button data-p="stock" data-i18n="stock">재고</button>
       <button data-p="rep" data-i18n="rep">일일보고</button>
       <button data-p="kpis" data-i18n="kpis">KPI</button>
       <button data-p="team" data-i18n="team">직원</button>
@@ -615,26 +627,28 @@ details > summary { color: #D6AA45; }
     <button id="homeBack" data-i18n="homeBack" style="display:none">← 한눈에로 돌아가기</button>
     <main id="content"></main>
   </div>
-  <script src="i18n.js?v=20261223b"></script>
-<script src="app.js?v=20261223b"></script>
-<script src="hr.js?v=20261223b"></script>
-<script src="score.js?v=20261223b"></script>
-<script src="tkpi.js?v=20261223b"></script>
-<script src="ykpi.js?v=20261223b"></script>
-<script src="kall.js?v=20261223b"></script>
-<script src="home.js?v=20261223b"></script>
-<script src="asgprog.js?v=20261223b"></script>
-<script src="ideas.js?v=20261223b"></script>
-<script src="popup.js?v=20261223b"></script>
-<script src="gmd.js?v=20261223b"></script>
-<script src="viewas.js?v=20261223b"></script>
-<script src="drecent.js?v=20261223b"></script>
-<script src="staffdaily.js?v=20261223b"></script>
-<script src="reply.js?v=20261223b"></script>
-<script src="inbox.js?v=20261223b"></script>
-<script src="meeting.js?v=20261223b"></script>
-<script src="kpireq.js?v=20261223b"></script>
-<script src="workbox.js?v=20261223b"></script>
-<script src="dailyextra.js?v=20261223b"></script>
-<script src="tr.js?v=20261223b"></script>
+  <script src="i18n.js?v=20261224a"></script>
+<script src="app.js?v=20261224a"></script>
+<script src="hr.js?v=20261224a"></script>
+<script src="score.js?v=20261224a"></script>
+<script src="tkpi.js?v=20261224a"></script>
+<script src="ykpi.js?v=20261224a"></script>
+<script src="kall.js?v=20261224a"></script>
+<script src="home.js?v=20261224a"></script>
+<script src="asgprog.js?v=20261224a"></script>
+<script src="ideas.js?v=20261224a"></script>
+<script src="popup.js?v=20261224a"></script>
+<script src="gmd.js?v=20261224a"></script>
+<script src="viewas.js?v=20261224a"></script>
+<script src="drecent.js?v=20261224a"></script>
+<script src="staffdaily.js?v=20261224a"></script>
+<script src="reply.js?v=20261224a"></script>
+<script src="inbox.js?v=20261224a"></script>
+<script src="meeting.js?v=20261224a"></script>
+<script src="kpireq.js?v=20261224a"></script>
+<script src="workbox.js?v=20261224a"></script>
+<script src="dailyextra.js?v=20261224a"></script>
+<script src="jobcards.js?v=20261224a"></script>
+<script src="stock.js?v=20261224a"></script>
+<script src="tr.js?v=20261224a"></script>
 </body></html>

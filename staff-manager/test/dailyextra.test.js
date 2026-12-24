@@ -37,7 +37,8 @@ test('부가세: 사업장 매니저만 오늘·어제, 월 합계, 비우면 �
   assert.equal(await put(GUEN, '피트니스', Y, 30000), 200);
   assert.equal(await put(GUEN, '피트니스', OLD, 1), 403);
   assert.equal(await put(GUEN, '센터', D, 1), 403);
-  for (const c of [GANA, MIGA, B]) assert.equal(await put(c, '피트니스', D, 1), 403);
+  for (const c of [GANA, B]) assert.equal(await put(c, '피트니스', D, 1), 403);
+  assert.equal(await put(TUL, '피트니스', D, 1), 403);
   assert.equal(await put(GUEN, '피트니스', D, '-5'), 400);
   assert.equal(await put(GUEN, '피트니스', D, 'abc'), 400);
   const v = g(await view(B), '피트니스').vat;
@@ -45,6 +46,18 @@ test('부가세: 사업장 매니저만 오늘·어제, 월 합계, 비우면 �
   assert.equal(await put(GUEN, '피트니스', D, ''), 200);
   assert.equal(g(await view(GUEN), '피트니스').vat.amount, null);
   assert.ok(sent.some(t => /부가세/.test(t)), '대표 알림');
+}));
+
+test('부가세: 총매니저(미가)는 피트니스·센터 둘 다 적고, 근태는 전처럼 매니저 묶음만', () => run(async ({ call, view }) => {
+  const put = (c, site, date, amount) => call('PUT', '/daily-extra/vat', c, { site, date, amount }).then(r => r.status);
+  assert.equal(await put(MIGA, '피트니스', D, 7000), 200);
+  assert.equal(await put(MIGA, '센터', D, 8000), 200);
+  assert.equal(await put(MIGA, '매니저', D, 1), 403);
+  assert.equal(await put(MIGA, '센터', OLD, 1), 403);
+  assert.equal(await put(TUL, '센터', D, 9000), 200, '센터 매니저도 고친다');
+  const v = await view(MIGA);
+  assert.deepEqual(['피트니스', '센터'].map(s => [g(v, s).vat.amount, g(v, s).vat.edit, g(v, s).att.edit]), [[7000, true, false], [9000, true, false]]);
+  assert.equal((await call('POST', '/daily-extra/photo', MIGA, { kind: 'vat', site: '센터', date: D, data: JPEG })).status, 200);
 }));
 
 test('근태: 매니저는 자기 직원, 총매니저는 매니저를 적고, 직원·대표는 못 적는다', () => run(async ({ db, call, view }) => {

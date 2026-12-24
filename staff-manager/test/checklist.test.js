@@ -74,7 +74,7 @@ test('직무가 있으면 오늘 탭을 열 때 체크리스트가 들어오고,
   try {
     setJob(db, 1, '피트-리셉션');
     const a = await get(base, `/items?period=today&date=${TUE}`, staff());
-    assert.deepStrictEqual(a.map(i => i.title), ['유니폼 착용', '정산', '화요일 재고']);
+    assert.deepStrictEqual(a.map(i => i.title), ['유니폼 착용', '화요일 재고', '정산']);   // 출근 → 근무 중 → 마감 순서
     assert.strictEqual(a[0].tpl_when, '출근 15분 내');
     assert.strictEqual(a[0].tpl_mn, 'Дүрэмт хувцас');
     const b = await get(base, `/items?period=today&date=${TUE}`, staff());

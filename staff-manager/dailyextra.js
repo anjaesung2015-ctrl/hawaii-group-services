@@ -1,6 +1,6 @@
 'use strict';
 // 부가세 · 직원 근태 · 추가 근무 (2026-12-23 대표: "부가세 금액 적는 란, 직원 추가 근무시간 적는 란, 근태는 매니저들이 적게, 사진 첨부")
-//   부가세 = 사업장·날짜마다 금액 하나 (그 사업장 매니저가 직접 입력).
+//   부가세 = 사업장·날짜마다 금액 하나 (그 사업장 매니저 + 총매니저는 두 곳 다, 2026-12-24 대표).
 //   근태 = 직원·날짜마다 출근/지각/결근/휴무 + 추가 근무 시간 + 이유. 직원은 못 적는다.
 //     사업장 매니저 → 자기 사업장 직원, 총매니저 → 사업장 매니저들과 본인(묶음 이름 '매니저'). 대표는 보기만.
 //   사진 = 부가세(영수증)·근태 각각 하루 5장. 오늘·어제 것만 쓴다 (일일보고와 같음).
@@ -41,8 +41,8 @@ module.exports = function mountDailyExtra(router, db, { bizToday, chk, daily, ph
   }
   // 근태를 적을 수 있는 묶음 / 부가세를 적을 수 있는 사업장
   function attGroup(req) { const s = mySite(req); return s === '전체' ? MGR : s; }
-  function vatSite(req) { const s = mySite(req); return s === '전체' ? null : s; }
-  const mayWrite = (req, kind, site) => !!site && (kind === 'vat' ? vatSite(req) : attGroup(req)) === site;
+  function vatOk(req, site) { const s = mySite(req); return s === '전체' ? chk.sites().includes(site) : s === site; }
+  const mayWrite = (req, kind, site) => !!site && (kind === 'vat' ? vatOk(req, site) : attGroup(req) === site);
 
   function groupOfJob(job) {
     const j = job ? chk.job(job) : null;
