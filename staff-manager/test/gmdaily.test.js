@@ -51,7 +51,7 @@ test('총괄 일일보고: 총매니저만 쓰고 쌓이며, 대표가 보고 �
     // 대표 팝업·알림
     const acts = await (await call('GET', '/activity?after=0', B)).json();
     assert.strictEqual(acts.items.filter(a => a.kind === 'gmdaily').length, 2);
-    assert.strictEqual(sent.filter(s => s.text.includes('총괄 일일보고')).length, 1);   // 30분에 한 번
+    assert.strictEqual(sent.filter(s => s.text.includes('총매니저 일일보고')).length, 2);   // 보고마다 내용까지 (2026-12-24)
 
     const e1 = router.reminders.evening('2026-12-08');
     assert.ok(e1.text.includes('총괄(미가): ✅ 보고 2건'));

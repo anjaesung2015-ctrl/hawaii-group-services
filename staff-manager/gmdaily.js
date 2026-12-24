@@ -2,10 +2,11 @@
 // 총괄 일일보고 (2026-12-08 대표 요청: "미가도 나한테 일일보고하도록")
 //   총매니저(job '총매니저')가 하루 보고를 쓴다. 사업장 보고(report_daily)와 따로 — 사업장 합계·KPI 계산에 섞이지 않게.
 //   다른 보고처럼 쌓이는 목록: 저장할 때마다 한 건(적은 칸만), 칸은 늘 빈 칸.
-//   대표는 일일보고 탭 맨 위에서 보고 확인 ✓·코멘트. 저장하면 activity.js 가 대표 팝업·폰 알림을 보낸다.
+//   대표는 일일보고 탭 맨 위에서 보고 확인 ✓·코멘트. 저장하면 보고 내용을 통째로 대표에게 알린다 (2026-12-24 대표 "미가 보고가 안 와" — 전엔 '저장'이라고만 갔음).
+const LABEL = { done: '오늘 한 일', check: '두 사업장 점검', issue: '문제와 해결', decide: '대표 결정 필요', tomorrow: '내일 계획' };
 const FIELDS = ['done', 'check', 'issue', 'decide', 'tomorrow'];   // 오늘 한 일 · 두 사업장 점검 · 문제·해결 · 대표 결정 필요 · 내일 계획
 
-module.exports = function mountGmDaily(router, db, { bizToday, chk, checkedOf, replies }) {
+module.exports = function mountGmDaily(router, db, { bizToday, chk, checkedOf, replies, notify, bossRowId }) {
   db.exec(`CREATE TABLE IF NOT EXISTS report_gm_daily (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     rdate TEXT NOT NULL, staff_id INTEGER NOT NULL,
@@ -57,8 +58,19 @@ module.exports = function mountGmDaily(router, db, { bizToday, chk, checkedOf, r
     const data = {};
     for (const k of FIELDS) { const v = String(b[k] || '').trim().slice(0, 3000); if (v) data[k] = v; }
     if (!Object.keys(data).length) return res.status(400).json({ error: 'empty' });
-    const r = db.prepare("INSERT INTO report_gm_daily (rdate, staff_id, data) VALUES (?,?,?)").run(date, Number(req.rsess.staff_id), JSON.stringify(data));
-    res.json({ ok: true, id: r.lastInsertRowid });
+    const sid = Number(req.rsess.staff_id), json = JSON.stringify(data);
+    // 버튼을 두 번 눌러도 한 건만 (5분 안 같은 글)
+    const dup = db.prepare("SELECT id FROM report_gm_daily WHERE staff_id=? AND rdate=? AND data=? AND at>=datetime('now','localtime','-5 minutes') ORDER BY id DESC").get(sid, date, json);
+    if (dup) return res.json({ ok: true, id: dup.id, notified: true });
+    const id = db.prepare("INSERT INTO report_gm_daily (rdate, staff_id, data) VALUES (?,?,?)").run(date, sid, json).lastInsertRowid;
+    let notified = false;
+    if (notify) {
+      const [, m, d] = date.split('-').map(Number), me = gms().find(g => g.id === sid);
+      const body = `📝 ${me.name} — 총매니저 일일보고 ${m}/${d}\n` + FIELDS.filter(k => data[k]).map(k => `■ ${LABEL[k]}\n${data[k]}`).join('\n');
+      Promise.resolve().then(() => notify(bossRowId(), body, `${me.name} 일일보고`, { link: 'rep:' + date + '#gm:' + id })).catch(() => {});
+      notified = true;   // activity.js 가 같은 알림을 또 보내지 않는다
+    }
+    res.json({ ok: true, id, notified });
   });
 
   // 대표 확인 ✓·코멘트

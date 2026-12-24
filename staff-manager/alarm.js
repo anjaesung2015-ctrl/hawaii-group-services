@@ -5,6 +5,17 @@ const { extractDates } = require('./dates');
 
 const PERIOD_KO = { today: '오늘', tomorrow: '내일', week: '주간', month: '월간', year: '연간' };
 
+// 텔레그램은 한 번에 4096자까지 — 줄 단위로 나눠 보낸다 (2026-12-24: 09:40 매니저 지시 6000자가 매일 400으로 안 갔음)
+function tgSplit(text, max = 3500) {
+  const out = []; let cur = '';
+  for (let line of String(text).split('\n')) {
+    while (line.length > max) { if (cur) { out.push(cur); cur = ''; } out.push(line.slice(0, max)); line = line.slice(max); }
+    if (cur && cur.length + 1 + line.length > max) { out.push(cur); cur = line; } else cur = cur ? cur + '\n' + line : line;
+  }
+  if (cur.trim()) out.push(cur);
+  return out.filter(s => s.trim());
+}
+const tgEsc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 async function telegramSend(chatId, text) {
   const token = process.env.TELEGRAM_BOT_TOKEN;
   if (!token) throw new Error('TELEGRAM_BOT_TOKEN 미설정');
@@ -183,7 +194,7 @@ module.exports = function createAlarm(db, opts = {}) {
     try { if (staffId) logNotif.run(Number(staffId), String(title || ''), String(text || ''), opt.link || null); } catch (e) { /* 기록 실패해도 알림은 보냄 */ }
     const row = db.prepare("SELECT chat_id FROM report_alarm WHERE staff_id=? AND enabled=1").get(staffId);
     if (row && row.chat_id) {
-      try { await send(row.chat_id, text); ok = true; }
+      try { for (const part of tgSplit(text)) await send(row.chat_id, tgEsc(part)); ok = true; }
       catch (e) { console.error('[notify] 텔레그램 실패:', e.message); }
     }
     if (pushTo) {
@@ -196,3 +207,4 @@ module.exports = function createAlarm(db, opts = {}) {
 
   return { router, tick, buildMessage, notify };
 };
+Object.assign(module.exports, { tgSplit });
