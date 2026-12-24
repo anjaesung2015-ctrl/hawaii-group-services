@@ -209,6 +209,7 @@ module.exports = function createReportRoutes(db, opts = {}) {
   }
   // 📦 재고 — 구엔(피트-매니저)이 관리, 직원이 부족 알림 (stock.js, 2026-12-24)
   let stock = null;
+  let forms = null;   // 회사 연락·매점 판매·점검표 (forms.js)
   let repeat = null;   // 매일 반복 할 일 (repeat.js) — 아래 managesOwner 정의 뒤에 붙인다
 
   const COOKIE = { path: '/staff-manager', maxAge: 2592000000, sameSite: 'Lax', httpOnly: true, secure: true };
@@ -837,6 +838,7 @@ module.exports = function createReportRoutes(db, opts = {}) {
     if (!req.rsess.isBoss && item.tpl_key && body.done) {
       const d = chk.decorate([{ ...item }])[0];
       if (d.tpl_photo && !photos.proofOk(d.tpl_photo, item.id, 'memo' in body ? body.memo : item.memo)) return res.status(403).json({ error: 'photo_required' });
+      if (d.tpl_form && !forms.isDone(item, d.tpl_form)) return res.status(403).json({ error: 'form_required' });
     }
     // 「사진 또는 링크」 줄: 링크를 적으면 완료, 링크를 지우고 사진도 없으면 다시 미완료
     if (!req.rsess.isBoss && item.tpl_key && 'memo' in body && !('done' in body)) {
@@ -865,6 +867,7 @@ module.exports = function createReportRoutes(db, opts = {}) {
     if (!r.ok) return res.status(r.code).json({ error: r.error });
     photoAlert(item.staff_id, item.title);
     stock.onPhoto(item);
+    forms.sync(item);   // 고장 사진을 올리면 점검표가 완료된다
     res.json(r);
   });
   // 사진 보기 — 본인, 대표·사장님, 그 직원을 맡은 매니저
@@ -955,6 +958,7 @@ module.exports = function createReportRoutes(db, opts = {}) {
     res.json({ ok: true });
   });
 
+  forms = require('./forms')(router, db, { bizToday, chk, staffScope, managesOwner, photos });
   stock = require('./stock')(router, db, { bizToday, chk, staffScope, notify: opts.notify });
   // 일일보고 글마다 답글 — 대표 ↔ 글 쓴 매니저 (replies.js, 2026-12-16)
   const replies = require('./replies')(router, db, { notify: opts.notify, bossRowId, staffScope, translateAll, chk });

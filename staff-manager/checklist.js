@@ -12,7 +12,7 @@ const CLOSE_WHEN = ['마감'];
 // 추가할 때 고를 수 있는 '언제'
 const WHEN_MN = { '매일': 'Өдөр бүр', '출근 15분 내': 'Ирснээс 15 мин', '근무 중': 'Ажлын үеэр', '마감': 'Хаахад',
   '수시': 'Байнга', '즉시': 'Шууд', '하루 2번': 'Өдөрт 2 удаа', '3시간마다': '3 цаг тутам', '14시까지': '14:00 хүртэл',
-  '12시까지': '12:00 хүртэл', '2시간마다': '2 цаг тутам', '월·수·금': 'Да·Лх·Ба', '화·목·토': 'Мя·Пү·Бя', '대회·대관 날만': 'Тэмцээн, түрээсийн өдөр',
+  '12시까지': '12:00 хүртэл', '2시간마다': '2 цаг тутам', '월~금': 'Да~Ба', '월·수·금': 'Да·Лх·Ба', '화·목·토': 'Мя·Пү·Бя', '대회·대관 날만': 'Тэмцээн, түрээсийн өдөр',
   '월': 'Да', '화': 'Мя', '수': 'Лх', '목': 'Пү', '금': 'Ба', '토': 'Бя', '매월 첫 월': 'Сарын эхний Да',
   // 그 달 첫 월요일이 있는 주의 화~토 (월간 업무를 한 주에 나눠 순서대로)
   '매월 첫주 화': 'Сарын эхний 7 хоногийн Мя', '매월 첫주 수': 'Сарын эхний 7 хоногийн Лх', '매월 첫주 목': 'Сарын эхний 7 хоногийн Пү',
@@ -20,10 +20,13 @@ const WHEN_MN = { '매일': 'Өдөр бүр', '출근 15분 내': 'Ирснээ
 
 // 그날 누가 「오늘 대회·대관 날」을 켰을 때만 들어가는 줄 (2026-12-24)
 const EVENT_WHEN = '대회·대관 날만';
-// 사진이 있어야 완료되는 줄: open·close = 앱 카메라(시계 옆), req = 사진 1장, link = 사진 또는 링크, two = 전·후 2장
-const PHOTO_KINDS = ['open', 'close', 'req', 'link', 'two'];
+// 사진이 있어야 완료되는 줄: open·close = 앱 카메라(시계 옆), req = 사진 1장, link = 사진 또는 링크, two = 전·후 2장, pair = 사진 2장
+const PHOTO_KINDS = ['open', 'close', 'req', 'link', 'two', 'pair'];
+// 적어야 완료되는 줄 (forms.js): contact = 회사 연락 3곳, sales = 매점 판매 상·하위 5개, inspect = 장비 점검표. 같은 photo 칸에 저장한다
+const FORM_KINDS = ['contact', 'sales', 'inspect'];
 // '월' 이나 '월·수·금' → 요일 목록, 요일이 아니면 null
 function whenDays(when) {
+  if (when === '월~금') return ['월', '화', '수', '목', '금'];
   const p = String(when || '').split('·');
   return p.every(x => WEEK.includes(x)) ? p : null;
 }
@@ -144,7 +147,8 @@ module.exports = function createChecklist(db, opts = {}) {
       it.tpl_when_mn = t.when_mn;
       it.tpl_mn = t.mn;
       if (t.ex) it.tpl_ex = t.ex;
-      if (t.photo) it.tpl_photo = t.photo;
+      if (FORM_KINDS.includes(t.photo)) it.tpl_form = t.photo;
+      else if (t.photo) it.tpl_photo = t.photo;
       // 출근·마감 줄은 사진 필수가 아니어도 찍어 올릴 수 있다
       else if (OPEN_WHEN.includes(t.when)) it.tpl_photo_opt = 'open';
       else if (CLOSE_WHEN.includes(t.when)) it.tpl_photo_opt = 'close';
@@ -188,7 +192,7 @@ module.exports = function createChecklist(db, opts = {}) {
     else {
       if (!WHEN_MN[when]) return { error: 'bad_when' };
       db.prepare("INSERT INTO report_job_edits (job_key, action, when_, ko, mn, photo, by_name, start_date) VALUES (?,'add',?,?,?,?,?,?)")
-        .run(jobKey, when, ko, String(mn || '').trim().slice(0, 300) || null, PHOTO_KINDS.includes(photo) ? photo : null, byName || null, start || null);
+        .run(jobKey, when, ko, String(mn || '').trim().slice(0, 300) || null, PHOTO_KINDS.includes(photo) || FORM_KINDS.includes(photo) ? photo : null, byName || null, start || null);
     }
     applyEdits();
     return { ok: true, restored: !!del, key: jobKey + '|' + ko };
@@ -218,7 +222,7 @@ module.exports = function createChecklist(db, opts = {}) {
     when = when || t.when;
     if (!WHEN_MN[when] && when !== t.when) return { error: 'bad_when' };
     mn = String(mn ?? '').trim().slice(0, 300);
-    photo = PHOTO_KINDS.includes(photo) ? photo : null;
+    photo = PHOTO_KINDS.includes(photo) || FORM_KINDS.includes(photo) ? photo : null;
     const oldKey = t.key;
     db.transaction(() => {
       if (t.custom) {

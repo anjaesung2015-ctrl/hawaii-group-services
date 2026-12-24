@@ -89,7 +89,7 @@ const BOSS_TABS = ['att', 'score', 'home'];   // home = 대표 한눈에 (대표
 //   대표: 한눈에 · 지시(=오늘 직원 현황) · KPI · 기록 · 더보기
 //   매니저: 오늘 · 일일보고 · KPI · 더보기 / 트레이너: 오늘 · KPI / 직원: 오늘
 const KPI_SUBS = ['kall', 'kpi', 'mkpi', 'ykpi', 'mscore', 'tkpi'];
-const MORE_LIST = ['stock', 'rep', 'tomorrow', 'week', 'month', 'hist', 'coach', 'table', 'score'];
+const MORE_LIST = ['calls', 'stock', 'rep', 'tomorrow', 'week', 'month', 'hist', 'coach', 'table', 'score'];
 // 대표가 이름 칸에서 직원을 골랐으면 탭은 그 직원 기준 (state.asCtx, viewas.js 가 채움). 'team'(내 직원)은 대표 세션으론 못 열어 뺀다
 function tabCtx() { return (state.isBoss && state.asCtx) ? { isBoss: false, managerSite: state.asCtx.manager_site || null, tkpi: state.asCtx.tkpi || null, as: true } : state; }
 function navList() {
@@ -98,6 +98,7 @@ function navList() {
   if (state.isBoss && state.myId != null && state.targetStaff === state.myId) return ['home', 'work', 'today', 'kpis', 'hist', 'more'];   // 🏠 내 업무엔 일일보고 탭 없음 (2026-12-08)
   if (state.isBoss) return ['home', 'work', 'rep', 'today', 'kpis', 'hist', 'more'];   // 일일보고는 한눈에 옆 (2026-12-07), 📥 업무함은 한눈에 다음 (2026-12-19)
   if (state.managerSite && state.myJob === '피트-매니저') return ['today', 'stock', 'work', 'rep', 'kpis', 'team', 'more'];   // 📦 재고는 구엔 담당 (stock.js, 2026-12-24)
+  if (state.managerSite && state.myJob === '총매니저') return ['today', 'work', 'rep', 'calls', 'kpis', 'team', 'more'];   // 📞 테무진 회사 연락 (forms.js, 2026-12-24)
   if (state.managerSite) return ['today', 'work', 'rep', 'kpis', 'team', 'more'];   // 해야 할 일 · 일일보고 · KPI · 직원 (2026-12-07: 오늘/내일/주간/월간 나누지 않음)
   if (state.tkpi) return ['today', 'kpis', 'work'];
   return ['today', 'work'];   // 직원: 자기에게 배정된 업무만 (workbox.js)
@@ -138,7 +139,7 @@ const BOSS_OPT = '__boss__';
 function tabHidden(p) {
   const c = tabCtx();
   if (c.as) {   // 대표가 직원을 고름 — 그 직원에게 있는 탭만
-    if (p === 'home' || p === 'team' || p === 'hist' || p === 'att' || p === 'hr' || p === 'year' || p === 'score' || p === 'work' || p === 'stock') return true;
+    if (p === 'home' || p === 'team' || p === 'hist' || p === 'att' || p === 'hr' || p === 'year' || p === 'score' || p === 'work' || p === 'stock' || p === 'calls') return true;
     if (p === 'kall') return !c.managerSite;
     if (p === 'tkpi') return !c.tkpi;
     if (p === 'rep' || p === 'kpi' || p === 'mkpi' || p === 'ykpi' || p === 'mscore' || p === 'coach') return !c.managerSite;
@@ -146,6 +147,7 @@ function tabHidden(p) {
   }
   if (p === 'rep' && state.isBoss && state.myId != null && state.targetStaff === state.myId) return true;   // 🏠 내 업무엔 일일보고 없음
   if (p === 'home') return !state.isBoss;
+  if (p === 'calls') return !(state.isBoss || ['총매니저', '센터-매니저'].includes(state.myJob));   // 회사 연락은 센터 일
   if (p === 'kall' || p === 'stock') return !(state.isBoss || state.managerSite);
   if (p === 'team') return state.isBoss || !state.managerSite;
   if (p === 'att' || p === 'hr' || p === 'year') return true;   // 업무보고에서 뺐다 (기록은 그대로). 연간 메모 탭은 2026-12-07 연간KPI로 대체
@@ -341,6 +343,7 @@ async function render() {
   if (state.period === 'kall' && typeof renderKAll === 'function') return renderKAll();
   if (state.period === 'work' && typeof renderWork === 'function') return renderWork();   // 📥 업무함 (workbox.js)
   if (state.period === 'stock' && typeof renderStock === 'function') return renderStock();   // 📦 재고 (stock.js)
+  if (state.period === 'calls' && typeof renderCalls === 'function') return renderCalls();   // 📞 회사 연락 (forms.js)
   if (state.period === 'coach') return renderCoach();
   if (state.period === 'table') return renderJobTable();
   if (state.period === 'hr' && typeof renderHR === 'function') return renderHR();
@@ -369,6 +372,7 @@ async function render() {
     bindDayBar();
     if (sdrCard && typeof sdrBind === 'function') sdrBind(el);
     if (period === 'today' && typeof jbcBind === 'function') jbcBind(el);
+    if (typeof frmFill === 'function') frmFill(el);
     if (!locked) $('#addBtn').onclick = addCheckItem;
     bindRepeat(el);
     el.querySelectorAll('[data-brgo]').forEach(b => b.onclick = () => { state.repOffset = state.dayOffset || 0; state.period = 'rep'; render(); });
@@ -2047,16 +2051,18 @@ function rulesHtml() {
 // 체크리스트 중 '원인'을 적으라는 줄은 메모 칸을 '원인 칸'으로 눈에 띄게 보여준다
 function isCauseLine(it) { return !!(it && it.tpl_key && /원인/.test(it.title || '')); }
 // 사진이 있어야 끝나는 줄: req = 사진 1장, link = 사진 또는 링크(메모 칸), two = 전·후 2장
-const PH_NEW = ['req', 'link', 'two'];
+const PH_NEW = ['req', 'link', 'two', 'pair'];
 const PH_LINK = /https?:\/\/[^\s<>"']+/i;
 function phShort(it) {   // 아직 모자라면 안내 문구, 됐으면 ''
   const n = (it.photos || []).length;
   if (it.tpl_photo === 'two') return n >= 2 ? '' : t('phNeedTwo', { n });
+  if (it.tpl_photo === 'pair') return n >= 2 ? '' : t('phNeedPair', { n });
   if (it.tpl_photo === 'link') return (n || PH_LINK.test(it.memo || '')) ? '' : t('phNeedLink');
   return n ? '' : t('phNeed');
 }
 function phOptions(cur) {
-  return [['', t('tableNoPhoto')], ['open', '📷 ' + t('repOpen')], ['close', '📷 ' + t('repClose')], ['req', '📷 ' + t('phOptReq')], ['link', '🔗 ' + t('phOptLink')], ['two', '📷 ' + t('phOptTwo')]]
+  return [['', t('tableNoPhoto')], ['open', '📷 ' + t('repOpen')], ['close', '📷 ' + t('repClose')], ['req', '📷 ' + t('phOptReq')], ['link', '🔗 ' + t('phOptLink')], ['two', '📷 ' + t('phOptTwo')], ['pair', '📷 ' + t('phOptPair')],
+    ['contact', '📝 ' + t('frmContact')], ['sales', '📝 ' + t('frmSales')], ['inspect', '📝 ' + t('frmInspect')]]
     .map(([v, l]) => `<option value="${v}"${(cur || '') === v ? ' selected' : ''}>${l}</option>`).join('');
 }
 function tplText(it) { return (LANG === 'mn' && it.tpl_mn) ? it.tpl_mn : (it.title || ''); }
@@ -2130,7 +2136,7 @@ function renderTplItem(it) {
   const past = viewLocked();
   const pic = !!it.tpl_photo;
   return `<div class="item tpl ${it.done ? 'done' : ''}${pic ? ' pic' : ''}" data-id="${it.id}">
-    <input type="checkbox" ${it.done ? 'checked' : ''} ${(past || (pic && !state.isBoss)) ? 'disabled' : ''}>
+    <input type="checkbox" ${it.done ? 'checked' : ''} ${(past || ((pic || it.tpl_form) && !state.isBoss)) ? 'disabled' : ''}>
     <span class="tx"${past ? '' : tplTapAttr(it)}><span class="tag tpl">${escapeHtml(tplWhen(it))}</span>${escapeHtml(tplText(it))}${exBtn(it.tpl_ex)}</span>
     ${past ? '' : (isRepeat(it) ? `<button class="repoff" data-repoff="${escapeHtml(it.tpl_key.slice(3))}">${t('repeatOff')}</button>` : tplEditBtn(it))}
     ${it.tpl_photo === 'link'
@@ -2138,6 +2144,7 @@ function renderTplItem(it) {
       : isCauseLine(it)
       ? `<input class="memo cause" value="${escapeHtml(it.memo || '')}" placeholder="${t('causePh')}" ${past ? 'readonly' : ''}>`
       : `<input class="memo" value="${escapeHtml(it.memo || '')}" placeholder="${t('memo')}" ${past ? 'readonly' : ''}>`}
+    ${it.tpl_form ? `<div class="frm" data-frm="${it.id}" data-notr></div>` : ''}
     ${photoBlock(it, past)}
   </div>`;
 }

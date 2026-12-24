@@ -11,8 +11,8 @@ const MAX_PER_ITEM = 4;
 const OPEN_LIMIT_MIN = 15;
 const STALE_MS = 10 * 60 * 1000;
 // 갤러리 사진도 받는 종류 (광고 캡처·화이트보드·전후 사진 등). etc 만 완료 처리를 안 한다
-const GALLERY = ['etc', 'req', 'link', 'two'];
-const NEED = { two: 2 };   // 완료에 필요한 장수 (나머지는 1장)
+const GALLERY = ['etc', 'req', 'link', 'two', 'pair'];
+const NEED = { two: 2, pair: 2 };   // 완료에 필요한 장수 (나머지는 1장)
 const hasLink = s => /https?:\/\/\S+\.\S+/i.test(String(s || ''));
 
 const toMin = (hhmm) => { const m = /^(\d{1,2}):(\d{2})/.exec(hhmm || ''); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
