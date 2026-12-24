@@ -234,6 +234,19 @@
   .frm .g2{display:grid;grid-template-columns:1fr 1fr;gap:0 8px}.frm .save{width:100%;margin-top:8px;padding:10px}
   .frm .rw{padding:8px 0;border-top:1px solid #2E2E2E;line-height:1.5;word-break:break-word}.frm .rw button{margin:4px 6px 0 0;padding:6px 10px}
   .callsN{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.callsN div{background:#262626;border-radius:10px;padding:12px;text-align:center}.callsN b{display:block;font-size:26px;color:#F0CD75}
+  .ptsN{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}.ptsN div{background:#262626;border-radius:10px;padding:10px 4px;text-align:center;font-size:12px}.ptsN b{display:block;font-size:24px;color:#F0CD75}
+  .ptsR{margin-top:8px;line-height:1.6;font-size:14px}.ptsF{padding:8px 0;border-top:1px solid #2E2E2E;font-size:14px;line-height:1.5;word-break:break-word}.ptsF button,.ptsB button{padding:7px 11px}
+  .ptsQ{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0}.ptsQ select{padding:8px;font-size:16px}
+  .ptsB{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.ptsB input{width:100%}.ptsG{display:grid;grid-template-columns:1fr 1fr;gap:8px}.ptsG label{font-size:12px}
+  .ptsG select,.ptsG input,#ptsExN,#ptsFkR{width:100%;box-sizing:border-box;padding:9px;font-size:16px;border:1px solid #2E2E2E;border-radius:8px}#ptsExN,#ptsFkR,#ptsExB,#ptsFkB{margin-top:8px}#ptsExB,#ptsFkB{width:100%}
+  #vocBtn{position:fixed;right:16px;bottom:calc(18px + env(safe-area-inset-bottom));width:60px;height:60px;border-radius:50%;border:0;background:#D6AA45;font-size:27px;box-shadow:0 4px 14px rgba(0,0,0,.6);z-index:60;cursor:pointer}
+  #vocPanel{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:10000;display:flex;align-items:flex-end;justify-content:center}
+  .vocBox{width:100%;max-width:560px;max-height:88vh;overflow:auto;box-sizing:border-box;background:#171717;border:1px solid #6B5523;border-radius:16px 16px 0 0;padding:14px 16px calc(18px + env(safe-area-inset-bottom));font-size:16px;line-height:1.5}
+  .vocTop{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}.vocTop button{background:none;border:0;color:#ECE7DC;font-size:26px;padding:0 8px}
+  .vocBox textarea{width:100%;box-sizing:border-box;padding:10px;font:inherit;border:1px solid #2E2E2E;border-radius:10px;margin-top:8px}
+  .vocText{min-height:54px;font-size:19px;margin:10px 0;word-break:break-word}.vocMn{margin-top:8px;padding:10px;background:#262626;border-radius:10px;word-break:break-word}.vocCnt{min-height:24px;margin-top:8px;color:#F0CD75;font-weight:700;text-align:center}
+  .vocBtns{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.vocBtns button{flex:1;padding:12px 8px;font-size:15px}.vocBox .vocBtns button,.vocBox #vocDone{background:#262626;color:#ECE7DC;border:1px solid #6B5523;border-radius:10px;min-height:46px}.vocBox .vocBtns button.save,.vocBox #vocDone{background:#D6AA45;color:#171717;font-weight:700}.vocBox #vocDone{width:100%;font-size:16px}.vocBtns button:disabled{opacity:.4}.vocPick{display:grid;grid-template-columns:1fr 1fr;gap:4px}.vocPick label{padding:7px 0}
+  .vocOn{display:flex;align-items:center;gap:10px;font-weight:700}.vocOn span{width:14px;height:14px;flex:none;border-radius:50%;background:#EF4444;animation:vocP 1s infinite alternate}@keyframes vocP{to{opacity:.25}}
   table.stk{width:100%;border-collapse:collapse;font-size:14px}
   table.stk th,table.stk td{padding:7px 4px;border-top:1px solid #2E2E2E;text-align:center}
   table.stk th{font-size:12px;color:#A39E93;border-top:0}table.stk .nm{text-align:left;word-break:break-word}
@@ -607,6 +620,7 @@ details > summary { color: #D6AA45; }
       <button data-p="home" data-i18n="home">한눈에</button>
       <button data-p="today" class="active" data-i18n="today">오늘</button>
       <button data-p="work" data-i18n="work">업무함</button>
+      <button data-p="pts" data-i18n="pts">직원 점수</button>
       <button data-p="calls" data-i18n="calls">회사 연락</button>
       <button data-p="stock" data-i18n="stock">재고</button>
       <button data-p="rep" data-i18n="rep">일일보고</button>
@@ -633,29 +647,31 @@ details > summary { color: #D6AA45; }
     <button id="homeBack" data-i18n="homeBack" style="display:none">← 한눈에로 돌아가기</button>
     <main id="content"></main>
   </div>
-  <script src="i18n.js?v=20261224b"></script>
-<script src="app.js?v=20261224b"></script>
-<script src="hr.js?v=20261224b"></script>
-<script src="score.js?v=20261224b"></script>
-<script src="tkpi.js?v=20261224b"></script>
-<script src="ykpi.js?v=20261224b"></script>
-<script src="kall.js?v=20261224b"></script>
-<script src="home.js?v=20261224b"></script>
-<script src="asgprog.js?v=20261224b"></script>
-<script src="ideas.js?v=20261224b"></script>
-<script src="popup.js?v=20261224b"></script>
-<script src="gmd.js?v=20261224b"></script>
-<script src="viewas.js?v=20261224b"></script>
-<script src="drecent.js?v=20261224b"></script>
-<script src="staffdaily.js?v=20261224b"></script>
-<script src="reply.js?v=20261224b"></script>
-<script src="inbox.js?v=20261224b"></script>
-<script src="meeting.js?v=20261224b"></script>
-<script src="kpireq.js?v=20261224b"></script>
-<script src="workbox.js?v=20261224b"></script>
-<script src="dailyextra.js?v=20261224b"></script>
-<script src="jobcards.js?v=20261224b"></script>
-<script src="stock.js?v=20261224b"></script>
-<script src="forms.js?v=20261224b"></script>
-<script src="tr.js?v=20261224b"></script>
+  <script src="i18n.js?v=20261224d"></script>
+<script src="app.js?v=20261224d"></script>
+<script src="hr.js?v=20261224d"></script>
+<script src="score.js?v=20261224d"></script>
+<script src="tkpi.js?v=20261224d"></script>
+<script src="ykpi.js?v=20261224d"></script>
+<script src="kall.js?v=20261224d"></script>
+<script src="home.js?v=20261224d"></script>
+<script src="asgprog.js?v=20261224d"></script>
+<script src="ideas.js?v=20261224d"></script>
+<script src="popup.js?v=20261224d"></script>
+<script src="gmd.js?v=20261224d"></script>
+<script src="viewas.js?v=20261224d"></script>
+<script src="drecent.js?v=20261224d"></script>
+<script src="staffdaily.js?v=20261224d"></script>
+<script src="reply.js?v=20261224d"></script>
+<script src="inbox.js?v=20261224d"></script>
+<script src="meeting.js?v=20261224d"></script>
+<script src="kpireq.js?v=20261224d"></script>
+<script src="workbox.js?v=20261224d"></script>
+<script src="dailyextra.js?v=20261224d"></script>
+<script src="jobcards.js?v=20261224d"></script>
+<script src="stock.js?v=20261224d"></script>
+<script src="forms.js?v=20261224d"></script>
+<script src="points.js?v=20261224d"></script>
+<script src="voice.js?v=20261224d"></script>
+<script src="tr.js?v=20261224d"></script>
 </body></html>

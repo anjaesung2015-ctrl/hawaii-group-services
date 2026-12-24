@@ -3,6 +3,7 @@
 //   전원(알림·체크 0개·직원 일일보고·지시 사용), 매니저별(안 끝난 지시·마감, 답 없는 대표 질문, 매출·B2B, 체크리스트),
 //   직원별 남은 지시, 🏟 대회(대회 KPI·대회 지시), 📒 기록(최근 7일 끝낸 지시, 이번 달 비어 있는 KPI), 마무리.
 // 줄마다 고정 키(k)가 있어 숫자가 바뀌어도 체크가 남는다. 체크는 서버(PUT /meeting, POST /meeting/check) → 폰·PC 같음.
+//   맨 앞 「🔴 문제·요청」「📝 직원 보고 내용」은 서버(meeting.js)가 보고에서 모아 넣는다 (2026-12-24).
 // 머리줄 「📋 미팅 n/전체」, 그날 기기에서 처음 열 때 한 번 자동으로 뜬다. 함수 이름은 mt 로 시작 (전역 충돌 방지)
 let mtData = null, mtDate = null, mtBusy = false;
 
@@ -190,7 +191,7 @@ function mtRender(loading) {
   bg = document.createElement('div');
   bg.id = 'mtPop';
   const secs = !mtData ? `<div class="m" style="padding:20px 0;text-align:center">불러오는 중…</div>` : mtData.sections.map((s, si) => `<div class="mtSec"><div class="mtSt">${escapeHtml(s.title)}</div>` +
-    s.items.map((it, ii) => `<label class="mtIt${it.done ? ' on' : ''}"><input type="checkbox" data-s="${si}" data-i="${ii}"${it.done ? ' checked' : ''}><span>${escapeHtml(it.t)}</span></label>`).join('') + `</div>`).join('');
+    s.items.map((it, ii) => `<label class="mtIt${it.done ? ' on' : ''}"><input type="checkbox" data-s="${si}" data-i="${ii}"${it.done ? ' checked' : ''}><span style="white-space:pre-line">${escapeHtml(it.t)}${it.o ? `<details class="m" style="font-size:13px"><summary>🇲🇳 원문</summary>${escapeHtml(it.o)}</details>` : ''}</span></label>`).join('') + `</div>`).join('');
   bg.innerHTML = `<div class="mtBox"><div class="mtHead"><b>${escapeHtml((mtData && mtData.title) || '📋 오늘 미팅')}</b><span class="mtCnt"></span><button type="button" class="mtX">✕</button></div>
     ${loading && mtData ? `<div class="m" style="font-size:12px">🔄 최신 데이터로 다시 채우는 중…</div>` : `<div class="m" style="font-size:12px">업무보고 데이터로 자동으로 채웠어요 · 열 때마다 새로 계산</div>`}
     <div class="mtBody">${secs}</div><button type="button" class="mtClose">닫기</button></div>`;
@@ -207,7 +208,7 @@ function mtRender(loading) {
     const set = v => { mtData.sections[s].items[i].done = v; cb.checked = v; cb.closest('.mtIt').classList.toggle('on', v); cnt(); };
     set(cb.checked);
     try {
-      const r = await api('/meeting/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ date: mtDate, s, i, done: cb.checked }) });
+      const r = await api('/meeting/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ date: mtDate, s, i, k: mtData.sections[s].items[i].k, done: cb.checked }) });
       if (!r.ok) throw new Error();
     } catch (e) { set(!cb.checked); const c = bg.querySelector('.mtCnt'); if (c) c.textContent = '저장 실패 — 다시 눌러 주세요'; }
   });

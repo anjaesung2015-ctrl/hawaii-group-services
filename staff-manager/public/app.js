@@ -89,17 +89,17 @@ const BOSS_TABS = ['att', 'score', 'home'];   // home = 대표 한눈에 (대표
 //   대표: 한눈에 · 지시(=오늘 직원 현황) · KPI · 기록 · 더보기
 //   매니저: 오늘 · 일일보고 · KPI · 더보기 / 트레이너: 오늘 · KPI / 직원: 오늘
 const KPI_SUBS = ['kall', 'kpi', 'mkpi', 'ykpi', 'mscore', 'tkpi'];
-const MORE_LIST = ['calls', 'stock', 'rep', 'tomorrow', 'week', 'month', 'hist', 'coach', 'table', 'score'];
+const MORE_LIST = ['pts', 'calls', 'stock', 'rep', 'tomorrow', 'week', 'month', 'hist', 'coach', 'table', 'score'];
 // 대표가 이름 칸에서 직원을 골랐으면 탭은 그 직원 기준 (state.asCtx, viewas.js 가 채움). 'team'(내 직원)은 대표 세션으론 못 열어 뺀다
 function tabCtx() { return (state.isBoss && state.asCtx) ? { isBoss: false, managerSite: state.asCtx.manager_site || null, tkpi: state.asCtx.tkpi || null, as: true } : state; }
 function navList() {
   const c = tabCtx();
   if (c.as) return (c.managerSite ? ['today', 'rep', 'kpis', 'more'] : c.tkpi ? ['today', 'kpis'] : ['today']);
   if (state.isBoss && state.myId != null && state.targetStaff === state.myId) return ['home', 'work', 'today', 'kpis', 'hist', 'more'];   // 🏠 내 업무엔 일일보고 탭 없음 (2026-12-08)
-  if (state.isBoss) return ['home', 'work', 'rep', 'today', 'kpis', 'hist', 'more'];   // 일일보고는 한눈에 옆 (2026-12-07), 📥 업무함은 한눈에 다음 (2026-12-19)
-  if (state.managerSite && state.myJob === '피트-매니저') return ['today', 'stock', 'work', 'rep', 'kpis', 'team', 'more'];   // 📦 재고는 구엔 담당 (stock.js, 2026-12-24)
-  if (state.managerSite && state.myJob === '총매니저') return ['today', 'work', 'rep', 'calls', 'kpis', 'team', 'more'];   // 📞 테무진 회사 연락 (forms.js, 2026-12-24)
-  if (state.managerSite) return ['today', 'work', 'rep', 'kpis', 'team', 'more'];   // 해야 할 일 · 일일보고 · KPI · 직원 (2026-12-07: 오늘/내일/주간/월간 나누지 않음)
+  if (state.isBoss) return ['home', 'work', 'rep', 'today', 'pts', 'kpis', 'hist', 'more'];   // 🏅 직원 점수 (points.js) · 일일보고는 한눈에 옆 (2026-12-07), 📥 업무함은 한눈에 다음 (2026-12-19)
+  if (state.managerSite && state.myJob === '피트-매니저') return ['today', 'pts', 'stock', 'work', 'rep', 'kpis', 'team', 'more'];   // 📦 재고는 구엔 담당 (stock.js, 2026-12-24)
+  if (state.managerSite && state.myJob === '총매니저') return ['today', 'pts', 'work', 'rep', 'calls', 'kpis', 'team', 'more'];   // 📞 테무진 회사 연락 (forms.js, 2026-12-24)
+  if (state.managerSite) return ['today', 'pts', 'work', 'rep', 'kpis', 'team', 'more'];   // 해야 할 일 · 일일보고 · KPI · 직원 (2026-12-07: 오늘/내일/주간/월간 나누지 않음)
   if (state.tkpi) return ['today', 'kpis', 'work'];
   return ['today', 'work'];   // 직원: 자기에게 배정된 업무만 (workbox.js)
 }
@@ -139,7 +139,7 @@ const BOSS_OPT = '__boss__';
 function tabHidden(p) {
   const c = tabCtx();
   if (c.as) {   // 대표가 직원을 고름 — 그 직원에게 있는 탭만
-    if (p === 'home' || p === 'team' || p === 'hist' || p === 'att' || p === 'hr' || p === 'year' || p === 'score' || p === 'work' || p === 'stock' || p === 'calls') return true;
+    if (p === 'home' || p === 'team' || p === 'hist' || p === 'att' || p === 'hr' || p === 'year' || p === 'score' || p === 'work' || p === 'stock' || p === 'calls' || p === 'pts') return true;
     if (p === 'kall') return !c.managerSite;
     if (p === 'tkpi') return !c.tkpi;
     if (p === 'rep' || p === 'kpi' || p === 'mkpi' || p === 'ykpi' || p === 'mscore' || p === 'coach') return !c.managerSite;
@@ -148,7 +148,7 @@ function tabHidden(p) {
   if (p === 'rep' && state.isBoss && state.myId != null && state.targetStaff === state.myId) return true;   // 🏠 내 업무엔 일일보고 없음
   if (p === 'home') return !state.isBoss;
   if (p === 'calls') return !(state.isBoss || ['총매니저', '센터-매니저'].includes(state.myJob));   // 회사 연락은 센터 일
-  if (p === 'kall' || p === 'stock') return !(state.isBoss || state.managerSite);
+  if (p === 'kall' || p === 'stock' || p === 'pts') return !(state.isBoss || state.managerSite);
   if (p === 'team') return state.isBoss || !state.managerSite;
   if (p === 'att' || p === 'hr' || p === 'year') return true;   // 업무보고에서 뺐다 (기록은 그대로). 연간 메모 탭은 2026-12-07 연간KPI로 대체
   if (p === 'tkpi') return !state.tkpi;   // 트레이너 KPI: 트레이너 본인·대표·총매니저·피트니스 매니저
@@ -157,6 +157,7 @@ function tabHidden(p) {
   return BOSS_TABS.includes(p);
 }
 function applyTabVisibility() {
+  if (typeof vocSync === 'function') vocSync();   // 🎤 음성 지시 버튼 (voice.js)
   const nav = navList();
   $('#tabs').querySelectorAll('button').forEach(b => {
     b.style.display = nav.includes(b.dataset.p) ? '' : 'none';
@@ -343,6 +344,7 @@ async function render() {
   if (state.period === 'kall' && typeof renderKAll === 'function') return renderKAll();
   if (state.period === 'work' && typeof renderWork === 'function') return renderWork();   // 📥 업무함 (workbox.js)
   if (state.period === 'stock' && typeof renderStock === 'function') return renderStock();   // 📦 재고 (stock.js)
+  if (state.period === 'pts' && typeof renderPts === 'function') return renderPts();   // 🏅 직원 점수 (points.js)
   if (state.period === 'calls' && typeof renderCalls === 'function') return renderCalls();   // 📞 회사 연락 (forms.js)
   if (state.period === 'coach') return renderCoach();
   if (state.period === 'table') return renderJobTable();
@@ -373,6 +375,7 @@ async function render() {
     if (sdrCard && typeof sdrBind === 'function') sdrBind(el);
     if (period === 'today' && typeof jbcBind === 'function') jbcBind(el);
     if (typeof frmFill === 'function') frmFill(el);
+    if (period === 'today' && typeof ptsBindMine === 'function') ptsBindMine(el);
     if (!locked) $('#addBtn').onclick = addCheckItem;
     bindRepeat(el);
     el.querySelectorAll('[data-brgo]').forEach(b => b.onclick = () => { state.repOffset = state.dayOffset || 0; state.period = 'rep'; render(); });
@@ -2145,7 +2148,7 @@ function renderTplItem(it) {
       ? `<input class="memo cause" value="${escapeHtml(it.memo || '')}" placeholder="${t('causePh')}" ${past ? 'readonly' : ''}>`
       : `<input class="memo" value="${escapeHtml(it.memo || '')}" placeholder="${t('memo')}" ${past ? 'readonly' : ''}>`}
     ${it.tpl_form ? `<div class="frm" data-frm="${it.id}" data-notr></div>` : ''}
-    ${photoBlock(it, past)}
+    ${photoBlock(it, past && !(typeof ptsLate === 'function' && ptsLate(it)))}
   </div>`;
 }
 

@@ -84,6 +84,7 @@ function inbTarget0(link) {
     return { p: 'today', date };
   }
   // 아이디어 답글 — 대표는 한눈에, 매니저는 「오늘」(아이디어 카드가 있는 곳)
+  if (link.startsWith('pts:') && (isMgr || state.isBoss)) return { p: 'pts' };   // 🏅 직원 점수 (points.js)
   if (link.startsWith('stock:') && isMgr) return { p: 'stock' };   // 📦 재고 부족 (stock.js)
   if (link.startsWith('idea:')) return { p: state.isBoss ? 'home' : 'today' };
   // 📥 업무함 긴급 업무 알림 → 업무함 탭, 그 업무를 펼침 (workbox.js)

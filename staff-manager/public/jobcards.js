@@ -44,9 +44,10 @@ async function jbcHtml() {
   const staff = live && !state.managerSite;
   const j = async (p) => { try { const r = await api(p); return r.ok ? await r.json() : null; } catch (e) { return null; } };
   const [ev, lack] = await Promise.all([live && job === '센터-청소' ? j('/eventday') : null, staff ? j('/stock/lack') : null]);
+  const pts = live && typeof ptsCard === 'function' ? await ptsCard() : '';   // 내 점수 (points.js)
   return {
     top: JBC_CLEAN.includes(job) ? jbcSafety() : '',
-    cards: jbcEvent(ev) + (job === '피트-트레이너' ? jbcWod(date) : '') + (staff ? jbcLack(lack) : ''),
+    cards: pts + jbcEvent(ev) + (job === '피트-트레이너' ? jbcWod(date) : '') + (staff ? jbcLack(lack) : ''),
   };
 }
 function jbcBind(root) {

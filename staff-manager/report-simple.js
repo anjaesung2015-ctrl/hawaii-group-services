@@ -200,7 +200,7 @@ module.exports = function createReportRoutes(db, opts = {}) {
   // 직무별 매일 체크리스트 (jobs.json)
   const chk = createChecklist(db, { jobs: opts.jobs, file: opts.jobsFile });
   // 오픈·마감 인증 사진 — 목록을 내보낼 때 사진·출근 대비 시간을 붙인다
-  const photos = createPhotos(db, { dir: opts.photoDir, clock: opts.clock });
+  const photos = createPhotos(db, { dir: opts.photoDir, clock: opts.clock, stamp: () => (opts.ptsNow || stamp)() });
   const deco = (items) => photos.attach(chk.decorate(items));
   // 오늘 날짜를 볼 때만 채운다. 지난 날짜·미래 날짜를 넘겨볼 때 새로 만들지 않는다.
   function ensureToday(sids, date) {
@@ -209,6 +209,7 @@ module.exports = function createReportRoutes(db, opts = {}) {
   }
   // 📦 재고 — 구엔(피트-매니저)이 관리, 직원이 부족 알림 (stock.js, 2026-12-24)
   let stock = null;
+  let points = null;   // 🏅 업무보고 점수 (points.js)
   let forms = null;   // 회사 연락·매점 판매·점검표 (forms.js)
   let repeat = null;   // 매일 반복 할 일 (repeat.js) — 아래 managesOwner 정의 뒤에 붙인다
 
@@ -859,8 +860,10 @@ module.exports = function createReportRoutes(db, opts = {}) {
     const item = db.prepare("SELECT * FROM report_items WHERE id=?").get(req.params.id);
     if (!item) return res.status(404).json({ error: 'not_found' });
     if (item.staff_id !== Number(req.rsess.staff_id)) return res.status(403).json({ error: 'forbidden' });
-    if (item.item_date !== bizToday()) return res.status(403).json({ error: 'past_locked' });
     const d = chk.decorate([{ ...item }])[0];
+    // 어제 출근·마감 사진은 새벽 2시 전까지 받는다 (점수 규칙, points.js)
+    const lateOk = ['open', 'close'].includes(d.tpl_photo || d.tpl_photo_opt) && points.lateOpen(item.item_date);
+    if (item.item_date !== bizToday() && !lateOk) return res.status(403).json({ error: 'past_locked' });
     if (!DAILY.includes(item.period)) return res.status(400).json({ error: 'not_photo_item' });
     const kind = d.tpl_photo || d.tpl_photo_opt || 'etc';
     const r = photos.save({ ...d, tpl_photo: kind }, req.body);
@@ -967,7 +970,7 @@ module.exports = function createReportRoutes(db, opts = {}) {
   // 알림함 — 보낸 폰 알림 목록 (notifs.js, 2026-12-16)
   require('./notifs')(router, db, { bossRowId });
   // 오늘 미팅 팝업 (meeting.js, 2026-12-18)
-  require('./meeting')(router, db, { bizToday });
+  require('./meeting')(router, db, { bizToday, translate: translateAll });
   // 매니저 일일 보고 (/daily)
   const daily = mountDailyReport(router, db, { bizToday, notify: opts.notify, bossRowId, chk, photos, clock: opts.clock, photoAlert, replies });
   require('./dailyextra')(router, db, { bizToday, chk, daily, photos, clock: opts.clock, photoAlert });   // 부가세·직원 근태·추가 근무
@@ -1016,6 +1019,10 @@ module.exports = function createReportRoutes(db, opts = {}) {
     chk.setEventDay(j.site, bizToday(), !!(req.body || {}).on, req.rsess.name);
     res.json({ ok: true, on: chk.isEventDay(j.site, bizToday()) });
   });
+  // 🏅 업무보고 점수·불시 점검·이달의 사원 (points.js). server.js 5분 cron 이 router.points.tick 을 부른다
+  points = router.points = require('./points')(router, db, { chk, staffScope, userAllowed, notify: opts.notify, bossRowId, now: opts.ptsNow || stamp, photoDir: photos.dir, random: opts.random });
+  // 🎤 음성 지시 — 대표가 말하면 번역해서 직원에게 (voice.js)
+  require('./voice')(router, db, { chk, bizToday, translate: translateAll, notify: opts.notify });
   router.reminders = createReminders(db, { bizToday, notify: opts.notify, bossRowId, chk, daily, mscore: mgrScore.view, gmDaily });
 
   return router;

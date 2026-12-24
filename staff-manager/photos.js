@@ -33,6 +33,9 @@ module.exports = function createPhotos(db, opts = {}) {
   db.exec(`CREATE INDEX IF NOT EXISTS idx_photos_item ON report_photos(item_id)`);
   db.exec(`CREATE INDEX IF NOT EXISTS idx_photos_staff ON report_photos(staff_id, rdate)`);
 
+  // 실제로 올린 시각 (자정 넘겨 어제 것을 올리면 taken_at 의 날짜는 어제라서 따로 남긴다 — 점수 계산용, points.js)
+  if (!db.prepare('PRAGMA table_info(report_photos)').all().some(c => c.name === 'up_at')) db.exec('ALTER TABLE report_photos ADD COLUMN up_at TEXT');
+
   const checkIn = (sid, date) => {
     try { return db.prepare("SELECT check_in FROM report_attendance WHERE staff_id=? AND work_date=?").get(sid, date)?.check_in || null; }
     catch (e) { return null; }   // 근태 표가 없는 환경
@@ -87,8 +90,8 @@ module.exports = function createPhotos(db, opts = {}) {
     const takenAt = `${item.item_date} ${hhmm}`;
     const sub = path.join(dir, item.item_date);
     fs.mkdirSync(sub, { recursive: true });
-    const r = db.prepare("INSERT INTO report_photos (item_id, staff_id, rdate, kind, taken_at, file) VALUES (?,?,?,?,?,'')")
-      .run(item.id, item.staff_id, item.item_date, item.tpl_photo, takenAt);
+    const r = db.prepare("INSERT INTO report_photos (item_id, staff_id, rdate, kind, taken_at, file, up_at) VALUES (?,?,?,?,?,'',?)")
+      .run(item.id, item.staff_id, item.item_date, item.tpl_photo, takenAt, opts.stamp ? opts.stamp() : null);
     const file = path.join(item.item_date, `${r.lastInsertRowid}.jpg`);
     fs.writeFileSync(path.join(dir, file), buf);
     db.prepare("UPDATE report_photos SET file=? WHERE id=?").run(file, r.lastInsertRowid);
