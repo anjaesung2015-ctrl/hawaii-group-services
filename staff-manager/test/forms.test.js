@@ -88,12 +88,16 @@ test('매점 판매 10칸, 점검표(고장은 사진), 금요일 사진 2장', 
   await put(s, { top: ['1', '2', '3', '4', '5'], bottom: ['1'] }); assert.equal(done(s), 0);
   await put(s, { top: ['1', '2', '3', '4', '5'], bottom: ['a', 'b', 'c', 'd', 'e'] }); assert.equal(done(s), 1);
   assert.equal(await put(s, {}, MIGA), 403);
+  const openPic = async d => call('POST', `/items/${(await items(TEM, d)).find(x => x.tpl_photo === 'open').id}/photo`, TEM, { data: JPEG });   // 출근 사진이 먼저 (2026-12-26~)
   const i = find(await items(TEM, THU), /점수판/).id;
+  await call('POST', `/items/${i}/photo`, TEM, { data: JPEG }); assert.equal(done(i), 0);
+  assert.equal((await openPic(THU)).status, 200);
   assert.equal(await put(s, {}), 403, '지난 날짜');
   assert.equal(await put(i, { ball: 'zz' }), 400);
   await put(i, { ball: 'ok', net: 'fixed', goal: 'ok', score: 'broken', note: 'x' }); assert.equal(done(i), 0);
   await call('POST', `/items/${i}/photo`, TEM, { data: JPEG }); assert.equal(done(i), 1);
   const p = find(await items(TEM, FRI), /주말 대회/).id;
+  await openPic(FRI);
   await call('POST', `/items/${p}/photo`, TEM, { data: JPEG }); assert.equal(done(p), 0);
   await call('POST', `/items/${p}/photo`, TEM, { data: JPEG }); assert.equal(done(p), 1);
 }));

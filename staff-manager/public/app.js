@@ -97,8 +97,8 @@ function navList() {
   if (c.as) return (c.managerSite ? ['today', 'rep', 'kpis', 'more'] : c.tkpi ? ['today', 'kpis'] : ['today']);
   if (state.isBoss && state.myId != null && state.targetStaff === state.myId) return ['home', 'work', 'today', 'kpis', 'hist', 'more'];   // 🏠 내 업무엔 일일보고 탭 없음 (2026-12-08)
   if (state.isBoss) return ['home', 'work', 'rep', 'today', 'pts', 'kpis', 'hist', 'more'];   // 🏅 직원 점수 (points.js) · 일일보고는 한눈에 옆 (2026-12-07), 📥 업무함은 한눈에 다음 (2026-12-19)
-  if (state.managerSite && state.myJob === '피트-매니저') return ['today', 'pts', 'stock', 'work', 'rep', 'kpis', 'team', 'more'];   // 📦 재고는 구엔 담당 (stock.js, 2026-12-24)
-  if (state.managerSite && state.myJob === '총매니저') return ['today', 'pts', 'work', 'rep', 'calls', 'kpis', 'team', 'more'];   // 📞 테무진 회사 연락 (forms.js, 2026-12-24)
+  if (state.managerSite && state.myJob === '피트-매니저') return ['today', 'team', 'pts', 'stock', 'work', 'rep', 'kpis', 'more'];   // 📦 재고는 구엔 담당 (stock.js, 2026-12-24)
+  if (state.managerSite && state.myJob === '총매니저') return ['today', 'team', 'pts', 'work', 'rep', 'calls', 'kpis', 'more'];   // 📞 테무진 회사 연락 (forms.js, 2026-12-24)
   if (state.managerSite) return ['today', 'pts', 'work', 'rep', 'kpis', 'team', 'more'];   // 해야 할 일 · 일일보고 · KPI · 직원 (2026-12-07: 오늘/내일/주간/월간 나누지 않음)
   if (state.tkpi) return ['today', 'kpis', 'work'];
   return ['today', 'work'];   // 직원: 자기에게 배정된 업무만 (workbox.js)
@@ -367,11 +367,12 @@ async function render() {
   const el = $('#content');
   if (CHECK_PERIODS.includes(period)) {
     const locked = viewLocked();
-    el.innerHTML = jobTop.top + dayBarHtml() + (period === 'today' ? '<div id="pushBanner"></div>' : '') + jobTop.cards + (sdrCard || '') + (mgrCard || '') + (bossRep || '') + growCardHtml(grow) + kinCardHtml(kin) + chkHead(items) + items.map(renderCheckItem).join('') +
+    el.innerHTML = (period === 'today' && typeof cphHtml === 'function' ? cphHtml(items) : '') + jobTop.top + dayBarHtml() + (period === 'today' ? '<div id="pushBanner"></div>' : '') + jobTop.cards + (sdrCard || '') + (mgrCard || '') + (bossRep || '') + growCardHtml(grow) + kinCardHtml(kin) + chkHead(items) + items.map(renderCheckItem).join('') +
       (locked ? `<div class="hint">🔒 ${t('pastLocked')}</div>`
               : `<button class="add" id="addBtn">${t('addItem')}</button>` +
                 (period === 'today' ? `<div class="repadd"><input id="repIn" maxlength="200" placeholder="${t('repeatAddPh')}"><button id="repBtn">${t('repeatAddBtn')}</button></div><div class="hint">${t('repeatHint')}</div>` : ''));
     bindDayBar();
+    if (typeof cphBind === 'function') cphBind(el);
     if (sdrCard && typeof sdrBind === 'function') sdrBind(el);
     if (period === 'today' && typeof jbcBind === 'function') jbcBind(el);
     if (typeof frmFill === 'function') frmFill(el);
@@ -424,6 +425,7 @@ async function render() {
 
 // 매니저·총매니저 「직원」 탭 — 맡은 사람들의 오늘 할 일·체크·지시 (2026-12-07 "매니저들은 각자 회사 직원들 체크하고 지시할 수 있게")
 async function renderTeam() {
+  if (typeof tckRender === 'function') return tckRender();   // 사진 확인 화면 (teamcheck.js, 2026-12-25)
   const el = $('#content');
   const r = await api('/team/today').catch(() => null);
   if (!r) { el.innerHTML = `<div class="empty">${t('svErrNet')}</div>`; return; }
@@ -467,7 +469,7 @@ function overviewCards(rows, isCheck) {
       } else {
         const done = items.filter(i => i.done).length;
         const pct = Math.round(done / items.length * 100);
-        head = `<span class="cnt">${t('doneCount', { done, total: items.length })}</span>`;
+        head = `<span class="cnt">${t('doneCount', { done, total: items.length })}</span>` + (state.isBoss && (row.checks || []).length ? `<div class="m" style="color:#6FF6D0">✓ ${row.checks.map(c => `${escapeHtml(c.name)} ${escapeHtml(c.at)}`).join(' · ')} ${LANG === 'mn' ? 'шалгасан' : '확인'}</div>` : '');
         body = `<div class="bar"><i style="width:${pct}%"></i></div>` + items.map(i => {
           const title = escapeHtml(i.title_tr || i.title || t('noTitle'));
           const memoTx = i.memo_tr || i.memo;
@@ -2070,10 +2072,11 @@ function rulesHtml() {
 // 체크리스트 중 '원인'을 적으라는 줄은 메모 칸을 '원인 칸'으로 눈에 띄게 보여준다
 function isCauseLine(it) { return !!(it && it.tpl_key && /원인/.test(it.title || '')); }
 // 사진이 있어야 끝나는 줄: req = 사진 1장, link = 사진 또는 링크(메모 칸), two = 전·후 2장
-const PH_NEW = ['req', 'link', 'two', 'pair'];
+const PH_NEW = ['all', 'req', 'link', 'two', 'pair'];
 const PH_LINK = /https?:\/\/[^\s<>"']+/i;
 function phShort(it) {   // 아직 모자라면 안내 문구, 됐으면 ''
   const n = (it.photos || []).length;
+  if (it.tpl_photo === 'all') return '';   // 모든 줄이 사진 필수라 줄마다 쓰지 않고 맨 위 카드(clockphoto.js)에 한 번만
   if (it.tpl_photo === 'two') return n >= 2 ? '' : t('phNeedTwo', { n });
   if (it.tpl_photo === 'pair') return n >= 2 ? '' : t('phNeedPair', { n });
   if (it.tpl_photo === 'link') return (n || PH_LINK.test(it.memo || '')) ? '' : t('phNeedLink');
@@ -2111,18 +2114,18 @@ function photoBlock(it, past) {
   const opt = !it.tpl_photo;   // 출근·마감 줄·일반 줄 — 찍어도 되고 안 찍어도 된다
   const etc = !it.tpl_photo && !it.tpl_photo_opt;   // 일반 줄: 오늘 것만, 갤러리 사진도 된다
   const cam = (!past && !state.isBoss && n < 4 && (!etc || (it.item_date === kst(0) && it.id)))
-    ? `<label class="cam${opt ? ' opt' : ''}">${n ? t('photoMore') : (opt ? t('photoAdd') : t(isNew ? 'phAdd' : 'photoTake'))}<input class="camIn" type="file" accept="image/*"${(etc || isNew) ? ' data-gal="1"' : ' capture="environment"'} hidden></label>` : '';
+    ? `<label class="cam${opt ? ' opt' : ''}">${n ? t('photoMore') : (opt ? t('photoAdd') : t(isNew ? 'phAdd' : 'photoTake'))}<input class="camIn" type="file" accept="image/*"${(etc || isNew) ? ' data-gal="1"' : ' capture="environment"'}${it.tpl_photo === 'all' ? ' data-small="1"' : ''} hidden></label>` : '';
   const short = isNew ? phShort(it) : '';
   const need = isNew ? (short ? `<span class="pbad warn">${short}</span>` : '') : (!n && !opt) ? `<span class="pbad warn">${t(it.tpl_photo === 'close' ? 'photoNeedClose' : 'photoNeedOpen')}</span>` : '';
   if (etc && !cam && !n) return '';
   return `<div class="pblock">${cam}${need}${it.tpl_photo === 'open' ? openBadge(it.open) : ''}<span class="pmsg"></span><div class="thumbs">${photoThumbs(it.photos)}</div></div>`;
 }
 // 찍은 사진을 줄이고 아래에 이름·날짜·시각을 찍어 넣는다
-async function stampPhoto(file, label) {
+async function stampPhoto(file, label, max, q) {
   const url = URL.createObjectURL(file);
   try {
     const img = await new Promise((ok, bad) => { const im = new Image(); im.onload = () => ok(im); im.onerror = bad; im.src = url; });
-    const sc = Math.min(1, 1280 / Math.max(img.width, img.height));
+    const sc = Math.min(1, (max || 1280) / Math.max(img.width, img.height));
     const w = Math.round(img.width * sc), h = Math.round(img.height * sc);
     const c = document.createElement('canvas'); c.width = w; c.height = h;
     const g = c.getContext('2d');
@@ -2132,7 +2135,7 @@ async function stampPhoto(file, label) {
     g.fillStyle = '#fff'; g.font = `bold ${Math.round(band * 0.5)}px sans-serif`; g.textBaseline = 'middle';
     const d = new Date(), p = n => String(n).padStart(2, '0');
     g.fillText(`${label} · ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`, Math.round(band * 0.3), h - band / 2);
-    return c.toDataURL('image/jpeg', 0.72);
+    return c.toDataURL('image/jpeg', q || 0.72);
   } finally { URL.revokeObjectURL(url); }
 }
 async function uploadPhoto(node, id, file) {
@@ -2143,10 +2146,13 @@ async function uploadPhoto(node, id, file) {
   if (!gal && file.lastModified && Date.now() - file.lastModified > 10 * 60 * 1000) { say('photoOld', true); return; }
   say('photoUp');
   try {
-    const data = await stampPhoto(file, state.name || '');
+    const small = node.querySelector('.camIn')?.dataset.small === '1';   // 할 일마다 올리는 사진은 작게 (서버 저장 공간)
+    const data = await stampPhoto(file, state.name || '', small ? 1024 : 0, small ? 0.6 : 0);
     const r = await api(`/items/${id}/photo`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ data, shot_at: file.lastModified || Date.now() }) });
-    if (!r.ok) { const e = await r.json().catch(() => ({})); say(e.error === 'old_photo' ? 'photoOld' : 'photoFail', true); return; }
+    if (!r.ok) { const e = await r.json().catch(() => ({})); say(e.error === 'old_photo' ? 'photoOld' : e.error === 'open_first' ? 'cphFirst' : 'photoFail', true);
+      if (e.error === 'open_first') document.querySelector('.cphCard')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return; }
     flashSaved(); render();
   } catch (e) { say('photoFail', true); }
 }

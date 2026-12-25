@@ -17,6 +17,7 @@ function gmdEntriesHtml(entries) {
     entries.map(e => `<div class="gmdE"><b>${escapeHtml(e.at)}</b>` +
       GMD_F.filter(([k]) => e.data[k]).map(([k, ko, mn]) =>
         `<div class="gmdKv"><span>${gmdL(ko, mn)}</span>${escapeHtml(e.data[k])}</div>`).join('') +
+      (typeof rphThumbs === 'function' ? rphThumbs(e.data.photos) : '') +
       (typeof rplBlock === 'function' ? rplBlock('gm', e.id, e.replies) : '') + `</div>`).join('') + `</div>`;   // 글마다 답글 (reply.js, 2026-12-16)
 }
 
@@ -41,6 +42,7 @@ async function gmdHtml(date) {
       const form = d.writable
         ? `<div class="hint">${gmdL('적은 칸만 저장되고, 저장할 때마다 아래 목록에 쌓입니다. 21:00 전에 보내 주세요.', 'Бичсэн хэсэг л хадгалагдаж, доор нэмэгдэнэ. 21:00-аас өмнө илгээнэ үү.')}</div>` +
           GMD_F.map(([k, ko, mn]) => `<label class="gmdF">${gmdL(ko, mn)}<textarea data-gmdf="${k}">${escapeHtml(localStorage.getItem(gmdKey(date, k)) || '')}</textarea></label>`).join('') +
+          (typeof rphBox === 'function' ? rphBox('gm', date) : '') +
           `<button class="gmdSave" data-gmdsave="${date}">${gmdL('대표에게 보내기', 'Захиралд илгээх')}</button><div class="gmdMsg"></div>`
         : `<div class="hint">🔒 ${t('pastLocked')}</div>`;
       body = chkHtml + form + gmdEntriesHtml(c.entries) +
@@ -58,19 +60,21 @@ function gmdBind(el, date) {
   const save = el.querySelector('[data-gmdsave]');
   if (save) save.onclick = async () => {
     const card = save.closest('.gmdCard');
-    const body = { date };
+    const msg = card.querySelector('.gmdMsg');
+    if (typeof rphBusy === 'function' && rphBusy(card)) { msg.textContent = gmdL('사진을 올리는 중입니다. 잠시 뒤 다시 눌러 주세요', 'Зураг илгээж байна. Түр хүлээгээд дахин дарна уу'); return; }
+    const body = { date, photos: typeof rphIds === 'function' ? rphIds('gm', date) : [] };
     card.querySelectorAll('[data-gmdf]').forEach(ta => { body[ta.dataset.gmdf] = ta.value; });
     save.disabled = true;
     const r = await api('/gm-daily', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null);
     save.disabled = false;
     if (r && r.ok) {
       GMD_F.forEach(([k]) => localStorage.removeItem(gmdKey(date, k)));
+      if (typeof rphClear === 'function') rphClear('gm', date);
       await render(); flashSaved();
       return;
     }
-    const msg = card.querySelector('.gmdMsg');
     const err = r && r.status === 400 ? (await r.json().catch(() => ({}))).error : null;
-    msg.textContent = err === 'empty' ? t('freeEmpty') : gmdL('저장 실패 — 다시 눌러 주세요', 'Хадгалж чадсангүй — дахин дарна уу');
+    msg.textContent = err === 'empty' ? (body.photos.length ? gmdL('사진과 함께 글도 한 줄 적어 주세요', 'Зурагтай хамт нэг мөр бичнэ үү') : t('freeEmpty')) : gmdL('저장 실패 — 다시 눌러 주세요', 'Хадгалж чадсангүй — дахин дарна уу');
   };
   const patchBoss = (sid, extra) => api('/gm-daily/boss', { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ date, staff_id: Number(sid), ...extra }) });

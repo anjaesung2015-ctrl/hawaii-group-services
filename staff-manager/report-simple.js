@@ -51,19 +51,21 @@ module.exports = function createReportRoutes(db, opts = {}) {
   // 사진 올라오면 대표에게 알림 — 같은 사람이 1분 안에 더 올리면 모아서 한 번만
   const photoWait = opts.photoAlertMs ?? 60 * 1000;
   const photoQueue = new Map();   // staff_id → { name, n, what:Set, timer }
-  function photoAlert(staffId, what) {
+  //   모든 할 일에 사진을 올리게 된 뒤로(2026-12-26~) 일반 할 일 사진은 30분씩 모은다 (slow) — 하루 백 번 넘게 울리지 않게
+  function photoAlert(staffId, what, slow) {
     if (!opts.notify) return;
-    let q = photoQueue.get(staffId);
+    const key = staffId + (slow ? '|slow' : '');
+    let q = photoQueue.get(key);
     if (!q) {
       const name = db.prepare("SELECT name FROM report_users WHERE id=?").get(staffId)?.name || '';
       q = { name, n: 0, what: new Set() };
-      photoQueue.set(staffId, q);
+      photoQueue.set(key, q);
       q.timer = setTimeout(async () => {
-        photoQueue.delete(staffId);
+        photoQueue.delete(key);
         const list = [...q.what].filter(Boolean);
         const text = `📷 ${q.name} 사진 ${q.n}장` + (list.length ? `\n${list.slice(0, 5).join(', ')}${list.length > 5 ? ` 외 ${list.length - 5}` : ''}` : '');
         try { await opts.notify(bossRowId(), text, '사진 보고'); } catch (e) { /* 알림 실패해도 사진은 저장됨 */ }
-      }, photoWait);
+      }, slow ? photoWait * 30 : photoWait);
       if (q.timer.unref) q.timer.unref();
     }
     q.n += 1;
@@ -769,7 +771,7 @@ module.exports = function createReportRoutes(db, opts = {}) {
       for (const it of carryOver(staff.map(s => s.id), date)) byStaff.get(it.staff_id).push(it);
     }
     for (const it of items) if (byStaff.has(it.staff_id)) byStaff.get(it.staff_id).push(it);
-    const rows = staff.map(s => ({ staff_id: s.id, name: s.name, job: s.job || null, items: deco(byStaff.get(s.id)) }));
+    const rows = staff.map(s => ({ staff_id: s.id, name: s.name, job: s.job || null, items: deco(byStaff.get(s.id)), checks: teamCheck.checksOf(s.id, date) }));
 
     // 화면 언어와 다른 언어로 적힌 글에 번역문(title_tr/memo_tr)을 덧붙인다. 원문은 그대로 둔다.
     const lang = req.query.lang;
@@ -826,6 +828,12 @@ module.exports = function createReportRoutes(db, opts = {}) {
     res.json({ id: r.lastInsertRowid });
   });
 
+  // 출근 사진을 먼저 올려야 그날 체크리스트를 할 수 있다 (2026-12-25 대표: "출퇴근은 무조건 사진"). 사진 전체 필수가 시작된 날부터.
+  function needOpenFirst(item, d) {
+    if (!item.tpl_key || d.tpl_photo === 'open' || item.item_date < chk.PHOTO_ALL_FROM) return false;
+    const open = chk.decorate(db.prepare("SELECT * FROM report_items WHERE staff_id=? AND item_date=? AND tpl_key IS NOT NULL").all(item.staff_id, item.item_date)).find(i => i.tpl_photo === 'open');
+    return !!open && !open.done && !photos.count(open.id);
+  }
   router.patch('/items/:id', (req, res) => {
     const item = db.prepare("SELECT * FROM report_items WHERE id=?").get(req.params.id);
     if (!item) return res.status(404).json({ error: 'not_found' });
@@ -846,6 +854,7 @@ module.exports = function createReportRoutes(db, opts = {}) {
     if (!req.rsess.isBoss && item.tpl_key && 'title' in body) return res.status(403).json({ error: 'checklist_locked' });
     if (!req.rsess.isBoss && item.tpl_key && body.done) {
       const d = chk.decorate([{ ...item }])[0];
+      if (needOpenFirst(item, d)) return res.status(403).json({ error: 'open_first' });
       if (d.tpl_photo && !photos.proofOk(d.tpl_photo, item.id, 'memo' in body ? body.memo : item.memo)) return res.status(403).json({ error: 'photo_required' });
       if (d.tpl_form && !forms.isDone(item, d.tpl_form)) return res.status(403).json({ error: 'form_required' });
     }
@@ -874,9 +883,10 @@ module.exports = function createReportRoutes(db, opts = {}) {
     if (item.item_date !== bizToday() && !lateOk) return res.status(403).json({ error: 'past_locked' });
     if (!DAILY.includes(item.period)) return res.status(400).json({ error: 'not_photo_item' });
     const kind = d.tpl_photo || d.tpl_photo_opt || 'etc';
+    if (needOpenFirst(item, d)) return res.status(403).json({ error: 'open_first' });
     const r = photos.save({ ...d, tpl_photo: kind }, req.body);
     if (!r.ok) return res.status(r.code).json({ error: r.error });
-    photoAlert(item.staff_id, item.title);
+    photoAlert(item.staff_id, item.title, kind === 'all');
     stock.onPhoto(item);
     forms.sync(item);   // 고장 사진을 올리면 점검표가 완료된다
     res.json(r);
@@ -900,14 +910,15 @@ module.exports = function createReportRoutes(db, opts = {}) {
   }
   // 매니저·총매니저: 맡은 사람들의 오늘 할 일 (체크리스트·지시) — 「직원」 탭
   //   매니저 = 자기 사업장 직원, 총매니저 = 두 사업장 직원 + 매니저
+  const teamCheck = require('./teamcheck')(router, db, { bizToday, staffScope, teamAllowed, notify: opts.notify, chk });   // 매니저 ✓ 확인 (2026-12-25)
   router.get('/team/today', (req, res) => {
     const scope = staffScope(req);
     if (!scope || scope.all) return res.status(403).json({ error: 'manager_only' });
-    const date = bizToday();
+    const q = String(req.query.date || ''), date = /^\d{4}-\d{2}-\d{2}$/.test(q) && q < bizToday() ? q : bizToday();   // 지난 날짜도 본다 (teamcheck.js)
     const me = Number(req.rsess.staff_id);
     const staff = db.prepare("SELECT id, name, job, role FROM report_users WHERE is_active=1 AND role='staff' ORDER BY id").all()
       .filter(u => u.id !== me && teamAllowed(scope, u));
-    ensureToday(staff.map(s => s.id), date);
+    if (date === bizToday()) ensureToday(staff.map(s => s.id), date);
     const byStaff = new Map(staff.map(s => [s.id, []]));
     for (const it of carryOver(staff.map(s => s.id), date)) byStaff.get(it.staff_id).push(it);
     if (staff.length) {
@@ -915,7 +926,7 @@ module.exports = function createReportRoutes(db, opts = {}) {
         staff.map(() => '?').join(',') + ") ORDER BY id").all(date, ...staff.map(s => s.id));
       for (const it of items) byStaff.get(it.staff_id).push(it);
     }
-    res.json(staff.map(s => ({ staff_id: s.id, name: s.name, job: s.job || null, items: deco(byStaff.get(s.id)) })));
+    res.json(staff.map(s => ({ staff_id: s.id, name: s.name, job: s.job || null, items: deco(byStaff.get(s.id)), checks: teamCheck.checksOf(s.id, date) })));
   });
   repeat = require('./repeat')(router, db, { bizToday, managesOwner });
   // 매니저·대표: 맡은 직원의 오늘 체크리스트·지시 보기 (직원 화면에서 지우기용)
@@ -973,8 +984,9 @@ module.exports = function createReportRoutes(db, opts = {}) {
   stock = require('./stock')(router, db, { bizToday, chk, staffScope, notify: opts.notify });
   // 일일보고 글마다 답글 — 대표 ↔ 글 쓴 매니저 (replies.js, 2026-12-16)
   const replies = require('./replies')(router, db, { notify: opts.notify, bossRowId, staffScope, translateAll, chk });
+  const repPhotos = require('./repphotos')(router, db, { photos, chk, staffScope });   // 보고에 붙이는 사진 (2026-12-25)
   // 직원 일일보고 — 일반 직원이 「오늘」 화면에서 글로 보고 (staffdaily.js, 2026-12-16)
-  require('./staffdaily')(router, db, { bizToday, chk, notify: opts.notify, bossRowId, staffScope, replies });
+  require('./staffdaily')(router, db, { bizToday, chk, notify: opts.notify, bossRowId, staffScope, replies, repPhotos });
   // 알림함 — 보낸 폰 알림 목록 (notifs.js, 2026-12-16)
   require('./notifs')(router, db, { bossRowId });
   // 오늘 미팅 팝업 (meeting.js, 2026-12-18)
@@ -983,7 +995,7 @@ module.exports = function createReportRoutes(db, opts = {}) {
   const daily = mountDailyReport(router, db, { bizToday, notify: opts.notify, bossRowId, chk, photos, clock: opts.clock, photoAlert, replies });
   require('./dailyextra')(router, db, { bizToday, chk, daily, photos, clock: opts.clock, photoAlert });   // 부가세·직원 근태·추가 근무
   // 총괄 일일보고 — 총매니저가 대표에게 (gmdaily.js, 2026-12-08)
-  const gmDaily = require('./gmdaily')(router, db, { bizToday, chk, checkedOf: daily.checkedOf, replies, notify: opts.notify, bossRowId });
+  const gmDaily = require('./gmdaily')(router, db, { bizToday, chk, checkedOf: daily.checkedOf, replies, notify: opts.notify, bossRowId, repPhotos });
   // 매니저 일일보고 최근 목록 — 대표 한눈에 (dailyrecent.js, 2026-12-09)
   require('./dailyrecent')(router, db, { bizToday, checkedOf: daily.checkedOf, replies });
   // 주간 KPI (월요일 목표·과제 3개 → 대표 승인, 토요일 결산)

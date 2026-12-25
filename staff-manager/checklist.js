@@ -9,6 +9,10 @@ const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
 // 사진을 찍어 올릴 수 있는 줄 (출근 때 / 마감 때)
 const OPEN_WHEN = ['출근 15분 내'];
 const CLOSE_WHEN = ['마감'];
+// 2026-12-25 대표: "결과물 사진찍어서 올리는 습관 … 모든걸 올리게" — 이 날짜부터 직원 체크리스트는 전부 사진을 올려야 완료(tpl_photo 'all').
+//   매니저·총매니저는 빼고, 일이 생길 때만 하는 줄(즉시·요청 시)은 그대로 체크
+const PHOTO_ALL_FROM = '2026-12-26';
+const IF_NEEDED = ['즉시', '요청 시'];
 // 추가할 때 고를 수 있는 '언제'
 const WHEN_MN = { '매일': 'Өдөр бүр', '출근 15분 내': 'Ирснээс 15 мин', '근무 중': 'Ажлын үеэр', '마감': 'Хаахад',
   '수시': 'Байнга', '즉시': 'Шууд', '하루 2번': 'Өдөрт 2 удаа', '3시간마다': '3 цаг тутам', '14시까지': '14:00 хүртэл',
@@ -152,6 +156,8 @@ module.exports = function createChecklist(db, opts = {}) {
       // 출근·마감 줄은 사진 필수가 아니어도 찍어 올릴 수 있다
       else if (OPEN_WHEN.includes(t.when)) it.tpl_photo_opt = 'open';
       else if (CLOSE_WHEN.includes(t.when)) it.tpl_photo_opt = 'close';
+      const j = byKey.get(String(it.tpl_key).split('|')[0]);
+      if (!it.tpl_photo && !it.tpl_form && j && !/매니저$/.test(j.role) && String(it.item_date || '') >= PHOTO_ALL_FROM && !IF_NEEDED.includes(t.when)) { it.tpl_photo = 'all'; delete it.tpl_photo_opt; }
     }
     return items;
   }
@@ -260,7 +266,7 @@ module.exports = function createChecklist(db, opts = {}) {
   }
   const hasEventTasks = (jobKey, date) => { const j = byKey.get(jobKey); return !!j && eventTasks(j, date).length > 0; };
 
-  return { ensure, isEventDay, setEventDay, hasEventTasks, decorate, clearUntouched, list, isJob, sites, job, managerDayTasks, addTask, removeTask, editTask, ensureJob,
+  return { PHOTO_ALL_FROM, ensure, isEventDay, setEventDay, hasEventTasks, decorate, clearUntouched, list, isJob, sites, job, managerDayTasks, addTask, removeTask, editTask, ensureJob,
     whenOptions: () => Object.keys(WHEN_MN),
     examples: () => EXAMPLES, rules: () => RULES,
     table: () => jobs.map(j => ({ key: j.key, site: j.site, role: j.role, label_ko: j.label_ko, label_mn: j.label_mn,

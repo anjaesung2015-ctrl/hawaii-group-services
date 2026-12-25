@@ -3,7 +3,7 @@
 //   직원(매니저·총매니저 아닌 사람)이 「오늘」 화면 카드에 3칸(오늘 한 일 · 문제·필요한 것 · 내일 할 일)을 적어 보낸다.
 //   저장할 때마다 한 건씩 쌓이고(report_staff_daily), 대표에게 내용까지 알림. 대표·매니저(자기 사업장)·총매니저가 보고,
 //   글마다 답글(replies.js kind 'staff').
-module.exports = function mountStaffDaily(router, db, { bizToday, chk, notify, bossRowId, staffScope, replies }) {
+module.exports = function mountStaffDaily(router, db, { bizToday, chk, notify, bossRowId, staffScope, replies, repPhotos }) {
   db.exec(`CREATE TABLE IF NOT EXISTS report_staff_daily (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     staff_id INTEGER NOT NULL,
@@ -75,12 +75,15 @@ module.exports = function mountStaffDaily(router, db, { bizToday, chk, notify, b
     const data = {};
     for (const k of FIELDS) { const v = String(req.body?.[k] || '').trim(); if (v) data[k] = v.slice(0, 3000); }
     if (!Object.keys(data).length) return res.status(400).json({ error: 'empty' });
+    const ph = repPhotos ? repPhotos.own(req.body?.photos, me.id) : [];   // 사진 (repphotos.js)
+    if (ph.length) data.photos = ph;
     const id = db.prepare("INSERT INTO report_staff_daily (staff_id, rdate, data) VALUES (?,?,?)").run(me.id, date, JSON.stringify(data)).lastInsertRowid;
+    if (ph.length) repPhotos.sent(ph);
     // 대표에게 내용까지 바로 (activity.js 는 notified 를 보고 같은 알림을 또 보내지 않는다)
     let notified = false;
     if (notify) {
       const [, m, d] = date.split('-').map(Number);
-      const body = `📝 ${me.name} — 일일보고 ${m}/${d}\n` + FIELDS.filter(k => data[k]).map(k => `■ ${LABEL[k]}\n${data[k]}`).join('\n');
+      const body = `📝 ${me.name} — 일일보고 ${m}/${d}\n` + FIELDS.filter(k => data[k]).map(k => `■ ${LABEL[k]}\n${data[k]}`).join('\n') + (ph.length ? `\n📷 사진 ${ph.length}장` : '');
       Promise.resolve().then(() => notify(bossRowId(), body, '직원 일일보고', { link: 'staff:' + date + '#staff:' + id })).catch(() => {});
       notified = true;
     }

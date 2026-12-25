@@ -66,7 +66,7 @@ test('하루: 새벽 2시에 확정, 두 번 안 들어감, 자정 넘겨 올린
   shift(1, d);
   const items = (await call('GET', `/items?period=today&date=${d}`, GANA)).j, it = re => items.find(i => re.test(i.title)).id;
   const ph = id => call('POST', `/items/${id}/photo`, GANA, { data: JPEG });
-  const open = it(/셋팅 완료/), close = it(/마감 인증/), other = items.find(i => !i.tpl_photo && !i.tpl_photo_opt).id;
+  const open = it(/셋팅 완료/), close = it(/마감 인증/), other = items.find(i => i.tpl_photo === 'all').id;
   assert.equal((await ph(open)).s, 200);
   assert.equal((await call('GET', '/pts/me', GANA)).j.today.done.filter(Boolean).length, 1);
   st.now = '2027-01-05 01:00:00';

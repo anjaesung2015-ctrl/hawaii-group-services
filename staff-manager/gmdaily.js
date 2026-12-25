@@ -6,7 +6,7 @@
 const LABEL = { done: '오늘 한 일', check: '두 사업장 점검', issue: '문제와 해결', decide: '대표 결정 필요', tomorrow: '내일 계획' };
 const FIELDS = ['done', 'check', 'issue', 'decide', 'tomorrow'];   // 오늘 한 일 · 두 사업장 점검 · 문제·해결 · 대표 결정 필요 · 내일 계획
 
-module.exports = function mountGmDaily(router, db, { bizToday, chk, checkedOf, replies, notify, bossRowId }) {
+module.exports = function mountGmDaily(router, db, { bizToday, chk, checkedOf, replies, notify, bossRowId, repPhotos }) {
   db.exec(`CREATE TABLE IF NOT EXISTS report_gm_daily (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     rdate TEXT NOT NULL, staff_id INTEGER NOT NULL,
@@ -58,15 +58,18 @@ module.exports = function mountGmDaily(router, db, { bizToday, chk, checkedOf, r
     const data = {};
     for (const k of FIELDS) { const v = String(b[k] || '').trim().slice(0, 3000); if (v) data[k] = v; }
     if (!Object.keys(data).length) return res.status(400).json({ error: 'empty' });
+    const ph = repPhotos ? repPhotos.own(b.photos, req.rsess.staff_id) : [];   // 사진 (repphotos.js)
+    if (ph.length) data.photos = ph;
     const sid = Number(req.rsess.staff_id), json = JSON.stringify(data);
     // 버튼을 두 번 눌러도 한 건만 (5분 안 같은 글)
     const dup = db.prepare("SELECT id FROM report_gm_daily WHERE staff_id=? AND rdate=? AND data=? AND at>=datetime('now','localtime','-5 minutes') ORDER BY id DESC").get(sid, date, json);
     if (dup) return res.json({ ok: true, id: dup.id, notified: true });
     const id = db.prepare("INSERT INTO report_gm_daily (rdate, staff_id, data) VALUES (?,?,?)").run(date, sid, json).lastInsertRowid;
+    if (ph.length) repPhotos.sent(ph);
     let notified = false;
     if (notify) {
       const [, m, d] = date.split('-').map(Number), me = gms().find(g => g.id === sid);
-      const body = `📝 ${me.name} — 총매니저 일일보고 ${m}/${d}\n` + FIELDS.filter(k => data[k]).map(k => `■ ${LABEL[k]}\n${data[k]}`).join('\n');
+      const body = `📝 ${me.name} — 총매니저 일일보고 ${m}/${d}\n` + FIELDS.filter(k => data[k]).map(k => `■ ${LABEL[k]}\n${data[k]}`).join('\n') + (ph.length ? `\n📷 사진 ${ph.length}장` : '');
       Promise.resolve().then(() => notify(bossRowId(), body, `${me.name} 일일보고`, { link: 'rep:' + date + '#gm:' + id })).catch(() => {});
       notified = true;   // activity.js 가 같은 알림을 또 보내지 않는다
     }

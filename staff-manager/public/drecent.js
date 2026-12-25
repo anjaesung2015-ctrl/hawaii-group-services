@@ -38,6 +38,7 @@ function drcEntry(e) {
     (Array.isArray(d.custom) ? d.custom.map(c => `<div style="margin-top:4px"><div class="lbl">${escapeHtml(c.name)}</div><div class="hm-txt">${escapeHtml(String(c.value))}</div></div>`).join('') : '');
   return `<div class="ma" style="display:block;padding:8px 0;border-top:1px solid #2E2E2E">${head}` +
     (nums.length ? `<div style="margin-top:3px">${nums.join(' · ')}</div>` : '') + txt +
+    (e.kind === 'gm' && typeof rphThumbs === 'function' ? rphThumbs(d.photos) : '') +
     (typeof rplBlock === 'function' ? rplBlock(e.kind, e.id, e.replies) : '') + `</div>`;   // 글마다 답글 (reply.js, 2026-12-16)
 }
 

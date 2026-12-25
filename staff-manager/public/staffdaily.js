@@ -14,6 +14,7 @@ function sdrEntryHtml(e) {
   return `<div style="padding:7px 0;border-top:1px solid #2E2E2E"><div class="m"><b>${escapeHtml(e.at)}</b></div>` +
     SDR_F.filter(([k]) => e.data[k]).map(([k, ko, mn]) => `<div style="margin-top:3px"><div class="lbl">${sdrL(ko, mn)}</div>` +
       `<div class="hm-txt" style="white-space:pre-wrap;word-break:break-word">${escapeHtml(e.data[k])}</div></div>`).join('') +
+    (typeof rphThumbs === 'function' ? rphThumbs(e.data.photos) : '') +
     (typeof rplBlock === 'function' ? rplBlock('staff', e.id, e.replies) : '') + `</div>`;
 }
 
@@ -25,6 +26,7 @@ async function sdrMineHtml(date) {
   const n = d.entries.length;
   const form = d.writable
     ? SDR_F.map(([k, ko, mn]) => `<label style="display:block;margin-top:6px;font-size:13px;font-weight:600">${sdrL(ko, mn)}<textarea data-sdrf="${k}" rows="2" style="width:100%;box-sizing:border-box;font-weight:400">${escapeHtml(localStorage.getItem(sdrKey(date, k)) || '')}</textarea></label>`).join('') +
+      (typeof rphBox === 'function' ? rphBox('staff', date) : '') +
       `<button type="button" class="save" data-sdrsave="${date}" style="margin-top:6px">📨 ${sdrL('대표에게 보내기', 'Захиралд илгээх')}</button> <span class="m sdrMsg"></span>`
     : `<div class="hint">🔒 ${sdrL('지난 날짜는 볼 수만 있습니다', 'Өнгөрсөн өдрийг зөвхөн харна')}</div>`;
   return `<div class="card sdrCard" style="border:2px solid #fcd34d"><h3>📝 ${sdrL('오늘 일일보고', 'Өдрийн тайлан')} ` +
@@ -43,19 +45,21 @@ function sdrBind(el) {
   const save = el.querySelector('[data-sdrsave]');
   if (save) save.onclick = async () => {
     const card = save.closest('.sdrCard'), date = save.dataset.sdrsave, msg = card.querySelector('.sdrMsg');
-    const body = { date };
+    if (typeof rphBusy === 'function' && rphBusy(card)) { msg.textContent = sdrL('사진을 올리는 중입니다. 잠시 뒤 다시 눌러 주세요', 'Зураг илгээж байна. Түр хүлээгээд дахин дарна уу'); return; }
+    const body = { date, photos: typeof rphIds === 'function' ? rphIds('staff', date) : [] };
     card.querySelectorAll('[data-sdrf]').forEach(ta => { body[ta.dataset.sdrf] = ta.value; });
     save.disabled = true; msg.textContent = '…';
     const r = await api('/staff-daily', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null);
     save.disabled = false;
     if (r && r.ok) {
       SDR_F.forEach(([k]) => localStorage.removeItem(sdrKey(date, k)));
+      if (typeof rphClear === 'function') rphClear('staff', date);
       await render(); if (typeof flashSaved === 'function') flashSaved();
       return;
     }
     const err = r && r.status === 400 ? (await r.json().catch(() => ({}))).error : null;
     msg.style.color = '#dc2626';
-    msg.textContent = !r ? sdrL('인터넷 연결을 확인하세요', 'Интернэтээ шалгана уу') : err === 'empty' ? sdrL('내용을 적어 주세요', 'Бичнэ үү') : sdrL('저장 실패 — 다시 눌러 주세요', 'Хадгалж чадсангүй — дахин дарна уу');
+    msg.textContent = !r ? sdrL('인터넷 연결을 확인하세요', 'Интернэтээ шалгана уу') : err === 'empty' ? (body.photos.length ? sdrL('사진과 함께 글도 한 줄 적어 주세요', 'Зурагтай хамт нэг мөр бичнэ үү') : sdrL('내용을 적어 주세요', 'Бичнэ үү')) : sdrL('저장 실패 — 다시 눌러 주세요', 'Хадгалж чадсангүй — дахин дарна уу');
   };
 }
 
