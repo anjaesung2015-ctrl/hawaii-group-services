@@ -1169,7 +1169,13 @@ async function uploadRepPhotos(node, date, files, have) {
   flashSaved(); render();
 }
 function bossBox(kind, site, r) {
-  return `<label class="ok"><input type="checkbox" data-bok="${escapeHtml(site)}" ${r.boss_ok ? 'checked' : ''}>${t(kind === 'w' ? 'kpiApprove' : 'repBossOk')}</label>` +
+  // 주간 KPI 는 체크칸 대신 큰 「✅ 승인」 버튼 (2026-12-25 대표: "승인버튼을 보이게"). 체크칸은 상태만 들고 숨어 있다 — 코멘트 저장이 읽는다
+  const ok = kind === 'w'
+    ? `<div data-wapp="${escapeHtml(site)}" style="margin-top:10px"><input type="checkbox" data-bok="${escapeHtml(site)}" ${r.boss_ok ? 'checked' : ''} style="display:none">` +
+      (r.boss_ok ? `<b style="color:#6FF6D0">✅ ${t('kpiApproved')}</b> <button type="button" data-wappset="0" data-site="${escapeHtml(site)}" style="margin-left:8px;background:none;border:1px solid #2E2E2E;border-radius:8px;padding:6px 10px;color:#A39E93">${t('kpiApproveUndo')}</button>`
+        : `<button type="button" class="save" data-wappset="1" data-site="${escapeHtml(site)}" style="width:100%;background:#10b981;color:#000;font-size:18px;font-weight:800;padding:14px">✅ ${t('kpiApproveBtn')}</button>`) + `</div>`
+    : `<label class="ok"><input type="checkbox" data-bok="${escapeHtml(site)}" ${r.boss_ok ? 'checked' : ''}>${t('repBossOk')}</label>`;
+  return ok +
     // 저장한 코멘트는 위에 글로 남고, 적는 칸은 늘 빈 칸 — 저장하면 지워진다 (2026-12-09 대표 요청)
     (r.boss_comment ? `<div class="kv"><span>${t('repBossComment')}</span><div style="white-space:pre-wrap">${escapeHtml(r.boss_comment)}</div></div>` : '') +
     `<label style="display:block;font-size:12px;color:#A39E93">${t('repBossComment')}<textarea data-bcm="${escapeHtml(site)}" data-prev="${escapeHtml(r.boss_comment || '')}" style="width:100%;min-height:50px;padding:8px;border:1px solid #2E2E2E;border-radius:8px;font-family:inherit;box-sizing:border-box"></textarea></label>` +
@@ -1483,6 +1489,16 @@ async function renderWeekly() {
     };
   });
   bindBoss(el, '/weekly/boss', { week: w.week });
+  // ✅ 승인 / 승인 취소 — 적던 코멘트가 있으면 같이 보낸다
+  el.querySelectorAll('[data-wappset]').forEach(b => b.onclick = async () => {
+    const card = b.closest('.card'), msg = card.querySelector('.bMsg');
+    b.disabled = true;
+    const r = await api('/weekly/boss', { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ site: b.dataset.site, week: w.week, boss_ok: b.dataset.wappset === '1', ...bossCmBody(card.querySelector('[data-bcm]')) }) }).catch(() => null);
+    b.disabled = false;
+    if (r && r.ok) { flashSaved(); const y = window.scrollY; await render(); window.scrollTo(0, y); return; }
+    if (msg) { msg.textContent = '⚠ ' + t('svErrNet'); msg.style.color = '#F87171'; }
+  });
   el.querySelectorAll('[data-wkadd]').forEach(b => b.onclick = async () => {
     const box = b.closest('.wkadd');
     const body = { site: b.dataset.wkadd };

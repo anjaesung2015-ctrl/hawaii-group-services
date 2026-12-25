@@ -9,7 +9,9 @@ const trCache = new Map();    // 'mn|원문' → 번역 ('' = 번역 실패, 다
 const trDone = new WeakSet();  // 이미 처리한 글 조각
 let trTimer = null, trBusy = false, trAgain = false;
 
-function trOther(s) { return (typeof LANG !== 'undefined' && LANG === 'mn') ? /[가-힣]/.test(s) : /[Ѐ-ӿ]/.test(s); }
+// 영어 글자로 적은 몽골어 — 서버 latmn.js 와 같은 규칙 (고치면 둘 다)
+const LAT_MN = /\b(?:[a-z]{2,}(?:leh|lah|loh|reh|rah|roh|ldeh|gch|lgsen|[lgr]san|lsen|lson|sniig|laa|jaa|naa|iin|iig|gui|uud|uudiig)|\w*(?:tsew|tsev|talbai|zaal|bumbug|bombog|ajil|hiih|hiis|baina|baigaa|unuudur|margaash|zurag)\w*)\b/i;
+function trOther(s) { return (typeof LANG !== 'undefined' && LANG === 'mn') ? /[가-힣]/.test(s) : /[Ѐ-ӿ]/.test(s) || (!/[가-힣]/.test(s) && LAT_MN.test(s)); }
 function trWorth(s) { const v = s.trim(); return v.length >= 8 || (v.length >= 4 && /\s/.test(v)); }   // 이름·짧은 낱말은 번역 안 함
 
 function trCollect(root) {

@@ -400,7 +400,7 @@ module.exports = function mountMgrScore(router, db, { bizToday, daily, notify, b
     slog(b.role, month, Number(req.rsess.staff_id), { ev: 'submit', total: v.total, grade: v.grade });
     let notified = false;
     if (notify) {
-      try { await notify(bossRowId(), `📊 ${req.rsess.name || ''} — ${v.label} ${month} KPI ${v.total}점 (${v.grade})`, 'KPI 점수'); notified = true; } catch (e) { /* 알림 실패해도 제출은 된다 */ }
+      try { await notify(bossRowId(), `📊 ${req.rsess.name || ''} — ${v.label} ${month} KPI ${v.total}점 (${v.grade})`, 'KPI 점수', { link: `go:mscore:${month}:${b.role}` }); notified = true; } catch (e) { /* 알림 실패해도 제출은 된다 */ }
     }
     res.json({ ok: true, notified, card: v });
   });

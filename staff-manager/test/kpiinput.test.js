@@ -54,7 +54,7 @@ test('직원 숫자 입력: 자기 사업장 칸만, 사람마다 따로 저장�
   });
 });
 
-test('하와이클럽: 직원 숫자로 코트 가동률·레슨생·신규·재등록률·샵 매출·대회·불만 자동', async () => {
+test('하와이클럽: 직원 숫자로 코트 가동 시간·레슨생·신규·재등록률·샵 매출·대회·불만 자동', async () => {
   await withServer('2026-11-30', async ({ call, ck, ids, clock }) => {
     const B = ck(0, '', true), I = ck(ids.ing, '잉해'), C = ck(ids.cnt, '카운터');
     // 지난달(11월) 레슨비 낸 사람 20명 → 12월 재등록률의 분모
@@ -64,18 +64,18 @@ test('하와이클럽: 직원 숫자로 코트 가동률·레슨생·신규·재
     clock.today = '2026-12-02';
     await call('PUT', '/kpi-input', C, { date: '2026-12-02', values: { court_booked: 40, court_open: 56, lesson_paid: 6, lesson_renew: 5, shop_sales: 700000, events: 1 } });
     const c = await kpi(call, B, '2026-12', '센터');
-    assert.deepStrictEqual([g(c, 'court_util').actual, g(c, 'court_util').auto_from, g(c, 'court_util').auto_days], [62.5, 'staff', 2]);   // 70 ÷ 112
-    assert.strictEqual(g(c, 'court_util').status, 'ok');                // 목표 60
+    assert.deepStrictEqual([g(c, 'court_util').actual, g(c, 'court_util').auto_from, g(c, 'court_util').auto_days], [70, 'staff', 2]);   // 30 + 40 시간
+    assert.deepStrictEqual([g(c, 'court_util').unit, g(c, 'court_util').target], ['시간', null]);   // 기본 목표 없음
     assert.strictEqual(g(c, 'lesson_students').actual, 16);
     assert.strictEqual(g(c, 'new_students').actual, 2);
     assert.deepStrictEqual([g(c, 'lesson_renew').actual, g(c, 'lesson_renew').rate, g(c, 'lesson_renew').status], [65, 92.9, 'warn']);   // 13 ÷ 20, 목표 70
     assert.strictEqual(g(c, 'shop_sales').actual, 1200000);
     assert.deepStrictEqual([g(c, 'events').actual, g(c, 'events').status], [1, 'ok']);
     assert.deepStrictEqual([g(c, 'complaints').actual, g(c, 'complaints').status], [1, 'ok']);
-    // 직원 입력이 일일보고보다 우선 (코트 가동률)
+    // 예전 일일보고의 % 칸은 시간에 섞이지 않는다
     const tol = ck(ids.tol, '톨가');
     await call('PUT', '/daily', tol, { date: '2026-12-02', court_util: 10 });
-    assert.strictEqual(g(await kpi(call, B, '2026-12', '센터'), 'court_util').actual, 62.5);
+    assert.strictEqual(g(await kpi(call, B, '2026-12', '센터'), 'court_util').actual, 70);
   });
 });
 

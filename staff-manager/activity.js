@@ -36,6 +36,41 @@ module.exports = function mountActivity(router, db, { notify, bossRowId, now }) 
   const last = new Map();   // staff|kind → 마지막 알림 시각
   const clock = now || (() => Date.now());
 
+  // 소식 하나가 가리키는 화면 — { p 탭, ref 날짜·주·달·해, x 사업장·역할·직원 } (2026-12-25 대표: "보기를 누르면 바로 갈 수 있게")
+  //   매니저가 저장할 때는 사업장을 안 보내는 화면이 있어, 저장 기록(…_log)에서 그 사람이 그때 올린 곳을 찾는다
+  const one = (sql, ...a) => { try { return db.prepare(sql).get(...a); } catch (e) { return null; } };   // 표 없음
+  function placeOf(a) {
+    const d = String(a.detail || ''), sid = a.staff_id, ref = (d.match(/\d{4}(-\d{2}){0,2}$/) || [null])[0], site = (d.match(/^(센터|피트니스)/) || [null])[0];
+    if (a.kind === 'weekly') {
+      const w = one("SELECT site, week_start FROM report_weekly_log WHERE staff_id=? AND at<=datetime(?,'+5 seconds') AND (? IS NULL OR ? BETWEEN week_start AND date(week_start,'+6 days')) ORDER BY id DESC LIMIT 1", sid, a.at, ref, ref)
+        || one("SELECT site, week_start FROM report_weekly WHERE staff_id=? AND ? BETWEEN week_start AND date(week_start,'+6 days') ORDER BY updated_at DESC LIMIT 1", sid, ref);
+      return { p: 'kpi', ref: w ? w.week_start : ref, x: w ? w.site : site };
+    }
+    if (a.kind === 'month') return { p: 'mkpi', ref, x: site };
+    if (a.kind === 'year') return { p: 'ykpi', ref, x: site };
+    if (a.kind === 'score') {
+      const s = one("SELECT role, month FROM report_mscore_log WHERE staff_id=? AND at<=datetime(?,'+5 seconds') AND (? IS NULL OR month=?) ORDER BY id DESC LIMIT 1", sid, a.at, ref, ref);
+      return { p: 'mscore', ref: s ? s.month : ref, x: s ? s.role : null };
+    }
+    if (a.kind === 'trainer') return { p: 'tkpi', ref, x: sid };
+    if (['daily', 'gmdaily', 'vat', 'staffatt'].includes(a.kind)) return { p: 'rep', ref, x: null };
+    return null;
+  }
+  // 기록에는 제목이 80자까지만 있다 → 뒤쪽 한국어가 잘리지 않게 원래 제목으로. 직원 일일보고는 적은 내용까지 (2026-12-25)
+  function fullText(r) {
+    if (['item', 'asgprog'].includes(r.kind) && String(r.detail || '').length >= 80) {
+      const it = one("SELECT title FROM report_items WHERE staff_id=? AND substr(title,1,80)=? ORDER BY id DESC LIMIT 1", r.staff_id, r.detail);
+      if (it) return String(it.title).slice(0, 300);
+    }
+    if (r.kind === 'sdaily') {
+      const d = one("SELECT data FROM report_staff_daily WHERE staff_id=? AND at<=datetime(?,'+5 seconds') ORDER BY id DESC LIMIT 1", r.staff_id, r.at);
+      try { const o = JSON.parse(d.data); return ['done', 'issue', 'tomorrow'].map(k => String(o[k] || '').trim()).filter(Boolean).join('\n').slice(0, 1000) || r.detail; } catch (e) { /* 날짜만 */ }
+    }
+    return r.detail;
+  }
+  const outRow = r => ({ ...r, detail: fullText(r), label: LABEL[r.kind] || r.kind, go: placeOf(r) });
+  const linkOf = a => { const g = placeOf(a); return g ? `go:${g.p}:${g.ref || ''}:${g.x || ''}` : null; };
+
   router.use((req, res, next) => {
     const hit = KINDS.find(([m, re]) => m === req.method && re.test(req.path));
     if (!hit || !req.rsess || (req.rsess.isBoss && !req.rsess.admin)) return next();
@@ -82,7 +117,7 @@ module.exports = function mountActivity(router, db, { notify, bossRowId, now }) 
       if (!notify || QUIET.has(kind)) return;
       if (last.has(key) && t - last.get(key) < GAP_MS) return;
       last.set(key, t);
-      Promise.resolve().then(() => notify(bossRowId(), `🔔 ${name} — ${LABEL[kind]} 저장${detail ? ` (${detail})` : ''}`, '업데이트')).catch(() => {});
+      Promise.resolve().then(() => notify(bossRowId(), `🔔 ${name} — ${LABEL[kind]} 저장${detail ? ` (${detail})` : ''}`, '업데이트', { link: linkOf({ kind, staff_id: sid, detail, at: db.prepare("SELECT datetime('now','localtime') t").get().t }) })).catch(() => {});
     });
     next();
   });
@@ -96,12 +131,12 @@ module.exports = function mountActivity(router, db, { notify, bossRowId, now }) 
       const top = db.prepare("SELECT COALESCE(MAX(id),0) AS m FROM report_activity").get().m;
       if (!Number.isFinite(after) || after < 0) return res.json({ last: top, items: [] });
       const items = db.prepare("SELECT id, at, staff_id, name, kind, detail FROM report_activity WHERE id>? ORDER BY id DESC LIMIT 30").all(after).reverse();
-      return res.json({ last: top, items: items.map(r => ({ ...r, label: LABEL[r.kind] || r.kind })) });
+      return res.json({ last: top, items: items.map(outRow) });
     }
     const date = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.date || '')) ? String(req.query.date) : null;
     const rows = date
       ? db.prepare("SELECT id, at, staff_id, name, kind, detail FROM report_activity WHERE substr(at,1,10)=? ORDER BY id DESC LIMIT 200").all(date)
       : db.prepare("SELECT id, at, staff_id, name, kind, detail FROM report_activity ORDER BY id DESC LIMIT 100").all();
-    res.json(rows.map(r => ({ ...r, label: LABEL[r.kind] || r.kind })));
+    res.json(rows.map(outRow));
   });
 };

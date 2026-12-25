@@ -10,7 +10,8 @@ const UP = 'up', DOWN = 'down';
 const CATALOG = {
   '센터': { label: '하와이클럽', label_mn: 'Хавай клуб', kpis: [
     { key: 'sales', src: ['daily_sales'], name: '월 총매출', name_mn: 'Сарын нийт орлого', unit: '₮', dir: UP, area: 'sales', method: '코트 대관+레슨+테니스샵+카페 합계', method_mn: 'Талбай түрээс + хичээл + теннисний дэлгүүр + кафе нийлбэр', owner: '대표', owner_mn: 'Захирал', ex: '코트 2,000만 + 레슨 1,800만 + 샵 700만 + 카페 500만 = 5,000만₮', ex_mn: 'талбай 20 сая + хичээл 18 сая + дэлгүүр 7 сая + кафе 5 сая = 50 сая₮' },
-    { key: 'court_util', src: ['staff_court', 'daily_court'], name: '코트 가동률', name_mn: 'Талбайн ашиглалт', unit: '%', dir: UP, area: 'ops', target: 60, method: '예약된 코트 시간 ÷ 운영 가능 시간 ×100', method_mn: 'Захиалсан цаг ÷ ажиллах боломжтой цаг ×100', owner: '프런트', owner_mn: 'Ресепшн', ex: '운영 가능 300시간 중 예약 186시간 → 62%', ex_mn: 'боломжит 300 цагаас 186 цаг захиалсан → 62%' },
+    // 2026-12-25 대표: 가동률(%) 대신 시간으로 — 주·달·해 모두 합계. 목표는 매니저가 넣는다
+    { key: 'court_util', src: ['staff_court'], name: '코트 가동 시간', name_mn: 'Талбай ашигласан цаг', unit: '시간', dir: UP, area: 'ops', method: '예약된 코트 시간 합계 (직원 「오늘 숫자」 합)', method_mn: 'Талбай захиалсан цагийн нийлбэр (ажилтны «өнөөдрийн тоо»-ны нийлбэр)', owner: '프런트', owner_mn: 'Ресепшн', ex: '하루 40시간 × 7일 = 주 280시간', ex_mn: 'өдөрт 40 цаг × 7 өдөр = 7 хоногт 280 цаг' },
     { key: 'lesson_students', src: ['coach_students', 'staff_lesson_paid'], name: '레슨생 수', name_mn: 'Хичээлийн суралцагч', unit: '명', dir: UP, area: 'customer', method: '이번 달 레슨비 낸 인원', method_mn: 'Энэ сард хичээлийн төлбөр төлсөн хүн', owner: '코치', owner_mn: 'Дасгалжуулагч', ex: '이번 달 레슨비 낸 사람 42명 → 42', ex_mn: 'энэ сард хичээлийн төлбөр төлсөн 42 хүн → 42' },
     { key: 'new_students', src: ['coach_new', 'staff_lesson_new', 'daily_new'], name: '신규 레슨생', name_mn: 'Шинэ суралцагч', unit: '명', dir: UP, area: 'customer', method: '이번 달 처음 등록한 인원', method_mn: 'Энэ сард анх бүртгүүлсэн хүн', owner: '프런트', owner_mn: 'Ресепшн', ex: '이번 달 처음 등록한 사람 8명 → 8', ex_mn: 'энэ сард анх бүртгүүлсэн 8 хүн → 8' },
     { key: 'lesson_renew', src: ['coach_renew', 'staff_lesson_renew'], name: '레슨 재등록률', name_mn: 'Хичээлийн сунгалт', unit: '%', dir: UP, area: 'customer', target: 70, method: '지난달 레슨생 중 이번 달도 등록한 비율', method_mn: 'Өнгөрсөн сарын суралцагчдаас энэ сард дахин бүртгүүлсэн хувь', owner: '코치', owner_mn: 'Дасгалжуулагч', ex: '지난달 레슨생 40명 중 30명이 이번 달도 등록 → 75%', ex_mn: 'өнгөрсөн сарын 40 суралцагчаас 30 нь дахин бүртгүүлсэн → 75%' },
@@ -178,7 +179,7 @@ module.exports = function mountMonthKpi(router, db, { bizToday, daily, chk, kpiI
   }
 
   // 업무보고에 쌓인 기록으로 그 달 실적을 계산한다 (직접 넣은 실적이 있으면 그게 우선)
-  //   daily_*  : 그 사업장 매니저 일일보고 (총매출=현금+카드+계좌 합, 코트 가동률=평균, 신규·불만=합)
+  //   daily_*  : 그 사업장 매니저 일일보고 (총매출=현금+카드+계좌 합, 신규·불만=합)
   //   att_late : 그 사업장 직원 근태 — 출근 시각이 근무 시작(report_config.work_start, 기본 09:00)보다 늦은 날 수
   function autoValues(site, month) { return autoRange(site, month + '-01', month + '-31'); }
   // from~to(날짜 포함) 기간의 자동 실적 — 월간은 한 달, 주간 KPI는 월~일
@@ -195,8 +196,6 @@ module.exports = function mountMonthKpi(router, db, { bizToday, daily, chk, kpiI
     out.daily_sales = sumOf(r => [r.cash, r.card, r.transfer].some(v => v != null) ? (r.cash || 0) + (r.card || 0) + (r.transfer || 0) : null);
     out.daily_new = sumOf(r => r.new_members);
     out.daily_complaints = sumOf(r => r.complaints);
-    const cu = sumOf(r => r.court_util);
-    out.daily_court = cu ? { ...cu, value: Math.round(cu.value / cu.days * 10) / 10 } : null;
     // 일일보고 추가 항목(custom JSON {f<id>: 값}) — 숫자 칸 합계 → dfield_<id>
     const fsum = {};
     for (const r of rows) {
@@ -226,10 +225,7 @@ module.exports = function mountMonthKpi(router, db, { bizToday, daily, chk, kpiI
     const k = kpiIn ? kpiIn.rangeTotals(site, from, to) : {};
     const st = (x, days) => x == null ? null : { value: x, days, from: 'staff' };
     const sumOf2 = (f) => k[f] ? st(k[f].value, k[f].days) : null;
-    if (k.court_open && k.court_open.value > 0) {
-      const booked = k.court_booked ? k.court_booked.value : 0;
-      out.staff_court = st(Math.round(booked / k.court_open.value * 1000) / 10, k.court_open.days);
-    }
+    out.staff_court = sumOf2('court_booked');   // 코트 가동 시간 = 예약된 시간 합 (2026-12-25, 전엔 ÷ 운영 가능 시간 = %)
     out.staff_lesson_paid = sumOf2('lesson_paid');
     out.staff_lesson_new = sumOf2('lesson_new');
     out.staff_shop = sumOf2('shop_sales');

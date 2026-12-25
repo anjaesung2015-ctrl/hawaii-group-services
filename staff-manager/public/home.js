@@ -61,6 +61,36 @@ function hmB2bHtml(s, ms, L) {
   const tx = texts.map(f => `<div class="lbl" style="margin-top:6px">${escapeHtml(hmNm(f.name, L))}</div><div class="hm-txt">${escapeHtml(cut(f.value))}</div>`).join('');
   return `<div style="margin-top:8px;padding:8px;border-radius:8px;background:#1E1A12"><b>🤝 B2B</b> <span class="m">${L ? 'энэ сар' : '이번 달'}</span>${rows}${tx}${hmB2bHelp(L)}</div>`;
 }
+// 🔔 오늘 업데이트 — 사람마다 묶어서, 완료한 할 일은 하나도 빼지 않고 보여 준다
+//   (2026-12-25 대표: "완료했다고 떠서 보기를 눌렀는데 뭐했는지 안 보여" — 예전엔 사람·종류마다 마지막 1건만 나왔다)
+//   openWho = 펼쳐 둘 사람 id(문자열) Set
+const HM_ACT_GO = { daily: 'rep', weekly: 'kpi', month: 'mkpi', year: 'ykpi', score: 'mscore', trainer: 'tkpi', gmdaily: 'rep', vat: 'rep', staffatt: 'rep' };
+function hmActHtml(list, off, openWho) {
+  const ppl = new Map();
+  for (const a of list) {
+    const k = a.staff_id ? String(a.staff_id) : 'n:' + (a.name || '');
+    if (!ppl.has(k)) ppl.set(k, { id: a.staff_id, name: a.name || '', at: a.at, done: [], etc: [], seen: new Set() });
+    const p = ppl.get(k);
+    if (a.kind === 'item') { p.done.push(a); continue; }
+    const same = a.kind + '|' + (a.detail || '');   // 숫자 칸 자동 저장처럼 똑같은 줄은 마지막 것만
+    if (!p.seen.has(same)) { p.seen.add(same); p.etc.push(a); }
+  }
+  const tm = a => `<b>${escapeHtml(String(a.at || '').slice(11, 16))}</b>`;
+  const row = (a, txt) => `<div class="mtd ok" style="color:#F0CD75"><span>${tm(a)} ${txt}</span>` +
+    (HM_ACT_GO[a.kind] ? `<button data-hmact="${Number(a.id)}">${t('bcSee')}</button>` : '') + `</div>`;
+  const body = [...ppl].map(([k, p]) => {
+    const kinds = [...new Set(p.etc.map(a => t('act_' + a.kind) || a.label))];
+    if (p.done.length) kinds.unshift(`✅ ${t('act_item')} ${p.done.length}`);
+    return `<details data-actp="${escapeHtml(k)}"${openWho && openWho.has(k) ? ' open' : ''} style="border-top:1px solid #2E2E2E;padding:8px 0">` +
+      `<summary style="cursor:pointer;line-height:1.6">${tm(p)} <span style="color:#6FF6D0;font-weight:600">${escapeHtml(p.name)}</span> — ${kinds.map(escapeHtml).join(' · ')}</summary>` +
+      p.done.map(a => row(a, '✅ ' + (a.detail ? apTx(a.detail) : t('act_item')))).join('') +
+      p.etc.map(a => row(a, escapeHtml(t('act_' + a.kind) || a.label) + (a.detail ? ` <span class="m">${apTx(a.detail)}</span>` : ''))).join('') +
+      (p.id ? `<a data-hmp="${Number(p.id)}" style="display:inline-block;margin-top:6px;color:#6FF6D0;text-decoration:underline;cursor:pointer">${escapeHtml(p.name)} ›</a>` : '') +
+      `</details>`;
+  }).join('');
+  return `<div class="card" id="hmAct" style="border:2px solid #206042"><h3>🔔 ${t(off ? 'hmActPast' : 'hmActTitle')} <span class="cnt">${list.length}</span></h3>` +
+    (body || `<div class="m">${t('hmActNone')}</div>`) + `</div>`;
+}
 function hmIsMgr(job) { return /매니저/.test(String(job || '')); }
 
 async function renderHome() {
@@ -70,6 +100,10 @@ async function renderHome() {
   const off = state.homeOff;
   const date = kst(off);
   const month = date.slice(0, 7);
+  // 팝업 「보기」로 왔으면(state.actFocus = 사람 id 목록) 그 사람들을 펼치고 그 카드로 내려간다. 새 소식으로 다시 그릴 땐 펼친 것 유지
+  const focus = state.actFocus || null;
+  state.actFocus = null;
+  const openWho = new Set([...el.querySelectorAll('details[data-actp][open]')].map(x => x.dataset.actp).concat((focus || []).map(String)));
   el.innerHTML = `<div class="empty">…</div>`;
   const get = p => api(p).then(r => r.status === 401 ? (location.reload(), null) : (r.ok ? r.json() : null)).catch(() => null);
   const [rows, daily, mk, who, acts] = await Promise.all([
@@ -109,13 +143,7 @@ async function renderHome() {
   if (typeof sdrViewHtml === 'function') h += await sdrViewHtml(date, { home: true }).catch(() => '');   // 📝 직원 일일보고 (staffdaily.js, 2026-12-16)
   // 🔔 오늘 업데이트 — 누가 언제 무엇을 저장했나 (알림을 놓쳐도 여기 남는다)
   {
-    const list = acts || [];
-    const seen = new Set(), uniq = [];
-    for (const a of list) { const k = a.name + '|' + a.kind; if (seen.has(k)) continue; seen.add(k); uniq.push(a); }   // 같은 사람·같은 화면은 마지막 것만
-    h += `<div class="card" style="border:2px solid #206042"><h3>🔔 ${t(off ? 'hmActPast' : 'hmActTitle')} <span class="cnt">${uniq.length}</span></h3>` +
-      (uniq.length ? uniq.slice(0, 20).map(a => `<div class="mtd ok" style="color:#F0CD75"><span><b>${escapeHtml(a.at.slice(11, 16))}</b> ${a.staff_id ? `<a data-hmp="${Number(a.staff_id)}" style="color:#6FF6D0;font-weight:600;text-decoration:underline;cursor:pointer">${escapeHtml(a.name)} ›</a>` : escapeHtml(a.name)} — ${escapeHtml(t('act_' + a.kind) || a.label)}${a.detail ? ` <span class="m">(${escapeHtml(a.detail)})</span>` : ''}</span>` +
-        `${['daily', 'weekly', 'month', 'year', 'score', 'trainer', 'vat', 'staffatt'].includes(a.kind) ? `<button data-hmgo="${{ daily: 'rep', weekly: 'kpi', month: 'mkpi', year: 'ykpi', score: 'mscore', trainer: 'tkpi', vat: 'rep', staffatt: 'rep' }[a.kind]}">${t('bcSee')}</button>` : ''}</div>`).join('')
-        : `<div class="m">${t('hmActNone')}</div>`) + `</div>`;
+    h += hmActHtml(acts || [], off, openWho);
   }
 
   // ① 사업장별 일일보고 (맨 위 — 2026-12-07 "일일보고는 위에 보이게")
@@ -169,6 +197,14 @@ async function renderHome() {
     `</tbody></table><div class="m" style="margin-top:6px">⭐ ${t('hmMgr')} · 📌 ${t('hmBossLegend')} · 🔕 ${t('pushOffBadge')}</div></div>`;
   h += `<button class="add" data-hmgo="kpis">📊 ${t('hmOpenKpi')}</button>`;
   el.innerHTML = h;
+  apTrans(document.getElementById('hmAct'));   // popup.js
+  if (focus) {
+    const card = document.getElementById('hmAct');
+    const one = focus.length === 1 && [...el.querySelectorAll('details[data-actp]')].find(x => x.dataset.actp === String(focus[0]));
+    const to = one || card;
+    const head = document.querySelector('header');   // 위에 붙어 있는 머리줄에 안 가리게
+    if (to && to.scrollIntoView) { to.style.scrollMarginTop = ((head && head.offsetHeight) || 0) + 8 + 'px'; to.scrollIntoView({ block: 'start' }); }
+  }
   if (typeof idaBind === 'function') idaBind(el);
   if (typeof apgBind === 'function') apgBind(el);
   if (typeof gmdBind === 'function') gmdBind(el, date);   // 미가 총매니저 카드의 보고 확인·코멘트
@@ -179,6 +215,7 @@ async function renderHome() {
     render();
   });
   // 한눈에서 다른 화면으로 가면 「← 한눈에」 버튼이 보인다 (app.js homeBackSync) — 그날 날짜 그대로 연다
+  el.querySelectorAll('[data-hmact]').forEach(b => b.onclick = () => { const a = (acts || []).find(x => x.id === Number(b.dataset.hmact)); if (a) apGo(a); });   // popup.js
   el.querySelectorAll('[data-hmgo]').forEach(b => b.onclick = () => { state.fromHome = true; state.repOffset = off; state.period = b.dataset.hmgo; render(); });
   el.querySelectorAll('[data-hmp]').forEach(tr => tr.onclick = () => {
     const sel = $('#bossStaffSel');

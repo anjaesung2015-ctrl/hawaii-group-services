@@ -86,6 +86,11 @@ function inbTarget0(link) {
   // 아이디어 답글 — 대표는 한눈에, 매니저는 「오늘」(아이디어 카드가 있는 곳)
   if (link.startsWith('pts:') && (isMgr || state.isBoss)) return { p: 'pts' };   // 🏅 직원 점수 (points.js)
   if (link.startsWith('stock:') && isMgr) return { p: 'stock' };   // 📦 재고 부족 (stock.js)
+  if (link.startsWith('go:kpi:') && isMgr) {   // 주간 KPI 승인됨 — 매니저는 그 주 주간 KPI 로
+    const ago = Math.floor((Date.parse(kst(0)) - Date.parse(link.split(':')[2])) / 604800000);
+    state.kpiOffset = ago > 0 ? -ago : 0;
+    return { p: 'kpi' };
+  }
   if (link.startsWith('idea:')) return { p: state.isBoss ? 'home' : 'today' };
   // 📥 업무함 긴급 업무 알림 → 업무함 탭, 그 업무를 펼침 (workbox.js)
   if (link.startsWith('work:')) { if (typeof wbState !== 'undefined') { wbState.sel = Number(link.slice(5)) || null; wbState.site = 'all'; wbState.showDone = true; } return { p: 'work' }; }
@@ -97,6 +102,12 @@ function inbGo(it) {
   if (String(it.link || '').startsWith('kreq:') && typeof krqOpen === 'function') {
     document.getElementById('inbPanel').style.display = 'none';
     return krqOpen();
+  }
+  // KPI 올림 → 그 KPI 화면의 올린 줄로 바로 (popup.js apGo). 링크 go:탭:날짜:사업장
+  if (state.isBoss && String(it.link || '').startsWith('go:') && typeof apGo === 'function') {
+    document.getElementById('inbPanel').style.display = 'none';
+    const [, p, ref, x] = it.link.split(':');
+    return apGo({ go: { p, ref, x } });
   }
   const tg = inbTarget(it);
   document.getElementById('inbPanel').style.display = 'none';

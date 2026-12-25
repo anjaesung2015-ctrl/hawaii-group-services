@@ -7,7 +7,7 @@ const NUM = ['target', 'new_members', 'renewal_rate', 'churn', 'court_util'];
 const TEXT = ['last_result', 'good', 'problems', 'next_plan'];
 // 주간 KPI 항목은 월간 KPI와 같다 (2026-12-07 대표 요청: "주간도 월간이랑 똑같이") — 값은 report_weekly.kpis JSON {키:{target,actual}}
 // 옛 칸(target·new_members·renewal_rate·court_util)은 kpis가 없는 주에만 목표로 읽어 온다. churn은 월간에 없어 안 보인다.
-const LEGACY = { '센터': { target: 'sales', new_members: 'new_students', renewal_rate: 'lesson_renew', court_util: 'court_util' },
+const LEGACY = { '센터': { target: 'sales', new_members: 'new_students', renewal_rate: 'lesson_renew' },
   '피트니스': { target: 'sales', new_members: 'new_members', renewal_rate: 'renew' } };
 
 function mondayOf(iso) {
@@ -230,7 +230,7 @@ module.exports = function mountWeekly(router, db, { bizToday, notify, bossRowId,
       const st = (kc.kpis.sales || {}).target ?? vals.target;
       const lines = [`📈 ${site} 주간 KPI ${week.slice(5).replace('-', '/')} 주 — 승인 요청`, `매출 목표 ${fmt(st)}`];
       tasks.filter(t => t.t).forEach((t, i) => lines.push(`${'①②③'[i]} ${t.t}` + (t.goal ? ` (${t.goal})` : '')));
-      try { await notify(bossRowId(), lines.join('\n'), '주간 KPI'); notified = true; } catch (e) { /* 받을 곳 없음 */ }
+      try { await notify(bossRowId(), lines.join('\n'), '주간 KPI', { link: `go:kpi:${week}:${site}` }); notified = true; } catch (e) { /* 받을 곳 없음 */ }
     }
     res.json({ ok: true, created: first, notified });
   });
@@ -293,13 +293,19 @@ module.exports = function mountWeekly(router, db, { bizToday, notify, bossRowId,
     const { site } = req.body || {};
     const week = isDate(req.body?.week) ? mondayOf(req.body.week) : null;
     if (!daily.SITES.includes(site) || !week) return res.status(400).json({ error: 'bad_request' });
-    const r = db.prepare("SELECT id FROM report_weekly WHERE site=? AND week_start=?").get(site, week);
+    const r = db.prepare("SELECT id, staff_id, boss_ok FROM report_weekly WHERE site=? AND week_start=?").get(site, week);
     if (!r) return res.status(404).json({ error: 'not_found' });
     const f = [], v = [];
     if ('boss_ok' in req.body) { f.push('boss_ok=?'); v.push(req.body.boss_ok ? 1 : 0); }
     if ('boss_comment' in req.body) { f.push('boss_comment=?'); v.push(String(req.body.boss_comment || '').trim().slice(0, 2000)); }
     if (!f.length) return res.status(400).json({ error: 'no_changes' });
     db.prepare("UPDATE report_weekly SET " + f.join(', ') + " WHERE id=?").run(...v, r.id);
+    // 새로 승인한 때만 올린 매니저에게 알림 (2026-12-25 대표 승인)
+    if (req.body.boss_ok && !r.boss_ok && r.staff_id && notify) {
+      const d = week.slice(5).replace('-', '/'), mn = site === '센터' ? 'Төв' : 'Фитнес';
+      const cm = String(req.body.boss_comment || '').trim();
+      Promise.resolve().then(() => notify(r.staff_id, `✅ ${d} долоо хоногийн KPI (${mn}) — захирал зөвшөөрлөө\n✅ ${site} 주간 KPI ${d} 주 — 대표 승인` + (cm ? `\n💬 ${cm.slice(-500)}` : ''), 'KPI зөвшөөрөгдлөө / KPI 승인', { link: `go:kpi:${week}:${site}` })).catch(() => {});
+    }
     res.json({ ok: true });
   });
 

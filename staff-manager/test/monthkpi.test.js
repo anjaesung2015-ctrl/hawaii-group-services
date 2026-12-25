@@ -39,7 +39,7 @@ test('KPI 목록: 센터 10개(코코카페 2개 포함, 2026-12-09)·피트니�
   assert.strictEqual(CATALOG['센터'].label, '하와이클럽');
   assert.strictEqual(CATALOG['피트니스'].label, '하와이피트니스');
   const g = (l, k) => l.find(x => x.key === k);
-  assert.deepStrictEqual([g(c, 'court_util').target, g(c, 'lesson_renew').target, g(c, 'events').target, g(c, 'complaints').target], [60, 70, 1, 3]);
+  assert.deepStrictEqual([g(c, 'court_util').target, g(c, 'court_util').unit, g(c, 'lesson_renew').target, g(c, 'events').target, g(c, 'complaints').target], [undefined, '시간', 70, 1, 3]);
   assert.strictEqual(g(c, 'sales').target, undefined);
   assert.strictEqual(g(c, 'complaints').dir, 'down');
   assert.deepStrictEqual([g(f, 'renew').target, g(f, 'late').target, g(f, 'complaints').target], [60, 2, 3]);
@@ -107,7 +107,7 @@ test('테스트 데이터로 계산 확인: 저장 → 달성률·상태·요약
   });
 });
 
-test('업무보고 자동 실적: 일일보고(매출 합·가동률 평균·신규·불만 합)와 근태(지각), 직접 입력이 우선, 비우면 다시 자동', async () => {
+test('업무보고 자동 실적: 일일보고(매출 합·신규·불만 합)와 근태(지각), 직접 입력이 우선, 비우면 다시 자동', async () => {
   await withServer(async ({ db, call, ck, ids }) => {
     const B = ck(0, '', true);
     const ins = db.prepare("INSERT INTO report_daily (site, rdate, staff_id, cash, card, transfer, new_members, court_util, complaints) VALUES (?,?,?,?,?,?,?,?,?)");
@@ -125,7 +125,7 @@ test('업무보고 자동 실적: 일일보고(매출 합·가동률 평균·신
     const c = d.sites.find(s => s.site === '센터'), f = d.sites.find(s => s.site === '피트니스');
     const g = (s, k) => s.items.find(i => i.key === k);
     assert.deepStrictEqual([g(c, 'sales').actual, g(c, 'sales').actual_src, g(c, 'sales').auto_days], [3800000, 'daily', 2]);
-    assert.deepStrictEqual([g(c, 'court_util').actual, g(c, 'court_util').rate, g(c, 'court_util').status], [62, 103.3, 'ok']);   // (50+70+66)/3, 목표 60
+    assert.deepStrictEqual([g(c, 'court_util').actual, g(c, 'court_util').rate], [null, null]);   // 일일보고 % 칸은 시간 실적으로 안 쓴다
     assert.strictEqual(g(c, 'new_students').actual, 3);
     assert.deepStrictEqual([g(c, 'complaints').actual, g(c, 'complaints').rate], [3, 100]);
     assert.strictEqual(g(c, 'lesson_students').actual, null);   // 일일보고에 없는 KPI는 직접 입력
@@ -137,14 +137,14 @@ test('업무보고 자동 실적: 일일보고(매출 합·가동률 평균·신
     await call('PUT', '/kpi-month', B, { site: '센터', month: '2026-12', items: [{ key: 'court_util', target: 60, actual: 45 }] });
     d = await (await call('GET', '/kpi-month?month=2026-12', B)).json();
     let cu = g(d.sites.find(s => s.site === '센터'), 'court_util');
-    assert.deepStrictEqual([cu.actual, cu.actual_src, cu.auto_val, cu.status], [45, 'manual', 62, 'bad']);
+    assert.deepStrictEqual([cu.actual, cu.actual_src, cu.auto_val, cu.status], [45, 'manual', null, 'bad']);
     await call('PUT', '/kpi-month', B, { site: '센터', month: '2026-12', items: [{ key: 'court_util', target: 60, actual: '' }] });
     d = await (await call('GET', '/kpi-month?month=2026-12', B)).json();
     cu = g(d.sites.find(s => s.site === '센터'), 'court_util');
-    assert.deepStrictEqual([cu.actual, cu.actual_src], [62, 'daily']);
+    assert.strictEqual(cu.actual, null);
     // 엑셀에 실적 출처
     const csv = Buffer.from(await (await call('GET', '/kpi-month/export?month=2026-12&site=' + encodeURIComponent('센터'), B)).arrayBuffer()).toString('utf8');
-    assert.ok(csv.includes('"코트 가동률","%","높을수록","60","62","일일보고 자동"'));
+    assert.ok(csv.includes('"코트 가동 시간","시간","높을수록","60"'));
   });
 });
 
@@ -202,7 +202,7 @@ test('지난달 목표 복사: 목표만 가져오고 실적은 비움, 지난�
     // 지난달이 없는 달 → 기본 목표
     const n = await (await call('POST', '/kpi-month/copy', T, { site: '센터', month: '2027-03' })).json();
     assert.strictEqual(n.had_prev, false);
-    assert.strictEqual(n.items.find(i => i.key === 'court_util').target, 60);
+    assert.strictEqual(n.items.find(i => i.key === 'court_util').target, null);
     // 이미 실적이 있는 달에 복사하면 실적은 지키고 목표만 바뀐다
     await call('PUT', '/kpi-month', T, { site: '센터', month: '2026-12', items: [{ key: 'court_util', target: 10, actual: 50 }] });
     const k = await (await call('POST', '/kpi-month/copy', T, { site: '센터', month: '2026-12' })).json();

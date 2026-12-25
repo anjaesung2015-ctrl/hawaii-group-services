@@ -121,15 +121,19 @@ module.exports = function createReportRoutes(db, opts = {}) {
   }
 
   const LANGS = ['ko', 'mn'];
+  const { isLatMn, toCyr } = require('./latmn');
   function srcLang(s) {
     if (/[가-힣]/.test(s)) return 'ko';
     if (/[\u0400-\u04FF]/.test(s)) return 'mn';   // 키릴 = 몽골어
+    if (isLatMn(s)) return 'mn';                    // 영어 글자로 적은 몽골어 (latmn.js)
     return null;                                    // 숫자·기호·영문만 → 번역 불필요
   }
 
   const getTr = db.prepare("SELECT out FROM report_tr WHERE src=? AND target=?");
   const putTr = db.prepare("INSERT OR REPLACE INTO report_tr (src, target, out) VALUES (?,?,?)");
 
+  // 번역기가 가끔 문장을 중간에 끊어 준다 (2026-12-25: 「1월부터 "이」) — 따옴표 짝이 안 맞거나 원문에 비해 너무 짧으면 끊긴 것
+  const trCut = (s, t) => { const q = x => (x.match(/"/g) || []).length % 2; return !!t && ((q(t) && !q(s)) || (s.length > 60 && t.length < s.length * 0.2)); };
   // 서로 다른 문장만 한 번씩 번역한다. 실패한 문장은 결과에서 빠지고 원문이 그대로 보인다.
   async function translateAll(texts, to) {
     const out = new Map();
@@ -138,15 +142,17 @@ module.exports = function createReportRoutes(db, opts = {}) {
       const from = srcLang(s);
       if (!from || from === to) continue;
       const hit = getTr.get(s, to);
-      if (hit) { out.set(s, hit.out); continue; }
+      if (hit && !trCut(s, hit.out)) { out.set(s, hit.out); continue; }   // 예전에 끊긴 채 저장된 번역은 다시 받는다
       todo.push({ s, from });
     }
     const LIMIT = 5;   // 번역기를 한꺼번에 때리지 않는다
     for (let i = 0; i < todo.length; i += LIMIT) {
       await Promise.all(todo.slice(i, i + LIMIT).map(async ({ s, from }) => {
         try {
-          const t = String((await rawTranslate(s, from, to)) || '').trim();
-          if (!t) return;
+          const ask = async () => String((await rawTranslate(from === 'mn' && isLatMn(s) ? toCyr(s) : s, from, to)) || '').trim();
+          let t = await ask();
+          if (trCut(s, t)) t = await ask();
+          if (!t || trCut(s, t)) return;   // 중간에 끊긴 번역은 저장하지 않는다 — 다음에 다시
           putTr.run(s, to, t);
           out.set(s, t);
         } catch (e) { /* 번역 실패 — 원문을 그대로 보여준다 */ }
