@@ -87,8 +87,8 @@ function inbTarget0(link) {
   if (link.startsWith('pts:') && (isMgr || state.isBoss)) return { p: 'pts' };   // 🏅 직원 점수 (points.js)
   if (link.startsWith('stock:') && isMgr) return { p: 'stock' };   // 📦 재고 부족 (stock.js)
   if (link.startsWith('go:kpi:') && isMgr) {   // 주간 KPI 승인됨 — 매니저는 그 주 주간 KPI 로
-    const ago = Math.floor((Date.parse(kst(0)) - Date.parse(link.split(':')[2])) / 604800000);
-    state.kpiOffset = ago > 0 ? -ago : 0;
+    const ago = Math.floor((Date.parse(kst(0)) - Date.parse(link.split(':')[2])) / 604800000);   // 다음 주 것이면 음수
+    state.kpiOffset = Number.isFinite(ago) ? 0 - ago : 0;
     return { p: 'kpi' };
   }
   if (link.startsWith('idea:')) return { p: state.isBoss ? 'home' : 'today' };

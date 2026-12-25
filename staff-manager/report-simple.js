@@ -898,7 +898,7 @@ module.exports = function createReportRoutes(db, opts = {}) {
     if (p.staff_id !== Number(req.rsess.staff_id)) {
       const scope = staffScope(req);
       const owner = db.prepare("SELECT id, role, job FROM report_users WHERE id=?").get(p.staff_id);
-      if ((!scope || !userAllowed(scope, owner)) && !stock.canSeePhoto(req, p)) return res.status(403).end();
+      if ((!scope || !teamAllowed(scope, owner)) && !stock.canSeePhoto(req, p)) return res.status(403).end();
     }
     res.set('Cache-Control', 'private, max-age=86400');
     res.sendFile(photos.fileOf(p), (err) => { if (err && !res.headersSent) res.status(404).end(); });

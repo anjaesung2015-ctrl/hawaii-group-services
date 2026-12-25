@@ -132,10 +132,10 @@ module.exports = function mountWeekly(router, db, { bizToday, notify, bossRowId,
     return { kpi: { ...r, tasks, by: by || null }, ...a, rate, customs, items, summary };
   }
 
-  // 매니저는 이번 주와 지난주(월요일에 지난주 결과를 마무리) 것만 쓴다
+  // 매니저는 지난주(월요일에 결과를 마무리)·이번 주·다음 주(미리 목표 세우기, 2026-12-25 대표) 것만 쓴다
   function canWrite(week) {
     const cur = mondayOf(bizToday());
-    return week === cur || week === daily.addDays(cur, -7);
+    return week === cur || week === daily.addDays(cur, -7) || week === daily.addDays(cur, 7);
   }
 
   router.get('/weekly', (req, res) => {

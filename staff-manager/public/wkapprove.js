@@ -24,9 +24,9 @@ async function wkaPoll() {
   wkaBusy = true;
   try {
     const get = p => api(p, { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null);
-    const [a, b, q] = await Promise.all([get('/weekly?week=' + wkaWeekOf(0)), get('/weekly?week=' + wkaWeekOf(1)), get('/kpi-req')]);
+    const [a, b, n, q] = await Promise.all([get('/weekly?week=' + wkaWeekOf(0)), get('/weekly?week=' + wkaWeekOf(1)), get('/weekly?week=' + wkaWeekOf(-1)), get('/kpi-req')]);   // n = 미리 올린 다음 주
     const later = wkaLater(), today = kst(0);
-    const list = wkaPick([a, b], q && q.boss ? q.wait : []).filter(x => later[x.key] !== today);
+    const list = wkaPick([a, b, n], q && q.boss ? q.wait : []).filter(x => later[x.key] !== today);
     const open = document.getElementById('wkaPop');
     if (open && wkaList.map(x => x.key).join() === list.map(x => x.key).join()) return;   // 그대로면 적던 코멘트를 지우지 않는다
     const f = document.activeElement;

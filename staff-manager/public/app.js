@@ -362,6 +362,7 @@ async function render() {
   if (r.status === 401) { location.reload(); return; }
   const items = await r.json();
   const jobTop = (period === 'today' && typeof jbcHtml === 'function') ? await jbcHtml() : { top: '', cards: '' };   // 안전 안내·오늘의 운동·부족 알림 (jobcards.js)
+  if (state.period !== period) return;   // 받는 사이 다른 탭을 눌렀으면 덮어쓰지 않는다 (2026-12-25)
   const kin = (kr && kr.ok) ? await kr.json().catch(() => null) : null;
   const grow = (gr && gr.ok) ? await gr.json().catch(() => null) : null;
   const el = $('#content');
@@ -1317,11 +1318,12 @@ function bindBoss(el, url, extra) {
 const KPI_NUM = ['target', 'new_members', 'renewal_rate', 'churn', 'court_util'];
 const KPI_TEXT = ['last_result', 'good', 'problems', 'next_plan'];
 function kpiNums(site) { return KPI_NUM.filter(k => k !== 'court_util' || site === '센터'); }
+const WK_AHEAD = 4;   // 주간 KPI 는 4주 앞까지 넘겨 본다 (2026-12-25 대표: "27일 이후로 넘어가질 않네")
 function weekBar(week) {
   const [, m, d] = week.split('-').map(Number);
   const past = state.kpiOffset !== 0;
   return `<div class="daybar${past ? ' past' : ''}"><button data-wk="-1">‹</button><span>${typeof kaWkRange === 'function' ? kaWkRange(week) : t('kpiWeek', { m, d })}</span>` +
-    `<button data-wk="1">›</button>` + (past ? `<button class="back" data-wk="0">${t('goToday')}</button>` : '') + `</div>`;
+    `<button data-wk="1"${state.kpiOffset >= WK_AHEAD ? ' disabled style="opacity:.3"' : ''}>›</button>` + (past ? `<button class="back" data-wk="0">${t('goToday')}</button>` : '') + `</div>`;
 }
 function kpiSummary(s) {
   const k = s.kpi;
@@ -1433,7 +1435,7 @@ async function renderWeekly() {
 
   el.querySelectorAll('[data-wk]').forEach(b => b.onclick = () => {
     const v = Number(b.dataset.wk);
-    state.kpiOffset = v === 0 ? 0 : Math.min(0, state.kpiOffset + v);
+    state.kpiOffset = v === 0 ? 0 : Math.min(WK_AHEAD, state.kpiOffset + v);
     render();
   });
   const save = el.querySelector('[data-wsave]');

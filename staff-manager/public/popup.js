@@ -15,7 +15,7 @@ async function apGo(a) {
   state.targetStaff = ALL; state.autoMine = false; state.calDay = null;
   const sel = $('#bossStaffSel');
   if (sel) sel.value = ALL;
-  if (g.p === 'kpi') state.kpiOffset = day ? Math.min(0, Math.round((mon(ref) - mon(now)) / 604800000)) : 0;
+  if (g.p === 'kpi') state.kpiOffset = day ? Math.round((mon(ref) - mon(now)) / 604800000) : 0;
   if (g.p === 'mkpi') { state.mkOffset = mOff; if (g.x) state.mkSite = g.x; }
   if (g.p === 'ykpi') { state.ykOffset = ref ? Number(ref.slice(0, 4)) - Number(now.slice(0, 4)) : 0; if (g.x) state.ykSite = g.x; }
   if (g.p === 'mscore') { state.msOffset = mOff; if (g.x) state.msRole = g.x; }
