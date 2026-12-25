@@ -288,6 +288,8 @@ module.exports = function createReportRoutes(db, opts = {}) {
     if (!t) return res.status(401).json({ error: 'login_required' });
     try { req.rsess = jwt.verify(t, secret); }
     catch (e) { return res.status(401).json({ error: 'session_expired' }); }
+    // 앱에서 뺀 직원은 폰에 로그인이 남아 있어도 막는다 (2026-12-25)
+    if (!req.rsess.isBoss && !req.rsess.viewAs && db.prepare('SELECT 1 FROM report_users WHERE id=? AND is_active=0').get(Number(req.rsess.staff_id) || 0)) { res.clearCookie('report_sess', { path: '/staff-manager' }); return res.status(401).json({ error: 'login_required' }); }
     // 대표가 「직원 화면으로 보기」 중이면 보기만 — 저장·체크·출근·알림 등록 전부 막는다 (push·attendance·alarm 도 이 라우터를 먼저 지난다)
     if (req.rsess.viewAs && req.method !== 'GET' && req.path !== '/view-as/exit' && req.path !== '/tr') return res.status(403).json({ error: 'view_only' });
     next();

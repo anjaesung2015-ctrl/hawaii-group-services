@@ -42,7 +42,9 @@ module.exports = function mountDailyExtra(router, db, { bizToday, chk, daily, ph
   // 근태를 적을 수 있는 묶음 / 부가세를 적을 수 있는 사업장
   function attGroup(req) { const s = mySite(req); return s === '전체' ? MGR : s; }
   function vatOk(req, site) { const s = mySite(req); return s === '전체' ? chk.sites().includes(site) : s === site; }
-  const mayWrite = (req, kind, site) => !!site && (kind === 'vat' ? vatOk(req, site) : attGroup(req) === site);
+  // 매니저가 없는 사업장 직원 근태는 총매니저가 적는다 (2026-12-25)
+  const attOk = (req, site) => attGroup(req) === site || (mySite(req) === '전체' && daily.noMgrSites().includes(site));
+  const mayWrite = (req, kind, site) => !!site && (kind === 'vat' ? vatOk(req, site) : attOk(req, site));
 
   function groupOfJob(job) {
     const j = job ? chk.job(job) : null;

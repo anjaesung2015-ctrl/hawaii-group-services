@@ -135,11 +135,15 @@ module.exports = function mountDailyReport(router, db, { bizToday, notify, bossR
   }
   // 쓸 수 있는 사업장: 각 사업장 매니저만 (주간KPI도 이걸 씀). 대표는 보기·확인·코멘트만
   //   (12/08 오후 잠깐 대표도 적게 했다가 같은 날 대표 요청으로 되돌림: "내가 일일보고를 왜 하냐, 볼 수만 있게")
+  const noMgrSites = () => {
+    const has = new Set(db.prepare("SELECT job FROM report_users WHERE is_active=1 AND role='staff' AND job IS NOT NULL").all().map(u => chk.job(u.job)).filter(j => j && j.role === '매니저').map(j => j.site));
+    return SITES.filter(s => !has.has(s));
+  };
   function dailyWritable(req) { return writable(req); }
   function writable(req) {
     if (req.rsess.isBoss) return [];
     const s = managerSite(Number(req.rsess.staff_id));
-    return (s && s !== '전체') ? [s] : [];
+    return s === '전체' ? noMgrSites() : s ? [s] : [];   // 매니저가 없는 사업장은 총매니저가 쓴다 (2026-12-25 톨가 빠짐)
   }
 
   function photoSites(req) {
@@ -209,7 +213,8 @@ module.exports = function mountDailyReport(router, db, { bizToday, notify, bossR
     const isBoss = false;
     // (아래 isBoss 갈래는 대표 작성 때 코드 — 지금은 늘 false)
     const sid = isBoss ? (Number(req.rsess.staff_id) || bossRowId()) : Number(req.rsess.staff_id);
-    const site = isBoss ? String(b.site || '') : managerSite(sid);
+    const w = writable(req);
+    const site = isBoss ? String(b.site || '') : w.includes(b.site) ? b.site : w.length === 1 ? w[0] : null;
     if (isBoss && !SITES.includes(site)) return res.status(400).json({ error: 'bad_site' });
     if (!site || site === '전체') return res.status(403).json({ error: 'manager_only' });
     const date = String(b.date || bizToday());
@@ -395,6 +400,6 @@ module.exports = function mountDailyReport(router, db, { bizToday, notify, bossR
     res.json({ ok: true });
   });
 
-  return { managerSite, checkedOf, mgrCheckCount, checklistOf, writable, whoSees, SITES, addDays,
+  return { managerSite, noMgrSites, checkedOf, mgrCheckCount, checklistOf, writable, whoSees, SITES, addDays,
     reportOf: (site, date) => withCalc(db.prepare("SELECT * FROM report_daily WHERE site=? AND rdate=?").get(site, date)) };
 };

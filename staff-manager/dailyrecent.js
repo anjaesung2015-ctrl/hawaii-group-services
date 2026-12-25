@@ -13,9 +13,10 @@ module.exports = function mountDailyRecent(router, db, { bizToday, checkedOf, re
     const from = one || new Date(Date.parse(bizToday() + 'T00:00:00Z') - (days - 1) * 86400000).toISOString().slice(0, 10);
     const has = t => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(t);
     const out = [];
+    const hasActive = db.prepare("PRAGMA table_info(report_users)").all().some(c => c.name === 'is_active');   // 앱에서 뺀 사람 보고는 최근 목록에서 빼고, 날짜를 고르면 보인다
     if (has('report_daily_log')) {
       const fields = has('report_daily_field') ? new Map(db.prepare("SELECT id, name FROM report_daily_field").all().map(f => [String(f.id), f.name])) : new Map();
-      for (const r of db.prepare("SELECT l.id, l.site, l.rdate, l.at, l.data, l.staff_id, u.name FROM report_daily_log l LEFT JOIN report_users u ON u.id=l.staff_id WHERE l.rdate BETWEEN ? AND ? ORDER BY l.at DESC, l.id DESC LIMIT 200").all(from, to)) {
+      for (const r of db.prepare(`SELECT l.id, l.site, l.rdate, l.at, l.data, l.staff_id, u.name FROM report_daily_log l LEFT JOIN report_users u ON u.id=l.staff_id WHERE l.rdate BETWEEN ? AND ?${one || !hasActive ? '' : ' AND COALESCE(u.is_active,1)=1'} ORDER BY l.at DESC, l.id DESC LIMIT 200`).all(from, to)) {
         const data = parse(r.data);
         if (data.custom && typeof data.custom === 'object') {
           data.custom = Object.entries(data.custom).filter(([, v]) => v != null && String(v).trim() !== '')

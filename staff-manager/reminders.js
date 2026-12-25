@@ -213,7 +213,7 @@ module.exports = function createReminders(db, { notify, bossRowId, chk, daily, m
       } else {
         const e = evening(date);
         n += await send(leaders(), e.text, '보고 확인');
-        for (const site of e.missing) n += await send(managersOf(site).map(m => m.id), NUDGE_MN, 'Тайлан');
+        for (const site of e.missing) { const m = managersOf(site); n += await send((m.length ? m : gmsOf()).map(x => x.id), m.length ? NUDGE_MN : `${SITE_MN[site] || site}: ${NUDGE_MN}`, 'Тайлан'); }   // 매니저가 없으면 총매니저에게
         if (e.gmMissing && e.gmMissing.length) n += await send(e.gmMissing.map(g => g.id), GM_NUDGE_MN, 'Тайлан');
       }
     }
