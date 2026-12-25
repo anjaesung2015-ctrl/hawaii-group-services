@@ -83,13 +83,13 @@ async function doLogin(body, btn) {
 }
 
 // 기록은 직원도 자기 것만 본다 (서버가 본인으로 강제). 근태·종합은 사장님 화면에만.
-const BOSS_TABS = ['att', 'score', 'home'];   // home = 대표 한눈에 (대표만). KPI 한눈에(kall)는 대표·매니저·총매니저
+const BOSS_TABS = ['att', 'home'];   // home = 대표 한눈에 (대표만). KPI 한눈에(kall)는 대표·매니저·총매니저
 // ---- 간단한 탭 (2026-12-07 대표 요청: "업무보고가 너무 복잡하다, 더 심플하게, 한눈에") ----
 // 탭 줄에는 몇 개만 보이고, 나머지 화면은 그대로 둔 채 'KPI' 안 버튼과 '⋯ 더보기'로 간다 (기록·기능은 안 지움)
 //   대표: 한눈에 · 지시(=오늘 직원 현황) · KPI · 기록 · 더보기
 //   매니저: 오늘 · 일일보고 · KPI · 더보기 / 트레이너: 오늘 · KPI / 직원: 오늘
 const KPI_SUBS = ['kall', 'kpi', 'mkpi', 'ykpi', 'mscore', 'tkpi'];
-const MORE_LIST = ['pts', 'calls', 'stock', 'rep', 'tomorrow', 'week', 'month', 'hist', 'coach', 'table', 'score'];
+const MORE_LIST = ['pts', 'calls', 'stock', 'rep', 'tomorrow', 'week', 'month', 'hist', 'coach', 'table'];   // 종합(score)은 대표 = 「한눈에」 안, 매니저 = 탭 (2026-12-25)
 // 대표가 이름 칸에서 직원을 골랐으면 탭은 그 직원 기준 (state.asCtx, viewas.js 가 채움). 'team'(내 직원)은 대표 세션으론 못 열어 뺀다
 function tabCtx() { return (state.isBoss && state.asCtx) ? { isBoss: false, managerSite: state.asCtx.manager_site || null, tkpi: state.asCtx.tkpi || null, as: true } : state; }
 function navList() {
@@ -97,8 +97,8 @@ function navList() {
   if (c.as) return (c.managerSite ? ['today', 'rep', 'kpis', 'more'] : c.tkpi ? ['today', 'kpis'] : ['today']);
   if (state.isBoss && state.myId != null && state.targetStaff === state.myId) return ['home', 'work', 'today', 'kpis', 'hist', 'more'];   // 🏠 내 업무엔 일일보고 탭 없음 (2026-12-08)
   if (state.isBoss) return ['home', 'work', 'rep', 'today', 'pts', 'kpis', 'hist', 'more'];   // 🏅 직원 점수 (points.js) · 일일보고는 한눈에 옆 (2026-12-07), 📥 업무함은 한눈에 다음 (2026-12-19)
-  if (state.managerSite && state.myJob === '피트-매니저') return ['today', 'team', 'pts', 'stock', 'work', 'rep', 'kpis', 'more'];   // 📦 재고는 구엔 담당 (stock.js, 2026-12-24)
-  if (state.managerSite && state.myJob === '총매니저') return ['today', 'team', 'pts', 'work', 'rep', 'calls', 'kpis', 'more'];   // 📞 테무진 회사 연락 (forms.js, 2026-12-24)
+  if (state.managerSite && state.myJob === '피트-매니저') return ['today', 'team', 'score', 'pts', 'stock', 'work', 'rep', 'kpis', 'more'];   // 📦 재고는 구엔 담당 (stock.js, 2026-12-24)
+  if (state.managerSite && state.myJob === '총매니저') return ['today', 'team', 'score', 'pts', 'work', 'rep', 'calls', 'kpis', 'more'];   // 📞 테무진 회사 연락 (forms.js, 2026-12-24)
   if (state.managerSite) return ['today', 'pts', 'work', 'rep', 'kpis', 'team', 'more'];   // 해야 할 일 · 일일보고 · KPI · 직원 (2026-12-07: 오늘/내일/주간/월간 나누지 않음)
   if (state.tkpi) return ['today', 'kpis', 'work'];
   return ['today', 'work'];   // 직원: 자기에게 배정된 업무만 (workbox.js)
@@ -147,6 +147,7 @@ function tabHidden(p) {
   }
   if (p === 'rep' && state.isBoss && state.myId != null && state.targetStaff === state.myId) return true;   // 🏠 내 업무엔 일일보고 없음
   if (p === 'home') return !state.isBoss;
+  if (p === 'score') return !(state.isBoss || state.managerSite);
   if (p === 'calls') return !(state.isBoss || ['총매니저', '센터-매니저'].includes(state.myJob));   // 회사 연락은 센터 일
   if (p === 'kall' || p === 'stock' || p === 'pts') return !(state.isBoss || state.managerSite);
   if (p === 'team') return state.isBoss || !state.managerSite;
@@ -276,7 +277,7 @@ function navIsMain() {
     : (state.period === 'today' && !state.dayOffset);
 }
 function navGoMain() {
-  state.calDay = null; state.fromHome = false;
+  state.calDay = null; state.fromHome = false; state.scWho = null;
   if (state.isBoss) {
     state.period = 'home'; state.homeOff = 0; state.targetStaff = ALL; state.autoMine = false;
     const sel = $('#bossStaffSel'); if (sel) sel.value = ALL;
@@ -688,7 +689,8 @@ function historyCards(rows, allMode) {
 // ---- 직원 종합 현황 ----
 async function renderScore() {
   const el = $('#content');
-  if (!state.isBoss) { el.innerHTML = `<div class="empty">${t('noEntry')}</div>`; return; }
+  if (!state.isBoss && !state.managerSite) { el.innerHTML = `<div class="empty">${t('noEntry')}</div>`; return; }
+  if (state.scWho && typeof renderStaffAll === 'function') return renderStaffAll();   // 직원을 눌렀을 때 (staffall.js)
   const month = (state.calMonth || kst().slice(0, 7));
   const r = await api(`/scorecard?month=${month}`);
   if (r.status === 401) { location.reload(); return; }
@@ -700,7 +702,7 @@ async function renderScore() {
     const rate = x.taskRate;
     const color = rate == null ? '#4B4B4B' : (rate >= 80 ? '#22c55e' : rate >= 50 ? '#f59e0b' : '#ef4444');
     const empty = !x.tasks && !x.workDays && !x.assigned;
-    return `<div class="sc">
+    return `<div class="sc" data-scwho="${x.staff_id}" role="button" tabindex="0" style="cursor:pointer">
       <h4><span class="ev c${colorOf(x.staff_id)}" style="padding:2px 8px">${escapeHtml(x.name)}</span>` +
       (rate == null ? '' : `<span class="rate" style="color:${color}">${rate}%</span>`) + `</h4>` +
       (empty ? `<div class="empty">${t('scNone')}</div>` : `<div class="grid">
@@ -710,14 +712,20 @@ async function renderScore() {
         <div><div class="k">${t('scWork')}</div><div class="v">${x.workDays}<small>일 ${hh(x.workMinutes)}</small></div></div>
       </div>
       <div class="bar"><i style="width:${rate || 0}%;background:${color}"></i></div>` +
-      (x.late ? `<div class="k warn" style="margin-top:6px">${t('scLate')} ${x.late}회</div>` : '')) + `</div>`;
+      (x.late ? `<div class="k warn" style="margin-top:6px">${t('scLate')} ${x.late}회</div>` : '')) +
+      `<div style="margin-top:8px;text-align:right;font-size:13px;color:#F0CD75">${LANG === 'mn' ? 'Хийсэн бүгдийг харах' : '한 일 모두 보기'} ›</div></div>`;
   }).join('');
 
   const [y, m] = month.split('-');
   el.innerHTML =
     `<div class="calbar"><button data-mv="-1">‹</button><span>${t('scTitle', { m: Number(m) })}</span><button data-mv="1">›</button></div>` +
     (cards || `<div class="empty">${t('noStaff')}</div>`) +
-    `<div class="attbar"><a class="go" style="text-decoration:none;padding:8px 10px;border-radius:8px" href="${API}/scorecard/export?month=${month}">${t('scExport')}</a></div>`;
+    (state.isBoss ? `<div class="attbar"><a class="go" style="text-decoration:none;padding:8px 10px;border-radius:8px" href="${API}/scorecard/export?month=${month}">${t('scExport')}</a></div>` : '');
+
+  el.querySelectorAll('[data-scwho]').forEach(b => {
+    b.onclick = async () => { state.scTop = window.scrollY; state.scWho = Number(b.dataset.scwho); state.scShow = 'done'; await render(); window.scrollTo(0, 0); };
+    b.onkeydown = (e) => { if (e.key === 'Enter') b.onclick(); };
+  });
 
   el.querySelectorAll('[data-mv]').forEach(b => b.onclick = () => {
     state.calMonth = shiftMonth(month, Number(b.dataset.mv));
@@ -2500,6 +2508,7 @@ function mineOnFreeTab() {
 }
 $('#tabs').querySelectorAll('button').forEach(b => b.onclick = () => {
   let p = b.dataset.p;
+  state.scWho = null;   // 탭을 누르면 종합은 늘 목록부터
   if (p === 'more') p = moreSubs()[0] || 'today';   // 더보기: 첫 화면을 바로 연다 (위 버튼 줄로 바꿈)
   state.period = p; state.calDay = null; mineOnFreeTab(); render();
 });

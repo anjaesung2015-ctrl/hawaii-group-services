@@ -589,11 +589,17 @@ module.exports = function createReportRoutes(db, opts = {}) {
     });
   }
 
+  // 종합 — 대표 = 전원, 매니저 = 맡은 직원만 (2026-12-25 대표: "종합을 구엔이랑 미가도 볼 수 있게")
+  function seesStaff(req, id) {
+    const sc = staffScope(req);
+    if (!sc) return false;
+    return sc.all || (id !== Number(req.rsess.staff_id) && teamAllowed(sc, db.prepare("SELECT id, name, role, job FROM report_users WHERE id=?").get(id)));
+  }
   router.get('/scorecard', (req, res) => {
-    if (!req.rsess.isBoss) return res.status(403).json({ error: 'boss_only' });
+    if (!staffScope(req)) return res.status(403).json({ error: 'manager_only' });
     const month = String(req.query.month || '');
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return res.status(400).json({ error: 'bad_month' });
-    res.json({ month, rows: scorecard(month) });
+    res.json({ month, rows: scorecard(month).filter(r => seesStaff(req, r.staff_id)) });
   });
 
   router.get('/scorecard/export', (req, res) => {
@@ -998,6 +1004,8 @@ module.exports = function createReportRoutes(db, opts = {}) {
   const gmDaily = require('./gmdaily')(router, db, { bizToday, chk, checkedOf: daily.checkedOf, replies, notify: opts.notify, bossRowId, repPhotos });
   // 매니저 일일보고 최근 목록 — 대표 한눈에 (dailyrecent.js, 2026-12-09)
   require('./dailyrecent')(router, db, { bizToday, checkedOf: daily.checkedOf, replies });
+  // 종합 → 직원 한 사람이 한 모든 것 (staffall.js, 2026-12-24) — 표가 다 만들어진 뒤에 요청 때 읽는다
+  require('./staffall')(router, db, { deco, replies, seesStaff });
   // 주간 KPI (월요일 목표·과제 3개 → 대표 승인, 토요일 결산)
   mountHR(router, db, { bizToday, notify: opts.notify, bossRowId, staffScope, userAllowed, chk });
   // 월간 KPI (사업장별 KPI 8개 — 목표·실적 → 달성률·상태)

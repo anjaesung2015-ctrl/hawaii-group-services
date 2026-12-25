@@ -45,9 +45,10 @@ test('일일보고 탭은 사장님·매니저만', () => {
   const hidden = vm.runInContext('tabHidden', ctx);
   ctx.state.isBoss = false; ctx.state.managerSite = null;
   assert.strictEqual(hidden('rep'), true);
+  assert.strictEqual(hidden('score'), true, '직원은 종합을 못 본다');
   ctx.state.managerSite = '센터';
   assert.strictEqual(hidden('rep'), false);
-  assert.strictEqual(hidden('score'), true);
+  assert.strictEqual(hidden('score'), false, '매니저도 종합을 본다 (2026-12-25)');
   ctx.state.isBoss = true;
   assert.strictEqual(hidden('rep'), false);
 });

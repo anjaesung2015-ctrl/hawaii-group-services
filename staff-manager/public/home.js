@@ -138,6 +138,7 @@ async function renderHome() {
     `<button data-hday="1"${off ? '' : ' disabled style="opacity:.3"'}>›</button>${off ? `<button class="back" data-hday="0">${t('goToday')}</button>` : ''}</div>
     <div style="margin-top:6px">${t('hmAllPct', { p: allPct, a: all[0], b: all[1] })}</div>
     <div class="bar" style="margin-top:6px"><i style="width:${allPct}%"></i></div></div>`;
+  if (typeof salHomeHtml === 'function') h += await salHomeHtml(state.homeMonth || month).catch(() => '');   // 📊 종합 (staffall.js, 2026-12-25 더보기에서 옮김)
   // 📋 매니저 일일보고 최근 14일 (drecent.js) — 오늘 보고가 아직 없어도 최근 보고가 바로 보이게
   if (typeof drcHtml === 'function') h += await drcHtml(date, { noDone: true, home: true });   // 오늘 한 일은 일일보고 탭에서만
   if (typeof sdrViewHtml === 'function') h += await sdrViewHtml(date, { home: true }).catch(() => '');   // 📝 직원 일일보고 (staffdaily.js, 2026-12-16)

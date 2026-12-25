@@ -192,7 +192,7 @@ const ROWS = [{
 test('화면 — 기록 탭은 직원 화면에서도 보인다', () => {
   const ctx = loadApp();
   assert.ok(!ctx.BOSS_TABS.includes('hist'), '기록은 사장님 전용이 아니다');
-  assert.ok(ctx.BOSS_TABS.includes('att') && ctx.BOSS_TABS.includes('score'), '근태·종합은 사장님 전용');
+  assert.ok(ctx.BOSS_TABS.includes('att') && !ctx.BOSS_TABS.includes('score'), '근태는 사장님 전용, 종합은 매니저도 (2026-12-25)');
 });
 
 test('화면 — 날짜 머리글과 완료 집계가 보인다', () => {
